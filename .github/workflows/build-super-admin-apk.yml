@@ -67,20 +67,37 @@ jobs:
           fi
           python3 - <<'PY'
           import base64, os, re
-          raw = os.environ["KEYSTORE_BASE64"]
-          cleaned = re.sub(r"[^A-Za-z0-9+/]", "", raw).rstrip("=")
+          raw = os.environ["KEYSTORE_BASE64"].strip()
+          cleaned = re.sub(r"\s+", "", raw)
           if not cleaned:
-              raise SystemExit("Keystore Base64 secret contains no decodable data.")
-          cleaned += "=" * (-len(cleaned) % 4)
-          data = base64.b64decode(cleaned, validate=True)
+              raise SystemExit("Keystore Base64 secret contains no data.")
+          try:
+              if "-" in cleaned or "_" in cleaned:
+                  data = base64.urlsafe_b64decode(cleaned + "=" * (-len(cleaned) % 4))
+              else:
+                  data = base64.b64decode(cleaned + "=" * (-len(cleaned) % 4), validate=True)
+          except Exception as exc:
+              raise SystemExit("Keystore Base64 secret could not be decoded: " + str(exc))
           if not data:
               raise SystemExit("Decoded keystore is empty.")
-          with open(os.path.join(os.environ["RUNNER_TEMP"], "super-admin-release.p12"), "wb") as f:
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "super-admin-release.keystore"), "wb") as f:
               f.write(data)
           PY
-          test -s "$RUNNER_TEMP/super-admin-release.p12"
-          keytool -list -keystore "$RUNNER_TEMP/super-admin-release.p12" -storepass "$KEYSTORE_PASSWORD" >/dev/null
-          echo "Keystore decoded and validated by Java keytool."
+          KEYSTORE_PATH="$RUNNER_TEMP/super-admin-release.keystore"
+          test -s "$KEYSTORE_PATH"
+          KEYSTORE_TYPE=""
+          if keytool -list -storetype PKCS12 -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            KEYSTORE_TYPE="PKCS12"
+          elif keytool -list -storetype JKS -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            KEYSTORE_TYPE="JKS"
+          else
+            echo "The signing secret decoded, but Java keytool could not open it with the supplied keystore password."
+            echo "This usually means the keystore file/password pair is incorrect or the secret is not the original keystore."
+            exit 1
+          fi
+          echo "Detected keystore type: $KEYSTORE_TYPE"
+          echo "KEYSTORE_TYPE=$KEYSTORE_TYPE" >> "$GITHUB_ENV"
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
         working-directory: super-admin-android
