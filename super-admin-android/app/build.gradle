@@ -21,6 +21,7 @@ android {
             if (keystorePath && keystorePasswordValue && keyAliasValue && keyPasswordValue) {
                 storeFile file(keystorePath)
                 storePassword keystorePasswordValue
+                storeType System.getenv('ANDROID_KEYSTORE_TYPE') ?: 'PKCS12'
                 keyAlias keyAliasValue
                 keyPassword keyPasswordValue
             }
