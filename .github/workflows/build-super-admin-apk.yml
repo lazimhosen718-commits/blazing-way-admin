@@ -70,8 +70,10 @@ jobs:
           [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
           [ -n "$KEY_PASSWORD" ] || missing="$missing ANDROID_KEY_PASSWORD"
           if [ -n "$missing" ]; then
-            echo "Missing repository signing secrets:$missing"
-            exit 1
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets are not configured yet:$missing"
+            echo "Debug APK was built and uploaded. Signed release steps will be skipped."
+            exit 0
           fi
           python3 - <<'PY'
           import base64, os, re
@@ -106,8 +108,10 @@ jobs:
           echo "Detected keystore type: $KEYSTORE_TYPE"
           echo "KEYSTORE_TYPE=$KEYSTORE_TYPE" >> "$GITHUB_ENV"
           echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "available=true" >> "$GITHUB_OUTPUT"
 
       - name: Build signed release APK
+        if: steps.signing.outputs.available == 'true'
         working-directory: super-admin-android
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/super-admin-release.keystore
@@ -118,6 +122,7 @@ jobs:
         run: gradle --no-daemon assembleRelease
 
       - name: Verify release APK signature
+        if: steps.signing.outputs.available == 'true'
         run: |
           set -euo pipefail
           APK="super-admin-android/app/build/outputs/apk/release/app-release.apk"
@@ -125,6 +130,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Upload signed Super Admin APK
+        if: steps.signing.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: blazing-way-super-admin-release-apk
@@ -133,7 +139,7 @@ jobs:
           retention-days: 30
 
       - name: Publish signed APK as GitHub Release
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && steps.signing.outputs.available == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: super-admin-v1.1.0
