@@ -860,6 +860,29 @@ function loadMyBookings(uid){
     statusLabel.appendChild(statusSpan);
     item.appendChild(statusLabel);
 
+    if(booking.status==="accepted" && booking.driverId){
+     const otpBox=document.createElement("div");
+     otpBox.className="driver-box";
+     const otpButton=document.createElement("button");
+     otpButton.type="button";
+     otpButton.textContent="যাত্রা শেষে Completion OTP তৈরি করুন";
+     const otpNote=document.createElement("p");
+     otpNote.className="small";
+     otpButton.onclick=async()=>{
+      otpButton.disabled=true;
+      otpNote.textContent="OTP তৈরি হচ্ছে...";
+      try{
+       const result=await httpsCallable(functions,"createRideCompletionOtp")({rideId:booking.id});
+       otpNote.textContent="আপনার Completion OTP: "+result.data.otp+" । যাত্রা সম্পন্ন হওয়ার পর শুধু আপনার চালককে দিন। OTP ১০ মিনিট কার্যকর থাকবে।";
+      }catch(error){
+       otpNote.textContent="OTP তৈরি হয়নি: "+(error.message||error.code);
+       otpButton.disabled=false;
+      }
+     };
+     otpBox.append(otpButton,otpNote);
+     item.appendChild(otpBox);
+    }
+
     // DRIVER DETAILS
     if(booking.driverId){
 
