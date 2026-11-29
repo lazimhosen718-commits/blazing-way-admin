@@ -8,7 +8,7 @@ on:
       - '.github/workflows/build-super-admin-apk.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -122,7 +122,7 @@ jobs:
           set -euo pipefail
           APK="super-admin-android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          apksigner verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
 
       - name: Upload signed Super Admin APK
         uses: actions/upload-artifact@v4
@@ -131,3 +131,15 @@ jobs:
           path: super-admin-android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish signed APK as GitHub Release
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: super-admin-v1.1.0
+          name: BLAZING-WAY Super Admin v1.1.0
+          body: |
+            Signed BLAZING-WAY Super Admin Android release.
+            Install only on devices where the Super Admin account is authorized.
+          files: super-admin-android/app/build/outputs/apk/release/app-release.apk
+          fail_on_unmatched_files: true
