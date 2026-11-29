@@ -79,8 +79,8 @@ jobs:
               f.write(data)
           PY
           test -s "$RUNNER_TEMP/super-admin-release.p12"
-          openssl pkcs12 -in "$RUNNER_TEMP/super-admin-release.p12" -noout -passin env:KEYSTORE_PASSWORD
-          echo "Keystore decoded and validated."
+          keytool -list -keystore "$RUNNER_TEMP/super-admin-release.p12" -storepass "$KEYSTORE_PASSWORD" >/dev/null
+          echo "Keystore decoded and validated by Java keytool."
 
       - name: Build signed release APK
         working-directory: super-admin-android
