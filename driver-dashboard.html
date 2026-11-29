@@ -422,65 +422,57 @@ function renderRides(){
    line("আপনার Response",d.driverResponse||"এখনো Response দেওয়া হয়নি")
   );
 
-  if(d.status==="accepted"&&!d.driverResponse){
-   const accept=document.createElement("button");
-   accept.textContent="Ride গ্রহণ করুন";
-   accept.className="green";
-
-   const reject=document.createElement("button");
-   reject.textContent="Ride প্রত্যাখ্যান করুন";
-   reject.className="red";
-
-   accept.onclick=()=>respondToRide(item.id,"accepted",accept,reject);
-   reject.onclick=()=>respondToRide(item.id,"rejected",accept,reject);
-
-   card.append(accept,reject);
-  }
-
   if(d.status==="completed"){
    const note=document.createElement("p");
    note.className="completed";
    note.textContent="এই যাত্রা সম্পন্ন হয়েছে।";
    card.appendChild(note);
-  }else{
-   const note=document.createElement("p");
-   note.textContent="Ride Completed করার জন্য Admin-এর সঙ্গে যোগাযোগ করুন।";
-   card.appendChild(note);
+  }else if(d.status==="accepted" && d.driverId===currentDriver.uid){
+   const completionBox=document.createElement("div");
+   completionBox.className="track-panel";
+   const label=document.createElement("label");
+   label.textContent="যাত্রার প্রকৃত সম্পন্ন দূরত্ব (কিমি)";
+   const distanceInput=document.createElement("input");
+   distanceInput.type="number";
+   distanceInput.min="0.1";
+   distanceInput.max=String(Number(d.distanceKm||0));
+   distanceInput.step="0.1";
+   distanceInput.value=String(Number(d.distanceKm||0));
+   const otpInput=document.createElement("input");
+   otpInput.type="text";
+   otpInput.inputMode="numeric";
+   otpInput.maxLength=6;
+   otpInput.placeholder="Passenger-এর ৬ সংখ্যার OTP";
+   const completeButton=document.createElement("button");
+   completeButton.className="green";
+   completeButton.textContent="OTP দিয়ে Ride Complete করুন";
+   const resultNote=document.createElement("p");
+   resultNote.className="track-note";
+   completeButton.onclick=async()=>{
+    const km=Number(distanceInput.value),otp=otpInput.value.trim();
+    if(!Number.isFinite(km)||km<=0||km>Number(d.distanceKm||0)){
+     resultNote.textContent="সম্পন্ন দূরত্ব বুক করা দূরত্বের মধ্যে দিন।";return;
+    }
+    if(!/^\\d{6}$/.test(otp)){resultNote.textContent="Passenger-এর ৬ সংখ্যার OTP দিন।";return;}
+    completeButton.disabled=true;
+    resultNote.textContent="Ride settlement হচ্ছে...";
+    try{
+     const result=await httpsCallable(functions,"completeRideWithOtp")({rideId:item.id,otp,completedDistanceKm:km});
+     resultNote.textContent="Ride সম্পন্ন। প্রকৃত ভাড়া ৳"+Number(result.data.actualFare||0).toFixed(2)+" | Passenger ফেরত ৳"+Number(result.data.passengerRefund||0).toFixed(2)+" | আপনার নিট আয় ৳"+Number(result.data.driverEarnings||0).toFixed(2);
+    }catch(error){
+     resultNote.textContent="Ride Complete হয়নি: "+(error.message||error.code);
+     completeButton.disabled=false;
+    }
+   };
+   completionBox.append(label,distanceInput,otpInput,completeButton,resultNote);
+   card.appendChild(completionBox);
   }
-
   addDriverLivePanel(item.id,d,card);
   area.appendChild(card);
  });
 }
 
-// DRIVER RESPONSE
-async function respondToRide(id,response,accept,reject){
- if(!currentDriver)return;
-
- if(!confirm(response==="accepted"?
-  "এই Ride গ্রহণ করতে চান?":
-  "এই Ride প্রত্যাখ্যান করতে চান?"))return;
-
- accept.disabled=true;
- reject.disabled=true;
-
- try{
-  await updateDoc(doc(db,"rideBookings",id),{
-   driverResponse:response,
-   driverRespondedAt:serverTimestamp()
-  });
-
-  alert(response==="accepted"?
-   "আপনি Ride গ্রহণ করেছেন।":
-   "আপনি Ride প্রত্যাখ্যান করেছেন।");
-
- }catch(error){
-  console.error(error);
-  alert("Response দেওয়া যায়নি: "+error.code);
-  accept.disabled=false;
-  reject.disabled=false;
- }
-}
+// Ride assignment and completion are controlled by secure callable Cloud Functions.
 
 // PAYMENT HISTORY
 function loadPayments(){
