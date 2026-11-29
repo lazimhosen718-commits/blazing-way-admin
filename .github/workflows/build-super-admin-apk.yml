@@ -76,7 +76,7 @@ jobs:
           python3 - <<'PY'
           import base64, os, re
           raw = os.environ["KEYSTORE_BASE64"].strip()
-          cleaned = re.sub(r"\\s+", "", raw)
+          cleaned = re.sub(r"\s+", "", raw)
           if not cleaned:
               raise SystemExit("Keystore Base64 secret contains no data.")
           try:
