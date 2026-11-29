@@ -121,7 +121,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
 <div class="card" id="commissionSettings">
 <h3>Ride Commission Settings</h3>
-<p class="small">Bike ও Car উভয়ের Ride Commission কমপক্ষে ৫%। কমিশনের অর্ধেক Driver Incentive এবং অর্ধেক BLAZING-WAY-এর আয়। Customer Discount ২.৫% শুধু রিপোর্টে দেখাবে—গ্রাহককে দেওয়া বা গ্রাহকের কাছ থেকে নেওয়া হবে না।</p>
+<p class="small">Bike ও Car-এর মোট Ride Commission কমপক্ষে ৫%। এর অর্ধেক (২.৫%) Driver Incentive এবং অর্ধেক (২.৫%) BLAZING-WAY-এর আয়। Customer Discount অতিরিক্ত ২.৫% শুধু রিপোর্টে দেখাবে—গ্রাহককে দেওয়া বা ভাড়া থেকে কাটা হবে না।</p>
 <div class="grid">
  <div><label>Bike Commission (%)</label><input id="bikeCommissionRate" type="number" min="5" max="50" step="0.1" value="5"></div>
  <div><label>Car Commission (%)</label><input id="carCommissionRate" type="number" min="5" max="50" step="0.1" value="5"></div>
@@ -329,7 +329,7 @@ import {
  serverTimestamp,query,where,getDoc,addDoc,runTransaction
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
-let rideCommissionRates={bike:0.01,car:0.01};
+let rideCommissionRates={bike:0.05,car:0.05};
 
 const firebaseConfig={
  apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",
@@ -1073,12 +1073,15 @@ function renderRideBookings(docs){
 
  completed.forEach(item=>{
   const d=item.data();
-  commission+=Number(d.platformCommission??(Number(d.actualFare??d.estimatedFare??0)*getRideCommissionRate(d.vehicleType)));
-  if(d.commissionPolicyVersion==="commission-split-v1"){
-   customerDiscountReport+=Number(d.customerDiscountReport||0);
-   driverIncentive+=Number(d.driverIncentive||0);
-   platformNetIncome+=Number(d.platformNetIncome||0);
-  }
+  const fare=Number(d.actualFare??d.estimatedFare??0);
+  const totalCommission=Number(d.platformCommission??(fare*getRideCommissionRate(d.vehicleType)));
+  const incentive=Number(d.driverIncentive??(totalCommission*0.5));
+  const platformIncome=Number(d.platformNetIncome??(totalCommission-incentive));
+  const discountReport=Number(d.customerDiscountReport??(fare*0.025));
+  commission+=totalCommission;
+  customerDiscountReport+=discountReport;
+  driverIncentive+=incentive;
+  platformNetIncome+=platformIncome;
  });
 
  $("commissionInfo").textContent=
@@ -1144,18 +1147,20 @@ function renderRideBookings(docs){
 
   if(d.status==="completed"){
 
-   const amount=Number(d.platformCommission??(Number(d.actualFare??d.estimatedFare??0)*getRideCommissionRate(d.vehicleType)));
+   const fare=Number(d.actualFare??d.estimatedFare??0);
+   const amount=Number(d.platformCommission??(fare*getRideCommissionRate(d.vehicleType)));
+   const incentive=Number(d.driverIncentive??(amount*0.5));
+   const platformIncome=Number(d.platformNetIncome??(amount-incentive));
+   const discountReport=Number(d.customerDiscountReport??(fare*0.025));
    const box=document.createElement("div");
    box.className="commissionBox";
    box.textContent="এই Ride-এর মোট কমিশন: ৳"+money(amount);
-   card.appendChild(box);
-   if(d.commissionPolicyVersion==="commission-split-v1"){
-    card.append(
-     line("Customer Discount (শুধু রিপোর্ট; বাস্তবে দেওয়া/নেওয়া নয়)","৳"+money(d.customerDiscountReport||0)),
-     line("Driver Incentive","৳"+money(d.driverIncentive||0)),
-     line("BLAZING-WAY-এর নিট আয়","৳"+money(d.platformNetIncome||0))
-    );
-   }
+   card.append(
+    box,
+    line("Customer Discount (শুধু রিপোর্ট; বাস্তবে দেওয়া/নেওয়া নয়)","৳"+money(discountReport)),
+    line("Driver Incentive","৳"+money(incentive)),
+    line("BLAZING-WAY-এর নিট আয়","৳"+money(platformIncome))
+   );
   }
 
   if(d.status==="pending"){
