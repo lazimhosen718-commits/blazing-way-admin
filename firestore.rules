@@ -177,7 +177,8 @@ service cloud.firestore {
         ])
         && request.resource.data.keys().hasOnly([
           'passengerId', 'pickup', 'destination', 'vehicleType',
-          'distanceKm', 'estimatedFare', 'pickupLat', 'pickupLng', 'status', 'createdAt'
+          'distanceKm', 'estimatedFare', 'pickupLat', 'pickupLng',
+          'destinationLat', 'destinationLng', 'routeDistanceKm', 'status', 'createdAt'
         ])
         && (
           (!('pickupLat' in request.resource.data) && !('pickupLng' in request.resource.data))
@@ -190,6 +191,21 @@ service cloud.firestore {
             && request.resource.data.pickupLng <= 180
           )
         )
+        && (
+          (!('destinationLat' in request.resource.data) && !('destinationLng' in request.resource.data))
+          || (
+            request.resource.data.destinationLat is number
+            && request.resource.data.destinationLat >= -90
+            && request.resource.data.destinationLat <= 90
+            && request.resource.data.destinationLng is number
+            && request.resource.data.destinationLng >= -180
+            && request.resource.data.destinationLng <= 180
+          )
+        )
+        && (!('routeDistanceKm' in request.resource.data)
+          || (request.resource.data.routeDistanceKm is number
+            && request.resource.data.routeDistanceKm > 0
+            && request.resource.data.routeDistanceKm <= 200))
         && request.resource.data.passengerId == request.auth.uid
         && request.resource.data.pickup is string
         && request.resource.data.pickup.size() >= 2
