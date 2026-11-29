@@ -47,6 +47,14 @@ jobs:
         working-directory: super-admin-android
         run: gradle --no-daemon clean assembleDebug
 
+      - name: Upload testing-only debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: blazing-way-super-admin-debug-testing-only
+          path: super-admin-android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Check signing secrets and validate keystore
         id: signing
         env:
@@ -68,7 +76,7 @@ jobs:
           python3 - <<'PY'
           import base64, os, re
           raw = os.environ["KEYSTORE_BASE64"].strip()
-          cleaned = re.sub(r"\s+", "", raw)
+          cleaned = re.sub(r"\\s+", "", raw)
           if not cleaned:
               raise SystemExit("Keystore Base64 secret contains no data.")
           try:
