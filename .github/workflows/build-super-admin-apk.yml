@@ -102,7 +102,8 @@ jobs:
       - name: Build signed release APK
         working-directory: super-admin-android
         env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/super-admin-release.p12
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/super-admin-release.keystore
+          ANDROID_KEYSTORE_TYPE: ${{ env.KEYSTORE_TYPE }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
