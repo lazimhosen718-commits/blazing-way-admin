@@ -19,34 +19,89 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Accept Android SDK licenses
+
+      - name: Accept Android SDK licenses and install platform
         shell: bash
         run: |
+          set -euo pipefail
           SDKMANAGER="$(find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null | head -n 1)"
           if [ -z "$SDKMANAGER" ]; then
             echo "Android sdkmanager not found under $ANDROID_HOME"
-            find /usr/local/lib/android /opt -maxdepth 5 -type f -name sdkmanager 2>/dev/null | head -n 20 || true
             exit 1
           fi
-          echo "Using $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Build debug APK
+
+      - name: Build debug APK for validation
         working-directory: super-admin-android
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+        run: gradle --no-daemon clean assembleDebug
+
+      - name: Check signing secrets and validate keystore
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -n "$KEYSTORE_BASE64" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$KEYSTORE_PASSWORD" ] || missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
+          [ -n "$KEY_PASSWORD" ] || missing="$missing ANDROID_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "Missing repository signing secrets:$missing"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import base64, os, re
+          raw = os.environ["KEYSTORE_BASE64"]
+          cleaned = re.sub(r"[^A-Za-z0-9+/]", "", raw).rstrip("=")
+          if not cleaned:
+              raise SystemExit("Keystore Base64 secret contains no decodable data.")
+          cleaned += "=" * (-len(cleaned) % 4)
+          data = base64.b64decode(cleaned, validate=True)
+          if not data:
+              raise SystemExit("Decoded keystore is empty.")
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "super-admin-release.p12"), "wb") as f:
+              f.write(data)
+          PY
+          test -s "$RUNNER_TEMP/super-admin-release.p12"
+          openssl pkcs12 -in "$RUNNER_TEMP/super-admin-release.p12" -noout -passin env:KEYSTORE_PASSWORD
+          echo "Keystore decoded and validated."
+
+      - name: Build signed release APK
+        working-directory: super-admin-android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/super-admin-release.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: Verify release APK signature
+        run: |
+          set -euo pipefail
+          APK="super-admin-android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          apksigner verify --verbose --print-certs "$APK"
+
+      - name: Upload signed Super Admin APK
         uses: actions/upload-artifact@v4
         with:
-          name: blazing-way-super-admin-debug-apk
-          path: super-admin-android/app/build/outputs/apk/debug/app-debug.apk
+          name: blazing-way-super-admin-release-apk
+          path: super-admin-android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
