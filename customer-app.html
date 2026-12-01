@@ -59,4 +59,12 @@ $("ordersRefresh").onclick=loadFoodOrders;
 $("placeOrderBtn").onclick=async()=>{if(!cart.size){$("foodMessage").textContent="প্রথমে খাবার Cart-এ যোগ করুন।";return;}const address=$("address").value.trim(),phone=$("orderPhone").value.trim();if(!address||!/^01[3-9][0-9]{8}$/.test(phone)){$("foodMessage").textContent="সম্পূর্ণ ঠিকানা ও সঠিক মোবাইল নম্বর দিন।";return;}const b=$("placeOrderBtn");b.disabled=true;try{const call=httpsCallable(functions,"placeFoodOrder");const r=await call({merchantId:merchantForCart,deliveryAddress:address,customerPhone:phone,items:[...cart.values()].map(x=>({itemId:x.itemId,quantity:x.quantity}))});cart.clear();merchantForCart="";renderFoodCart();$("foodMessage").textContent="অর্ডার সফল! Order ID: "+r.data.orderId+" | মোট ৳"+r.data.subtotal;await loadFoodOrders();}catch(e){$("foodMessage").textContent=e.message||"অর্ডার করা যায়নি।";}finally{b.disabled=false;}};
 
 $("logoutBtn").onclick=()=>signOut(auth);
-</script><script>document.addEventListener("copy",e=>e.preventDefault());document.addEventListener("cut",e=>e.preventDefault());document.addEventListener("contextmenu",e=>e.preventDefault());</script></body></html>
+</script><script>document.addEventListener("copy",e=>e.preventDefault());document.addEventListener("cut",e=>e.preventDefault());document.addEventListener("contextmenu",e=>e.preventDefault());</script><script type="module">
+import{initializeApp,getApps,getApp}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import{getFirestore,doc,getDoc}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+const cfg={apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",authDomain:"blazing-way.firebaseapp.com",projectId:"blazing-way",storageBucket:"blazing-way.firebasestorage.app",messagingSenderId:"100523779075",appId:"1:100523779075:web:732df54a1b0565f02e1a36"};
+const app=getApps().length?getApp():initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
+onAuthStateChanged(auth,async user=>{if(!user)return;try{const snap=await getDoc(doc(db,"userPreferences",user.uid,"apps","customer"));if(!snap.exists())return;const v=snap.data();localStorage.setItem("bw-global-settings:customer",JSON.stringify({language:v.language,country:v.country,currency:v.currency}));if(window.BWGlobalSettings)window.BWGlobalSettings.apply();}catch(e){console.warn("Locale preference sync unavailable",e.code||e.message);}});
+</script>
+</body></html>
