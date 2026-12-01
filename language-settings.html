@@ -2,7 +2,8 @@
 <html lang="bn"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102a56"><title>BLAZING-WAY Global Settings</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#17212b;font-family:Arial,sans-serif}header{background:#fff;padding:18px;border-bottom:1px solid #e5e9ed}header h1{margin:0;color:#142f55;font-size:22px}header p{color:#64748b;font-size:13px;margin:6px 0 0}main{max-width:720px;margin:18px auto;padding:0 14px 35px}.card{background:white;border:1px solid #e8edf1;border-radius:16px;padding:18px;margin:13px 0}label{display:block;font-weight:bold;margin:14px 0 7px}input,select{width:100%;padding:13px;border:1px solid #d5dde5;border-radius:10px;font-size:15px;background:#fff}button{width:100%;border:0;border-radius:10px;background:#1456a0;color:#fff;padding:14px;font-size:15px;font-weight:bold;margin-top:14px}.muted{color:#64748b;font-size:13px;line-height:1.55}.status{padding:12px;border-radius:10px;background:#edf8f1;color:#17643b;font-size:13px}.warning{padding:12px;background:#fff8e8;border:1px solid #f2dfb5;border-radius:10px;color:#795a16;font-size:13px;line-height:1.55}.back{display:block;text-decoration:none;text-align:center;padding:12px;color:#1456a0}
-</style></head><body><header><h1>🌐 BLAZING-WAY Global Settings</h1><p>আপনার ভাষা, দেশ ও মুদ্রা নির্বাচন করুন</p></header><main>
+</style><script src="assets/bw-global-settings.js" defer></script>
+</head><body><header><h1>🌐 BLAZING-WAY Global Settings</h1><p>আপনার ভাষা, দেশ ও মুদ্রা নির্বাচন করুন</p></header><main>
 <div class="card"><h2>Language / ভাষা</h2><label for="languageSearch">ভাষা খুঁজুন</label><input id="languageSearch" placeholder="Search language / ভাষা খুঁজুন"><label for="language">App Language</label><select id="language"></select><p class="muted">ভাষার নাম নিজের ভাষা ও English—দুইভাবেই দেখানো হবে যেখানে browser support করে।</p>
 <label for="country">Country / দেশ</label><select id="country"></select>
 <label for="currency">Currency / মুদ্রা</label><select id="currency"></select>
@@ -22,5 +23,5 @@ fillLanguages();fillCountries();fillCurrencies();$("language").value="bn";$("cou
 $("country").onchange=()=>{const c=countries.find(x=>x[0]===$("country").value);if(c)$("currency").value=c[2];};
 $("languageSearch").oninput=()=>fillLanguages($("languageSearch").value);
 try{const saved=JSON.parse(localStorage.getItem("bw-global-settings")||"null");if(saved){$("language").value=saved.language||"bn";$("country").value=saved.country||"BD";fillCurrencies(saved.currency);$("currency").value=saved.currency||"BDT";}}catch(e){}
-$("save").onclick=()=>{const v={language:$("language").value,country:$("country").value,currency:$("currency").value};localStorage.setItem("bw-global-settings",JSON.stringify(v));$("status").textContent="Demo Settings এই ডিভাইসে সংরক্ষিত হয়েছে: "+v.language+" / "+v.country+" / "+v.currency;};
+$("save").onclick=()=>{const v={language:$("language").value,country:$("country").value,currency:$("currency").value};window.BWGlobalSettings?window.BWGlobalSettings.save(v):localStorage.setItem("bw-global-settings",JSON.stringify(v));$("status").textContent="Demo Settings এই ডিভাইসে সংরক্ষিত হয়েছে: "+v.language+" / "+v.country+" / "+v.currency;};
 </script></body></html>
