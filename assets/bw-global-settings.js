@@ -23,17 +23,41 @@ id:{"Choose your language, country and currency":"Pilih bahasa, negara, dan mata
 pt:{"Choose your language, country and currency":"Escolha seu idioma, país e moeda","Search languages":"Pesquisar idiomas","App Language":"Idioma do aplicativo","Country":"País","Currency":"Moeda","Save Settings":"Salvar configurações","Which service do you need?":"De qual serviço você precisa?","Medicine":"Medicamentos","Grocery":"Mercearia","Emergency products":"Produtos de emergência","Delivery address":"Endereço de entrega","Your phone number":"Seu número de telefone","Review order details":"Revisar pedido","Rider Dashboard":"Painel do entregador"}
 };
 function get(){try{return JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){return {}}}
-function apply(){
+function translateTextNode(n,dict,base){
+ if(!n||!n.parentElement||/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA)$/i.test(n.parentElement.tagName))return;
+ const raw=n.nodeValue,trim=raw.trim();if(!trim)return;
+ let english=base[trim]||trim;
+ if(english===trim){for(const catalog of Object.values(translations)){const match=Object.entries(catalog).find(([key,value])=>value===trim);if(match){english=match[0];break;}}}
+ const translated=dict[english]||english;
+ if(translated!==trim)n.nodeValue=raw.replace(trim,translated);
+}
+function apply(root){
  const p=get(),lang=p.language||"bn",dict=translations[lang]||translations.en,base=translations.en;
  document.documentElement.lang=lang;
  document.documentElement.dir=["ar","ur","fa","he","ps"].includes(lang)?"rtl":"ltr";
- document.querySelectorAll("[data-bw-i18n]").forEach(el=>{const k=el.getAttribute("data-bw-i18n");if(dict[k])el.textContent=dict[k]});
- const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+ const scope=root&&root.querySelectorAll?root:document;
+ if(scope.matches&&scope.matches("[data-bw-i18n]")){const k=scope.getAttribute("data-bw-i18n");if(dict[k])scope.textContent=dict[k]}
+ scope.querySelectorAll("[data-bw-i18n]").forEach(el=>{const k=el.getAttribute("data-bw-i18n");if(dict[k])el.textContent=dict[k]});
+ const walker=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT);
  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
- nodes.forEach(n=>{const raw=n.nodeValue,trim=raw.trim();let english=base[trim]||trim;if(english===trim){for(const catalog of Object.values(translations)){const match=Object.entries(catalog).find(([key,value])=>value===trim);if(match){english=match[0];break;}}}const translated=dict[english]||english;if(translated!==trim)n.nodeValue=raw.replace(trim,translated);});
- document.querySelectorAll("[data-bw-i18n-placeholder]").forEach(el=>{const k=el.getAttribute("data-bw-i18n-placeholder");if(dict[k])el.placeholder=dict[k]});
- document.querySelectorAll("[data-bw-i18n-title]").forEach(el=>{const k=el.getAttribute("data-bw-i18n-title");if(dict[k])el.title=dict[k]});
+ nodes.forEach(n=>translateTextNode(n,dict,base));
+ scope.querySelectorAll("[data-bw-i18n-placeholder]").forEach(el=>{const k=el.getAttribute("data-bw-i18n-placeholder");if(dict[k])el.placeholder=dict[k]});
+ scope.querySelectorAll("[data-bw-i18n-title]").forEach(el=>{const k=el.getAttribute("data-bw-i18n-title");if(dict[k])el.title=dict[k]});
 }
 window.BWGlobalSettings={get,apply,translations,save(value){localStorage.setItem(KEY,JSON.stringify(value));apply()},formatMoney(amount,currency){try{return new Intl.NumberFormat(get().language||"en",{style:"currency",currency:currency||get().currency||"USD"}).format(amount)}catch(e){return String(amount)}}};
-if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",apply);else apply();
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>apply());else apply();
+// Translate content added later by order feeds and other dynamic screens.
+if("MutationObserver" in window){
+ const observer=new MutationObserver(records=>{
+  const p=get(),lang=p.language||"bn",dict=translations[lang]||translations.en,base=translations.en;
+  records.forEach(record=>{
+   record.addedNodes.forEach(node=>{
+    if(node.nodeType===Node.TEXT_NODE)translateTextNode(node,dict,base);
+    else if(node.nodeType===Node.ELEMENT_NODE)apply(node);
+   });
+  });
+ });
+ const start=()=>{if(document.body)observer.observe(document.body,{childList:true,subtree:true});};
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
+}
 })();
