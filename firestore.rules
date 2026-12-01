@@ -749,6 +749,31 @@ service cloud.firestore {
       allow read: if (isSuperAdmin() || isSupportAdmin()) && resource.data.senderRole == 'customer';
     }
 
+    // PRIVATE LOCALIZATION PREFERENCES: separate Customer and Rider settings.
+    // Each signed-in user can access only their own two app preference documents.
+    match /userPreferences/{userId}/apps/{appId} {
+      function validPreference() {
+        return appId in ['customer', 'rider']
+          && request.resource.data.keys().hasOnly(['uid', 'app', 'language', 'country', 'currency', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['uid', 'app', 'language', 'country', 'currency', 'updatedAt'])
+          && request.resource.data.uid == userId
+          && request.resource.data.app == appId
+          && request.resource.data.language is string
+          && request.resource.data.language.size() >= 2
+          && request.resource.data.language.size() <= 12
+          && request.resource.data.country is string
+          && request.resource.data.country.size() == 2
+          && request.resource.data.currency is string
+          && request.resource.data.currency.size() == 3
+          && request.resource.data.updatedAt == request.time;
+      }
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn()
+        && request.auth.uid == userId
+        && validPreference();
+      allow delete: if signedIn() && request.auth.uid == userId;
+    }
+
     // DEFAULT DENY — all unspecified collections and operations.
     // ---------------------------------------------------------
     match /{document=**} {
