@@ -10,4 +10,12 @@
 <div class="card"><h2>অর্ডার সম্পন্ন করার নিয়ম</h2><ol><li>অর্ডার Accept করুন।</li><li>Customer-এর সঙ্গে সাধারণ SIM Call-এ পণ্য, পরিমাণ ও দাম নিশ্চিত করুন।</li><li>নিজের টাকা দিয়ে কিনলে Customer পণ্য নিতে অস্বীকার করলে পণ্যের ক্ষতির ঝুঁকি Rider-এর—আগে থেকেই বিষয়টি বিবেচনা করুন।</li><li>ডেলিভারির পর Customer-এর OTP নিয়ে অর্ডার সম্পন্ন করুন।</li></ol><div class="warning">গুরুত্বপূর্ণ: Customer ও Rider-এর নম্বর Accept/Assignment-এর আগে গোপন থাকবে। শুধু সংশ্লিষ্ট দুই পক্ষ নম্বর দেখতে পাবে। কোনো Chat বা In-App Call নেই; BLAZING-WAY কল রেকর্ড করবে না।</div></div>
 <div class="card"><h2>আপনার Service Eligibility</h2><p class="muted">Bike Driver: শুধু অনুমোদিত Bike passenger Ride নিতে পারবেন। Car Driver: শুধু অনুমোদিত Car passenger Ride নিতে পারবেন। General Rider, Food Rider ও Parcel Rider passenger Ride নিতে পারবেন না। যোগ্য ও যাচাইকৃত Provider-রা Delivery order নিতে পারবেন।</p></div>
 <a href="passenger-dashboard.html" style="display:block;text-align:center;color:#1456a0;text-decoration:none;padding:12px">Customer App</a>
-</main><script>document.getElementById("accept").onclick=()=>{document.getElementById("assigned").classList.remove("hidden");document.getElementById("accept").textContent="Demo assignment দেখানো হয়েছে";document.getElementById("accept").disabled=true;};</script></body></html>
+</main><script>document.getElementById("accept").onclick=()=>{document.getElementById("assigned").classList.remove("hidden");document.getElementById("accept").textContent="Demo assignment দেখানো হয়েছে";document.getElementById("accept").disabled=true;};</script><script type="module">
+import{initializeApp,getApps,getApp}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import{getFirestore,doc,getDoc}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+const cfg={apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",authDomain:"blazing-way.firebaseapp.com",projectId:"blazing-way",storageBucket:"blazing-way.firebasestorage.app",messagingSenderId:"100523779075",appId:"1:100523779075:web:732df54a1b0565f02e1a36"};
+const app=getApps().length?getApp():initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
+onAuthStateChanged(auth,async user=>{if(!user)return;try{const snap=await getDoc(doc(db,"userPreferences",user.uid,"apps","rider"));if(!snap.exists())return;const v=snap.data();localStorage.setItem("bw-global-settings:rider",JSON.stringify({language:v.language,country:v.country,currency:v.currency}));if(window.BWGlobalSettings)window.BWGlobalSettings.apply();}catch(e){console.warn("Locale preference sync unavailable",e.code||e.message);}});
+</script>
+</body></html>
