@@ -31,3 +31,10 @@ One Delivery dispatch network may draw from approved Bike Drivers, Car Drivers, 
 - Selection is stored only in this browser/device for the prototype.
 - The current starter catalogue is not a complete list of all world languages or countries; full launch requires maintained ISO language/country datasets, complete reviewed translation catalogues, and backend account preferences.
 - No production order dispatch, payment, phone-number authorization, or translation backend is claimed by these prototype pages.
+
+## Firebase account preference storage
+- Customer and Rider locale preferences are stored separately at `userPreferences/{uid}/apps/customer` and `userPreferences/{uid}/apps/rider`.
+- A signed-in user can read/write only their own preference documents; the Firestore rules validate the app scope and locale/country/currency field shapes.
+- The web prototype loads the signed-in user's app-specific preference and falls back to device-local storage when signed out.
+- The updated `firestore.rules` file must still be published in Firebase Console before cloud reads/writes will work in production. A GitHub commit alone does not publish Firestore rules.
+- This stores preferences only; it does not mean every page is fully translated or every country is enabled.
