@@ -4,7 +4,7 @@
  */
 (function(){
 "use strict";
-const KEY="bw-global-settings";
+const KEY=()=>{const requested=new URLSearchParams(location.search).get("app");const app=requested==="rider"?"rider":(/rider/i.test(location.pathname)?"rider":"customer");return "bw-global-settings:"+app;};
 const translations={
 en:{
 "আপনার ভাষা, দেশ ও মুদ্রা নির্বাচন করুন":"Choose your language, country and currency","ভাষা খুঁজুন":"Search languages","App Language":"App Language","Country / দেশ":"Country","Currency / মুদ্রা":"Currency","Settings Save করুন":"Save Settings","কোন সার্ভিসটি প্রয়োজন?":"Which service do you need?","ওষুধ":"Medicine","বাজার":"Grocery","জরুরি পণ্য":"Emergency products","পণ্যের নাম, পরিমাণ ও বিবরণ":"Product name, quantity and details","ডেলিভারি ঠিকানা":"Delivery address","আপনার মোবাইল নম্বর":"Your phone number","অতিরিক্ত নির্দেশনা (ঐচ্ছিক)":"Additional instructions (optional)","অর্ডারের বিবরণ দেখুন":"Review order details","Rider Dashboard":"Rider Dashboard","কাছাকাছি Delivery Orders":"Nearby delivery orders","অর্ডার Accept (Demo)":"Accept order (Demo)","অর্ডার সম্পন্ন করার নিয়ম":"How to complete an order","আপনার সার্ভিস বেছে নিন":"Choose a service","🌐 Language & Country Settings":"🌐 Language & Country Settings"
@@ -22,7 +22,7 @@ ms:{"Choose your language, country and currency":"Pilih bahasa, negara dan mata 
 id:{"Choose your language, country and currency":"Pilih bahasa, negara, dan mata uang","Search languages":"Cari bahasa","App Language":"Bahasa aplikasi","Country":"Negara","Currency":"Mata uang","Save Settings":"Simpan pengaturan","Which service do you need?":"Layanan apa yang Anda butuhkan?","Medicine":"Obat","Grocery":"Belanja kebutuhan","Emergency products":"Produk darurat","Delivery address":"Alamat pengiriman","Your phone number":"Nomor telepon Anda","Review order details":"Tinjau pesanan","Rider Dashboard":"Dasbor kurir"},
 pt:{"Choose your language, country and currency":"Escolha seu idioma, país e moeda","Search languages":"Pesquisar idiomas","App Language":"Idioma do aplicativo","Country":"País","Currency":"Moeda","Save Settings":"Salvar configurações","Which service do you need?":"De qual serviço você precisa?","Medicine":"Medicamentos","Grocery":"Mercearia","Emergency products":"Produtos de emergência","Delivery address":"Endereço de entrega","Your phone number":"Seu número de telefone","Review order details":"Revisar pedido","Rider Dashboard":"Painel do entregador"}
 };
-function get(){try{return JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){return {}}}
+function get(){try{return JSON.parse(localStorage.getItem(KEY())||"{}")}catch(e){return {}}}
 function translateTextNode(n,dict,base){
  if(!n||!n.parentElement||/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA)$/i.test(n.parentElement.tagName))return;
  const raw=n.nodeValue,trim=raw.trim();if(!trim)return;
@@ -44,7 +44,7 @@ function apply(root){
  scope.querySelectorAll("[data-bw-i18n-placeholder]").forEach(el=>{const k=el.getAttribute("data-bw-i18n-placeholder");if(dict[k])el.placeholder=dict[k]});
  scope.querySelectorAll("[data-bw-i18n-title]").forEach(el=>{const k=el.getAttribute("data-bw-i18n-title");if(dict[k])el.title=dict[k]});
 }
-window.BWGlobalSettings={get,apply,translations,save(value){localStorage.setItem(KEY,JSON.stringify(value));apply()},formatMoney(amount,currency){try{return new Intl.NumberFormat(get().language||"en",{style:"currency",currency:currency||get().currency||"USD"}).format(amount)}catch(e){return String(amount)}}};
+window.BWGlobalSettings={get,apply,translations,save(value){localStorage.setItem(KEY(),JSON.stringify(value));apply()},formatMoney(amount,currency){try{return new Intl.NumberFormat(get().language||"en",{style:"currency",currency:currency||get().currency||"USD"}).format(amount)}catch(e){return String(amount)}}};
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>apply());else apply();
 // Translate content added later by order feeds and other dynamic screens.
 if("MutationObserver" in window){
