@@ -36,8 +36,8 @@ function apply(root){
  document.documentElement.lang=lang;
  document.documentElement.dir=["ar","ur","fa","he","ps"].includes(lang)?"rtl":"ltr";
  const scope=root&&root.querySelectorAll?root:document;
- if(scope.matches&&scope.matches("[data-bw-i18n]")){const k=scope.getAttribute("data-bw-i18n");if(dict[k])scope.textContent=dict[k]}
- scope.querySelectorAll("[data-bw-i18n]").forEach(el=>{const k=el.getAttribute("data-bw-i18n");if(dict[k])el.textContent=dict[k]});
+ if(scope.matches&&scope.matches("[data-bw-i18n]")){const k=scope.getAttribute("data-bw-i18n");if(dict[k]&&scope.textContent!==dict[k])scope.textContent=dict[k]}
+ scope.querySelectorAll("[data-bw-i18n]").forEach(el=>{const k=el.getAttribute("data-bw-i18n");if(dict[k]&&el.textContent!==dict[k])el.textContent=dict[k]});
  const walker=document.createTreeWalker(scope,NodeFilter.SHOW_TEXT);
  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
  nodes.forEach(n=>translateTextNode(n,dict,base));
