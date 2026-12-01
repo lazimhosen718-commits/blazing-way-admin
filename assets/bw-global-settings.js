@@ -24,13 +24,13 @@ pt:{"Choose your language, country and currency":"Escolha seu idioma, país e mo
 };
 function get(){try{return JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){return {}}}
 function apply(){
- const p=get(),lang=p.language||"bn",dict=translations[lang]||translations.en;
+ const p=get(),lang=p.language||"bn",dict=translations[lang]||translations.en,base=translations.en;
  document.documentElement.lang=lang;
  document.documentElement.dir=["ar","ur","fa","he","ps"].includes(lang)?"rtl":"ltr";
  document.querySelectorAll("[data-bw-i18n]").forEach(el=>{const k=el.getAttribute("data-bw-i18n");if(dict[k])el.textContent=dict[k]});
  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
  const nodes=[];while(walker.nextNode())nodes.push(walker.currentNode);
- nodes.forEach(n=>{const raw=n.nodeValue,trim=raw.trim();if(dict[trim])n.nodeValue=raw.replace(trim,dict[trim]);});
+ nodes.forEach(n=>{const raw=n.nodeValue,trim=raw.trim();const english=base[trim]||trim;const translated=dict[english]||english;if(translated!==trim)n.nodeValue=raw.replace(trim,translated);});
  document.querySelectorAll("[data-bw-i18n-placeholder]").forEach(el=>{const k=el.getAttribute("data-bw-i18n-placeholder");if(dict[k])el.placeholder=dict[k]});
  document.querySelectorAll("[data-bw-i18n-title]").forEach(el=>{const k=el.getAttribute("data-bw-i18n-title");if(dict[k])el.title=dict[k]});
 }
