@@ -7,7 +7,7 @@
 <div class="card"><h2>Language / ভাষা</h2><label for="languageSearch">ভাষা খুঁজুন</label><input id="languageSearch" placeholder="Search language / ভাষা খুঁজুন"><label for="language">App Language</label><select id="language"></select><p class="muted">ভাষার নাম নিজের ভাষা ও English—দুইভাবেই দেখানো হবে যেখানে browser support করে।</p>
 <label for="country">Country / দেশ</label><select id="country"></select>
 <label for="currency">Currency / মুদ্রা</label><select id="currency"></select>
-<button id="save">Settings Save করুন</button><p id="status" class="status" aria-live="polite">Settings এই ডিভাইসে Demo হিসেবে সংরক্ষণ হবে।</p></div>
+<button id="save">Settings Save করুন</button><p id="status" class="status" aria-live="polite">আপনার অ্যাকাউন্টে সংরক্ষণের জন্য Login থাকতে হবে।</p></div>
 <div class="card"><h2>বিশ্বব্যাপী ব্যবহারের নীতি</h2><p class="muted">BLAZING-WAY-এর লক্ষ্য বহু দেশ ও বহু ভাষায় চালু হওয়া। প্রতিটি দেশের জন্য স্থানীয় মুদ্রা, ফোন নম্বরের country code, ঠিকানা বিন্যাস, সময় অঞ্চল, তারিখ-সময়, সেবা চালু/বন্ধ, পেমেন্ট পদ্ধতি ও প্রযোজ্য আইন আলাদা Country Configuration দিয়ে নিয়ন্ত্রণ করতে হবে।</p><div class="warning">এটি Global Settings-এর প্রথম UI Prototype। এখানে ভাষা/দেশ বেছে Demo হিসেবে সংরক্ষণ করা যায়; এখনো সব ভাষার অনুবাদ, সব দেশের Country Pack, মুদ্রা রূপান্তর বা Production localization backend সংযুক্ত হয়নি। প্রতিটি ভাষার পূর্ণ অনুবাদ যাচাই করে ধাপে ধাপে যোগ করতে হবে।</div></div>
 <a class="back" href="passenger-dashboard.html">← Customer App</a><a class="back" href="unified-rider.html">← Unified Rider App</a>
 </main><script>
@@ -23,5 +23,38 @@ fillLanguages();fillCountries();fillCurrencies();$("language").value="bn";$("cou
 $("country").onchange=()=>{const c=countries.find(x=>x[0]===$("country").value);if(c)$("currency").value=c[2];};
 $("languageSearch").oninput=()=>fillLanguages($("languageSearch").value);
 try{const saved=JSON.parse(localStorage.getItem("bw-global-settings")||"null");if(saved){$("language").value=saved.language||"bn";$("country").value=saved.country||"BD";fillCurrencies(saved.currency);$("currency").value=saved.currency||"BDT";}}catch(e){}
-$("save").onclick=()=>{const v={language:$("language").value,country:$("country").value,currency:$("currency").value};window.BWGlobalSettings?window.BWGlobalSettings.save(v):localStorage.setItem("bw-global-settings",JSON.stringify(v));$("status").textContent="Demo Settings এই ডিভাইসে সংরক্ষিত হয়েছে: "+v.language+" / "+v.country+" / "+v.currency;};
+$("save").onclick=async()=>{const v={language:$("language").value,country:$("country").value,currency:$("currency").value};if(window.BWSaveGlobalSettings){await window.BWSaveGlobalSettings(v);}else{window.BWGlobalSettings?window.BWGlobalSettings.save(v):localStorage.setItem("bw-global-settings",JSON.stringify(v));$("status").textContent="শুধু এই ডিভাইসে সংরক্ষিত হয়েছে।";}};
+</script>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import{getFirestore,doc,getDoc,setDoc,serverTimestamp}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+const app=initializeApp({apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",authDomain:"blazing-way.firebaseapp.com",projectId:"blazing-way",storageBucket:"blazing-way.firebasestorage.app",messagingSenderId:"100523779075",appId:"1:100523779075:web:732df54a1b0565f02e1a36"});
+const auth=getAuth(app),db=getFirestore(app),scope=new URLSearchParams(location.search).get("app")==="rider"?"rider":"customer";
+let currentUser=null;
+const prefRef=uid=>doc(db,"userPreferences",uid,"apps",scope);
+onAuthStateChanged(auth,async user=>{
+ currentUser=user||null;
+ if(!user){$("status").textContent="Login নেই: Settings এই ডিভাইসে থাকবে; অ্যাকাউন্টে sync করতে Login করুন।";return;}
+ try{
+  const snap=await getDoc(prefRef(user.uid));
+  if(snap.exists()){
+   const v=snap.data();
+   if(v.language)$("language").value=v.language;
+   if(v.country)$("country").value=v.country;
+   if(v.currency){fillCurrencies(v.currency);$("currency").value=v.currency;}
+   if(window.BWGlobalSettings)window.BWGlobalSettings.save({language:$("language").value,country:$("country").value,currency:$("currency").value});
+  }
+  $("status").textContent=(scope==="rider"?"Rider":"Customer")+" Settings আপনার অ্যাকাউন্টে sync করা আছে।";
+ }catch(e){$("status").textContent="Cloud Settings পড়া যায়নি: "+(e.code||e.message);}
+});
+window.BWSaveGlobalSettings=async value=>{
+ if(window.BWGlobalSettings)window.BWGlobalSettings.save(value);
+ else localStorage.setItem("bw-global-settings",JSON.stringify(value));
+ if(!currentUser){$("status").textContent="ডিভাইসে সংরক্ষিত। Firebase sync-এর জন্য Login করুন।";return;}
+ try{
+  await setDoc(prefRef(currentUser.uid),{...value,app:scope,uid:currentUser.uid,updatedAt:serverTimestamp()},{merge:true});
+  $("status").textContent=(scope==="rider"?"Rider":"Customer")+" Settings Firebase account-এ সংরক্ষিত হয়েছে।";
+ }catch(e){$("status").textContent="ডিভাইসে সংরক্ষিত, কিন্তু Firebase sync হয়নি: "+(e.code||e.message);}
+};
 </script></body></html>
