@@ -72,7 +72,7 @@ test("rejects non-canonical service identifiers", () => {
 });
 
 test("does not treat user preferences or partial records as permission", () => {
-  assert.equal(getCountryServiceDecision({ countries: { BD: { countryCode: "BD", status: "active", currencyCode: "BDT" } } }, "BD", "bike_ride", "dhaka-core", "BDT").reason, "service_not_active");
+  assert.equal(getCountryServiceDecision({ countries: { BD: { countryCode: "BD", status: "active", currencyCode: "BDT" } } }, "BD", "bike_ride", "dhaka-core", "BDT").reason, "country_launch_gates_incomplete");
 });
 
 
