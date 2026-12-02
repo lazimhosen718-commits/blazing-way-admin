@@ -64,6 +64,28 @@ function normalizeCountryServiceRegistry(input) {
     }
     const launchGates = raw.launchGates && typeof raw.launchGates === "object" && !Array.isArray(raw.launchGates)
       ? raw.launchGates : {};
+    if (!raw.phone || typeof raw.phone !== "object" || Array.isArray(raw.phone) ||
+        typeof raw.phone.countryCallingCode !== "string" ||
+        !/^\\+[1-9][0-9]{0,2}$/.test(raw.phone.countryCallingCode) ||
+        (raw.phone.otpProviderConfigRef != null &&
+          (typeof raw.phone.otpProviderConfigRef !== "string" || raw.phone.otpProviderConfigRef.length > 200))) {
+      return deny("phone_configuration_invalid");
+    }
+    if (!Array.isArray(raw.paymentMethods) || raw.paymentMethods.length > 20 ||
+        raw.paymentMethods.some((method) => !method || typeof method !== "object" ||
+          typeof method.methodKey !== "string" || !/^[a-z][a-z0-9_]{1,39}$/.test(method.methodKey) ||
+          !["planned", "testing", "active", "paused"].includes(method.status) ||
+          method.currencyCode !== raw.currencyCode) ||
+        new Set(raw.paymentMethods.map((method) => method.methodKey)).size !== raw.paymentMethods.length) {
+      return deny("payment_methods_invalid");
+    }
+    if (typeof raw.policyVersion !== "string" || !raw.policyVersion.trim() || raw.policyVersion.length > 64) {
+      return deny("policy_version_invalid");
+    }
+    if (raw.status === "active" && (!raw.phone.otpProviderConfigRef ||
+        !raw.paymentMethods.some((method) => method.status === "active"))) {
+      return deny("country_provider_gates_incomplete");
+    }
     if (raw.status === "active" && REQUIRED_LAUNCH_GATES.some((gate) => launchGates[gate] !== true)) {
       return deny("country_launch_gates_incomplete");
     }
@@ -121,6 +143,9 @@ function normalizeCountryServiceRegistry(input) {
       defaultLanguage: raw.defaultLanguage,
       supportedLanguages: [...raw.supportedLanguages],
       timeZone: raw.timeZone,
+      phone: { countryCallingCode: raw.phone.countryCallingCode, otpProviderConfigRef: raw.phone.otpProviderConfigRef || null },
+      paymentMethods: raw.paymentMethods.map((method) => ({ methodKey: method.methodKey, status: method.status, currencyCode: method.currencyCode })),
+      policyVersion: raw.policyVersion,
       serviceAreas,
       services
     };
