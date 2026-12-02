@@ -152,3 +152,10 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 - Points outside all eligible areas are denied. Overlapping eligible polygons are treated as ambiguous and denied; the resolver never guesses an Admin/service market.
 - Added unit tests for inside/outside coordinates, invalid GPS values, and overlapping-area denial.
 - This is a pure helper only. No geocoding provider, authoritative Dhaka boundary dataset, GPS-to-order integration, Admin query filter, Firestore scope enforcement, Functions deployment, or Rules publication has been completed.
+
+
+## Disabled Bangladesh registry fixture — code-only update (2026-12-02)
+
+- Added `config/country-service-registry.draft.json` as a draft validation fixture only.
+- Bangladesh is marked `planned`; all six launch gates are false; no service is enabled; no payment method, OTP provider reference, or service-area polygon is claimed.
+- No Dhaka area ID or geographic boundary was guessed. Do not upload this draft to production.
