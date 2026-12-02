@@ -143,3 +143,12 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 - Existing Firestore default-deny rule denies client access to unspecified `platformConfig` documents. Admin SDK callable writes are server-side.
 - Added tests for planned defaults, invalid identifiers/configuration, polygons, service-area allowlists, provider/payment readiness, and activation gates. Tests are committed but GitHub Actions/Node execution has not yet been confirmed.
 - No registry document has been written to Firebase; no Functions deployment or Rules publication occurred. Bangladesh area polygons, local payment setup, OTP provider references, and all operational/legal gates remain unconfigured. No country or service is live-enabled by this work.
+
+
+## GPS service-area resolution — code-only update (2026-12-02)
+
+- Added `isPointInPolygon` using GeoJSON-style `[longitude, latitude]` coordinate pairs.
+- Added `resolveServiceAreaForPoint` to resolve a trusted GPS coordinate to exactly one active area that explicitly permits the requested service.
+- Points outside all eligible areas are denied. Overlapping eligible polygons are treated as ambiguous and denied; the resolver never guesses an Admin/service market.
+- Added unit tests for inside/outside coordinates, invalid GPS values, and overlapping-area denial.
+- This is a pure helper only. No geocoding provider, authoritative Dhaka boundary dataset, GPS-to-order integration, Admin query filter, Firestore scope enforcement, Functions deployment, or Rules publication has been completed.
