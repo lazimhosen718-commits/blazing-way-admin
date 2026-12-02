@@ -1,0 +1,51 @@
+# BLAZING-WAY — Final Readiness Audit
+
+Audit date: 2026-12-02  
+Repository branch reviewed: `main`
+
+This document records what is present in the repository and what still blocks a safe production launch. A file or workflow existing in GitHub does not prove that it has been deployed to Firebase or tested on a real device.
+
+## Verified repository state
+
+- GitHub Pages deployment workflow exists and deploys the repository from `main`.
+- Customer Android project is configured as package `com.blazingway.customer`, versionCode 12 / versionName 12.0, target SDK 35.
+- Super Admin Android project exists as package `com.blazingway.superadmin`, versionCode 2 / versionName 1.1.0.
+- Customer and Super Admin APK workflows build debug APKs. Signed release builds require the four repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+- Firestore rules and `firestore.indexes.json` are present in the repository.
+- The Firestore index configuration already declares a collection-group ascending index on `messages.senderRole`. The Support Inbox query in `admin.html` uses `collectionGroup("messages")` filtered by `senderRole == "customer"`.
+
+## Important deployment blocker: Support Inbox index
+
+The repository index declaration is not proof that the index has been deployed to the live Firebase database. The reported Firebase error changed to “index is not ready yet”, which is consistent with an index that is still building or whose configuration has not yet been deployed.
+
+After Firebase CLI authentication on a trusted machine, deploy the repository's index configuration with:
+
+```bash
+firebase deploy --only firestore:indexes --project blazing-way
+```
+
+Then wait until the `messages / senderRole / Collection group / Ascending` index is shown as **Enabled** in the Firebase Console. Do not create duplicate indexes or enable every collection-group index.
+
+## Production blockers that cannot be solved by a GitHub code commit alone
+
+1. **Firebase plan and backend deployment:** The project is on the Spark plan. Cloud Functions deployment and scheduled Cloud Scheduler jobs may require upgrading to the Blaze plan and attaching a billing account. The user has said they do not want to pay or upgrade. Confirm the actual deployed callable/scheduled functions in Firebase before relying on them. Do not assume the timeout escalation scheduler is running just because its source exists.
+2. **APK signing:** A debug APK is for testing only. A production APK must be signed with the owner's original release keystore. Do not generate a replacement key if an older APK has already been distributed; that can prevent in-place updates. Keep signing secrets private and enter them only in GitHub repository secrets.
+3. **Food orders and fees:** Current Firestore rules intentionally deny client writes to `foodOrders` and `foodWalletTransactions`. The production order lifecycle and trusted server-side ৳1 merchant / ৳1 rider fee transactions must be deployed and tested before Food ordering is represented as live.
+4. **Parcel and Business Delivery:** Rules permit customer order creation and assigned-provider reads, but a real dispatch/assignment engine, verified contact-number release, purchase/payment handling, and completion OTP must be implemented and tested before launch.
+5. **Emergency Medicine / Grocery / Products:** The current customer/rider screens include prototype/demo behavior. A demo Accept action is not a real order dispatch or assignment.
+6. **GPS, SOS, and contact privacy:** Verify live GPS updates, participant-only location reads, SOS delivery to only the assigned provider, and phone-number visibility only after assignment. Do not advertise these as working until tested with two separate real accounts/devices.
+7. **Payments and identity:** No live payment-rail, OTP/SMS-provider, or end-to-end identity-verification integration is confirmed by this repository audit.
+8. **Security testing:** Firestore rules need emulator or staging tests for each role (Super Admin, Ride, Food, Food Rider, Parcel, Support, Customer, and each provider type). UI-hidden sections are not a substitute for backend authorization.
+
+## Existing business rules to preserve
+
+- Keep the passenger Ride Engine separate from the Delivery Engine.
+- Only approved Bike drivers may accept Bike passenger rides; only approved Car drivers may accept Car passenger rides. General, Food, and Parcel Riders must not accept passenger rides.
+- Preserve the existing Ride settlement: total 5% commission, split 2.5% Driver Incentive and 2.5% BLAZING-WAY income; the additional 2.5% Customer Discount is report-only and is not paid, deducted, or collected.
+- Only Super Admin may change Ride commission and Ride operational settings.
+- Food's fixed ৳1 Merchant Accepted Order fee and ৳1 Food Rider Accepted Delivery fee are separate from Ride commission.
+- No in-app chat or calling. After assignment, only the two parties to that order may see each other's phone number; calls use the normal device dialer and are not recorded by the app.
+
+## Release decision
+
+**Not production-ready yet.** The repository contains substantial UI, rules, Android wrappers, and workflow scaffolding, but critical backend deployment, indexing, signing, and real-device/service-flow tests remain unverified or incomplete. Keep the APKs marked as testing builds until those blockers are cleared.
