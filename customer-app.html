@@ -16,6 +16,7 @@
 <div class="service"><h3>🍔 Food Delivery</h3><p class="muted">রেস্টুরেন্ট থেকে খাবার অর্ডার করুন।</p><button class="btn" id="openFoodBtn" type="button">Food Delivery খুলুন</button></div>
 <div class="service"><h3>📦 Parcel Delivery</h3><p class="muted">ব্যক্তিগত পার্সেল পাঠান ও বুকিং দেখুন।</p><a class="btn" href="passenger-dashboard.html?service=parcel">Parcel Delivery খুলুন</a></div>
 <div class="service"><h3>🚚 Business Delivery</h3><p class="muted">ব্যবসার পণ্য সংগ্রহ ও ডেলিভারি বুক করুন।</p><a class="btn" href="passenger-dashboard.html?service=courier">Business Delivery খুলুন</a></div>
+<div class="service"><h3>📦 Delivery Order Status</h3><p class="muted">Parcel ও Business Delivery-এর অবস্থা দেখুন এবং পণ্য হাতে পেলে OTP তৈরি করুন।</p><button id="openDeliveryBtn" type="button">আমার Delivery Order দেখুন</button></div>
 </div><button id="logoutBtn" class="secondary">Logout</button></section>
 <section class="card hidden" id="foodPanel">
 <div style="display:flex;gap:10px;align-items:center;justify-content:space-between"><h2>🍔 Food Delivery</h2><button id="foodBackBtn" class="secondary" type="button" style="width:auto">সার্ভিসে ফিরুন</button></div>
@@ -26,6 +27,12 @@
 <button id="placeOrderBtn" type="button">অর্ডার Confirm করুন</button>
 <h3>আমার অর্ডার</h3><button id="ordersRefresh" class="secondary" type="button">অর্ডার Refresh</button><div id="ordersList">অর্ডার লোড হচ্ছে...</div>
 <p id="foodMessage"></p>
+</section>
+<section class="card hidden" id="deliveryPanel">
+<div style="display:flex;gap:10px;align-items:center;justify-content:space-between"><h2>📦 আমার Delivery Order</h2><button id="deliveryBackBtn" class="secondary" type="button" style="width:auto">ফিরে যান</button></div>
+<p class="muted">Rider In Transit হলে এবং পণ্য হাতে পাওয়ার পরই OTP তৈরি করে Rider-কে দিন। OTP ১০ মিনিট বৈধ।</p>
+<button id="deliveryRefreshBtn" class="secondary" type="button">Order Refresh</button>
+<div id="deliveryOrdersList">লোড হচ্ছে...</div><p id="deliveryMessage" class="muted"></p>
 </section>
 </main>
 <script type="module">
@@ -58,6 +65,40 @@ $("openFoodBtn").onclick=async()=>{$("services").classList.add("hidden");$("food
 $("foodBackBtn").onclick=()=>{$("foodPanel").classList.add("hidden");$("services").classList.remove("hidden");};
 $("ordersRefresh").onclick=loadFoodOrders;
 $("placeOrderBtn").onclick=async()=>{if(!cart.size){$("foodMessage").textContent="প্রথমে খাবার Cart-এ যোগ করুন।";return;}const address=$("address").value.trim(),phone=$("orderPhone").value.trim();if(!address||!/^01[3-9][0-9]{8}$/.test(phone)){$("foodMessage").textContent="সম্পূর্ণ ঠিকানা ও সঠিক মোবাইল নম্বর দিন।";return;}const b=$("placeOrderBtn");b.disabled=true;try{const call=httpsCallable(functions,"placeFoodOrder");const r=await call({merchantId:merchantForCart,deliveryAddress:address,customerPhone:phone,items:[...cart.values()].map(x=>({itemId:x.itemId,quantity:x.quantity}))});cart.clear();merchantForCart="";renderFoodCart();$("foodMessage").textContent="অর্ডার সফল! Order ID: "+r.data.orderId+" | মোট ৳"+r.data.subtotal;await loadFoodOrders();}catch(e){$("foodMessage").textContent=e.message||"অর্ডার করা যায়নি।";}finally{b.disabled=false;}};
+
+
+async function loadCustomerDeliveryOrders(){
+ const box=$("deliveryOrdersList");box.textContent="Order লোড হচ্ছে...";
+ try{
+  const uid=auth.currentUser.uid;box.replaceChildren();
+  for(const [collectionName,label] of [["parcelOrders","Parcel"],["businessDeliveryOrders","Business Delivery"]]){
+   const snap=await getDocs(query(collection(db,collectionName),where("customerId","==",uid)));
+   snap.forEach(orderDoc=>{
+    const d=orderDoc.data(),card=document.createElement("div");card.className="service";
+    const title=document.createElement("b");title.textContent=label+" • "+orderDoc.id;
+    const status=document.createElement("p");status.className="muted";status.textContent="অবস্থা: "+(d.status||"pending")+" | "+(d.pickupAddress||"")+" → "+(d.deliveryAddress||"");
+    card.append(title,status);
+    if(d.status==="in_transit"){
+     const btn=document.createElement("button");btn.textContent="Delivery OTP তৈরি করুন";
+     const output=document.createElement("p");output.className="ok";
+     btn.onclick=async()=>{btn.disabled=true;output.textContent="OTP তৈরি হচ্ছে...";try{
+      const call=httpsCallable(functions,"createParcelDeliveryOtp");
+      const result=await call({collectionName,orderId:orderDoc.id});
+      output.textContent="আপনার Delivery OTP: "+result.data.otp+" (১০ মিনিট বৈধ)। পণ্য হাতে পাওয়ার পরই Rider-কে বলুন।";
+     }catch(e){output.textContent="OTP তৈরি হয়নি: "+(e.message||e);}finally{btn.disabled=false;}};
+     card.append(btn,output);
+    }else if(d.status==="delivered"){
+     const done=document.createElement("p");done.className="ok";done.textContent="ডেলিভারি সম্পন্ন হয়েছে।";card.append(done);
+    }
+    box.append(card);
+   });
+  }
+  if(!box.children.length)box.textContent="আপনার কোনো Parcel বা Business Delivery Order পাওয়া যায়নি।";
+ }catch(e){box.textContent="Order লোড করা যায়নি: "+(e.message||e);}
+}
+$("openDeliveryBtn").onclick=async()=>{$("services").classList.add("hidden");$("deliveryPanel").classList.remove("hidden");$("deliveryMessage").textContent="";await loadCustomerDeliveryOrders();};
+$("deliveryBackBtn").onclick=()=>{$("deliveryPanel").classList.add("hidden");$("services").classList.remove("hidden");};
+$("deliveryRefreshBtn").onclick=loadCustomerDeliveryOrders;
 
 $("logoutBtn").onclick=()=>signOut(auth);
 </script><script>document.addEventListener("copy",e=>e.preventDefault());document.addEventListener("cut",e=>e.preventDefault());document.addEventListener("contextmenu",e=>e.preventDefault());</script><script type="module">
