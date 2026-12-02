@@ -103,10 +103,17 @@ function normalizeCountryServiceRegistry(input) {
       if (area.status === "active" && !validPolygon(area.boundaryPolygon)) {
         return deny("active_area_boundary_invalid");
       }
+      const areaServices = area.serviceKeys || [];
+      if (!Array.isArray(areaServices) || new Set(areaServices).size !== areaServices.length ||
+          areaServices.some((key) => !COUNTRY_SERVICE_KEYS.includes(key)) ||
+          (area.status === "active" && areaServices.length === 0)) {
+        return deny("service_area_services_invalid");
+      }
       seenAreas.add(area.areaId);
       serviceAreas.push({
         areaId: area.areaId,
         status: area.status,
+        serviceKeys: [...areaServices],
         ...(typeof area.label === "string" ? { label: area.label.slice(0, 100) } : {}),
         ...(area.boundaryPolygon ? { boundaryPolygon: area.boundaryPolygon.map((point) => [...point]) } : {})
       });
@@ -179,6 +186,10 @@ function getCountryServiceDecision(registry, countryCode, serviceKey, serviceAre
   if (!REQUIRED_LAUNCH_GATES.every((gate) => country.launchGates?.[gate] === true)) {
     return deny("country_launch_gates_incomplete");
   }
+  if (!country.phone?.otpProviderConfigRef || !Array.isArray(country.paymentMethods) ||
+      !country.paymentMethods.some((method) => method.status === "active" && method.currencyCode === country.currencyCode)) {
+    return deny("country_provider_gates_incomplete");
+  }
   if (country.currencyCode !== currencyCode) return deny("currency_mismatch");
 
   const service = country.services && country.services[serviceKey];
@@ -195,6 +206,7 @@ function getCountryServiceDecision(registry, countryCode, serviceKey, serviceAre
   );
   if (!area) return deny("service_area_not_active");
   if (!validPolygon(area.boundaryPolygon)) return deny("service_area_boundary_invalid");
+  if (!Array.isArray(area.serviceKeys) || !area.serviceKeys.includes(serviceKey)) return deny("service_not_enabled_in_area");
 
   return {
     allowed: true,
