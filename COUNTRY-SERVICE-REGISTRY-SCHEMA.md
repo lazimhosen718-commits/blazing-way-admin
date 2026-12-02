@@ -1,13 +1,13 @@
 # BLAZING-WAY Country & Service Registry — Implementation Contract
 
 Last reviewed: 2026-12-02  
-Status: **Design contract only**. This file does not create a live Firestore registry or enable any country.
+Status: **Implementation contract + code-only validator/callable**. No live Firestore registry has been written and no country/service is enabled.
 
 ## Security boundary
 
 The registry is authoritative only when read by trusted server code. A country dropdown, local storage value, user preference, document created by a customer, or client-side feature flag must never enable a country or service. Customers, riders, merchants, and service admins must not be able to create, edit, or activate registry entries.
 
-Recommended Firestore location: `platformConfig/countryServiceRegistry` (single server-managed document for a small initial rollout) or a server-managed `countryServiceRegistry/{countryCode}` collection if it grows. Choose one representation before implementation; do not maintain two competing sources of truth.
+Chosen Firestore location: `platformConfig/countryServiceRegistry` (one server-managed document). The Super Admin-only `saveCountryServiceRegistry` callable validates and writes this document with an audit log. Firestore clients remain denied by the default-deny rule. Do not create a second competing registry.
 
 ## Country record contract
 
@@ -20,11 +20,11 @@ Each country record should contain:
 | `defaultLanguage` | BCP 47 tag | Must be in the reviewed language pack list |
 | `supportedLanguages` | string[] | BCP 47 tags; no claim of full translation without review |
 | `currencyCode` | string | ISO 4217 uppercase |
-| `timeZone` | string | IANA time-zone identifier |
-| `serviceAreas` | object[] | Explicit approved region/city/area IDs and geographic boundaries |
+| `timeZone` | string | IANA time-zone identifier |\n| `launchGates` | object | Phone verification, payments, provider onboarding, compliance, support, and localization must all be explicitly true before activation |
+| `serviceAreas` | object[] | Explicit approved region/city/area IDs, validated geographic polygon, and per-area `serviceKeys` allowlist |
 | `services` | object | Independent service gates listed below |
-| `paymentMethods` | object[] | Only locally onboarded and tested providers |
-| `phone` | object | E.164 country calling code and verified OTP provider configuration reference |
+| `paymentMethods` | object[] | Explicit method key, status, and matching currency; active country requires at least one active method |
+| `phone` | object | Country calling code and server-side OTP provider configuration reference; active country requires the provider reference |
 | `policyVersion` | string | Reviewed local policy version |
 | `updatedAt` | timestamp | Server timestamp |
 | `updatedBy` | string | Authorized Super Admin UID or controlled deployment identity |
@@ -43,7 +43,7 @@ Each service gate must have `enabled: false` by default and an optional `status`
 - `customer_support`
 - `system`
 
-A service may be treated as available only when the country is `active`, that service is explicitly `enabled: true` and `status: active`, the requested service area is active, and all required provider, payment, verification, support, and compliance gates are satisfied.
+A service may be treated as available only when the country is `active`, all six launch gates are true, OTP and payment configuration is present, that service is explicitly `enabled: true` and `status: active`, and the requested active service area has a valid polygon and explicitly lists that service in `serviceKeys`.
 
 ## Bangladesh compatibility rule
 
@@ -113,4 +113,13 @@ Tests must cover Cloud Functions and Firestore Rules using emulator/staging fixt
 
 Only the Super Admin-approved release process may activate a country or service. Every activation must record the policy version, service areas, payment and OTP provider readiness, compliance review, test evidence, approver, and timestamp.
 
-No country other than Bangladesh is to be activated by this design document. This document does not change Firebase billing, deploy Cloud Functions, publish Firestore Rules, or modify live customer data.
+No country is activated by this document or the code-only callable addition. The callable is not deployed. No Firebase billing change, Functions deployment, Firestore Rules publication, or live customer-data modification has occurred.
+
+
+## Code implementation added (not deployed)
+
+- `functions/country-registry.js` validates country codes, currency, language tags, time zone, phone provider reference, payment methods, policy version, launch gates, canonical service keys, unique area IDs, geographic polygons, and per-area service allowlists.
+- Every service is disabled by default when omitted. Active countries/services are rejected unless all required launch gates are explicitly true, the OTP provider reference exists, a local payment method is active, and active areas have valid polygons and explicit service keys.
+- `functions/index.js` exports `saveCountryServiceRegistry`, callable only by the fixed Super Admin UID. It writes `platformConfig/countryServiceRegistry` and an Admin audit log through the Admin SDK.
+- The Firestore default-deny rule already denies client reads/writes to unspecified `platformConfig` documents. Admin SDK callable writes bypass client Rules by design.
+- Do not call this callable until the real country/service-area boundaries, provider references, payment methods, and launch evidence have been reviewed. The code does not infer or invent Dhaka boundaries.
