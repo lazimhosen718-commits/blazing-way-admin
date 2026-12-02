@@ -121,7 +121,7 @@ function normalizeCountryServiceRegistry(input) {
       ? raw.launchGates : {};
     if (!raw.phone || typeof raw.phone !== "object" || Array.isArray(raw.phone) ||
         typeof raw.phone.countryCallingCode !== "string" ||
-        !/^\\+[1-9][0-9]{0,2}$/.test(raw.phone.countryCallingCode) ||
+        !/^\+[1-9][0-9]{0,2}$/.test(raw.phone.countryCallingCode) ||
         (raw.phone.otpProviderConfigRef != null &&
           (typeof raw.phone.otpProviderConfigRef !== "string" || raw.phone.otpProviderConfigRef.length > 200))) {
       return deny("phone_configuration_invalid");
