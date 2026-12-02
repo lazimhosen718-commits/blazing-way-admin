@@ -145,3 +145,19 @@ test("rejects unknown services and duplicate area IDs", () => {
   duplicate.countries.BD.serviceAreas.push({ areaId: "dhaka-core", status: "planned" });
   assert.equal(normalizeCountryServiceRegistry(duplicate).reason, "service_area_record_invalid");
 });
+
+
+test("active countries and services require every launch readiness gate", () => {
+  const active = structuredClone(registryDraft);
+  active.countries.BD.status = "active";
+  active.countries.BD.serviceAreas[0].status = "active";
+  active.countries.BD.serviceAreas[0].boundaryPolygon = [[90, 23], [91, 23], [91, 24]];
+  assert.equal(normalizeCountryServiceRegistry(active).reason, "country_launch_gates_incomplete");
+
+  active.countries.BD.launchGates = {
+    phoneVerification: true, payments: true, providerOnboarding: true,
+    compliance: true, support: true, localization: true
+  };
+  active.countries.BD.services.bike_ride = { enabled: true, status: "active" };
+  assert.equal(normalizeCountryServiceRegistry(active).valid, true);
+});
