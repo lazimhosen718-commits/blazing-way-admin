@@ -52,3 +52,30 @@ test("each division role has a hard service boundary", () => {
   assert.equal(getAdminScopeDecision(parcelAdmin, "BD", "parcel", "dhaka").allowed, true);
   assert.equal(getAdminScopeDecision(parcelAdmin, "BD", "food", "dhaka").reason, "service_outside_admin_role");
 });
+
+const { normalizeAdminAccessScope } = require("./admin-scope");
+
+test("normalizes explicit scope for a division role", () => {
+  const result = normalizeAdminAccessScope("food", {
+    countryCodes: ["BD"],
+    serviceKeys: ["food"],
+    serviceAreas: { BD: ["dhaka-north", "dhaka-south"] }
+  });
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.accessScope.serviceAreas.BD, ["dhaka-north", "dhaka-south"]);
+});
+
+test("rejects wildcard, out-of-role, duplicate and incomplete scopes", () => {
+  assert.equal(normalizeAdminAccessScope("food", {
+    countryCodes: ["*"], serviceKeys: ["food"], serviceAreas: { "*": ["*"] }
+  }).valid, false);
+  assert.equal(normalizeAdminAccessScope("food", {
+    countryCodes: ["BD"], serviceKeys: ["parcel"], serviceAreas: { BD: ["dhaka"] }
+  }).reason, "service_keys_invalid");
+  assert.equal(normalizeAdminAccessScope("food", {
+    countryCodes: ["BD", "BD"], serviceKeys: ["food"], serviceAreas: { BD: ["dhaka"] }
+  }).reason, "country_codes_invalid");
+  assert.equal(normalizeAdminAccessScope("food", {
+    countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: {}
+  }).reason, "service_areas_invalid");
+});
