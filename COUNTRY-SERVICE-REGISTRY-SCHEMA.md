@@ -31,14 +31,17 @@ Each country record should contain:
 
 Each service gate must have `enabled: false` by default and an optional `status` of `planned`, `testing`, `active`, or `paused`. Supported keys:
 
-- `passengerBikeRide`
-- `passengerCarRide`
+- `bike_ride`
+- `car_ride`
 - `food`
+- `food_delivery`
 - `parcel`
-- `businessDelivery`
-- `emergencyMedicine`
-- `emergencyGrocery`
-- `emergencyProducts`
+- `business_delivery`
+- `emergency_medicine`
+- `emergency_grocery`
+- `emergency_products`
+- `customer_support`
+- `system`
 
 A service may be treated as available only when the country is `active`, that service is explicitly `enabled: true` and `status: active`, the requested service area is active, and all required provider, payment, verification, support, and compliance gates are satisfied.
 
