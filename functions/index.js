@@ -1098,6 +1098,9 @@ exports.changeServiceAdminRole = onCall(async (request) => {
   await db.collection("adminAccounts").doc(uid).set({
     uid, email: user.email || "", displayName: user.displayName || "",
     role, status: user.disabled ? "disabled" : "active",
+    accessScope: FieldValue.delete(),
+    scopeUpdatedBy: FieldValue.delete(),
+    scopeUpdatedAt: FieldValue.delete(),
     updatedBy: actorUid, updatedAt: FieldValue.serverTimestamp()
   }, { merge: true });
   await db.collection("adminAuditLogs").add({
