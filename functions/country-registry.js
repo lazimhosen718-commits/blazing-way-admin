@@ -95,6 +95,8 @@ function normalizeCountryServiceRegistry(input) {
   }
 
   const countries = {};
+  let totalServiceAreas = 0;
+  let totalPolygonPoints = 0;
   const entries = Object.entries(input.countries);
   if (entries.length > 100) return deny("too_many_countries");
 
@@ -144,9 +146,11 @@ function normalizeCountryServiceRegistry(input) {
     if (raw.status === "active" && REQUIRED_LAUNCH_GATES.some((gate) => launchGates[gate] !== true)) {
       return deny("country_launch_gates_incomplete");
     }
-    if (!Array.isArray(raw.serviceAreas) || raw.serviceAreas.length > 500) {
+    if (!Array.isArray(raw.serviceAreas) || raw.serviceAreas.length > 100) {
       return deny("service_areas_invalid");
     }
+    totalServiceAreas += raw.serviceAreas.length;
+    if (totalServiceAreas > 500) return deny("too_many_service_areas");
     const seenAreas = new Set();
     const serviceAreas = [];
     for (const area of raw.serviceAreas) {
@@ -157,6 +161,10 @@ function normalizeCountryServiceRegistry(input) {
       }
       if (area.status === "active" && !validPolygon(area.boundaryPolygon)) {
         return deny("active_area_boundary_invalid");
+      }
+      if (area.boundaryPolygon) {
+        totalPolygonPoints += area.boundaryPolygon.length;
+        if (totalPolygonPoints > 20000) return deny("too_many_polygon_points");
       }
       const areaServices = area.serviceKeys || [];
       if (!Array.isArray(areaServices) || new Set(areaServices).size !== areaServices.length ||
@@ -206,6 +214,7 @@ function normalizeCountryServiceRegistry(input) {
       defaultLanguage: raw.defaultLanguage,
       supportedLanguages: [...raw.supportedLanguages],
       timeZone: raw.timeZone,
+      launchGates: Object.fromEntries(REQUIRED_LAUNCH_GATES.map((gate) => [gate, launchGates[gate] === true])),
       phone: { countryCallingCode: raw.phone.countryCallingCode, otpProviderConfigRef: raw.phone.otpProviderConfigRef || null },
       paymentMethods: raw.paymentMethods.map((method) => ({ methodKey: method.methodKey, status: method.status, currencyCode: method.currencyCode })),
       policyVersion: raw.policyVersion,
