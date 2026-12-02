@@ -151,11 +151,17 @@ function getCountryServiceDecision(registry, countryCode, serviceKey, serviceAre
   const country = registry.countries && registry.countries[countryCode];
   if (!country || country.countryCode !== countryCode) return deny("country_not_configured");
   if (country.status !== "active") return deny("country_not_active");
+  if (!REQUIRED_LAUNCH_GATES.every((gate) => country.launchGates?.[gate] === true)) {
+    return deny("country_launch_gates_incomplete");
+  }
   if (country.currencyCode !== currencyCode) return deny("currency_mismatch");
 
   const service = country.services && country.services[serviceKey];
   if (!service || service.enabled !== true || service.status !== "active") {
     return deny("service_not_active");
+  }
+  if (!REQUIRED_LAUNCH_GATES.every((gate) => country.launchGates?.[gate] === true)) {
+    return deny("service_launch_gates_incomplete");
   }
 
   if (!Array.isArray(country.serviceAreas)) return deny("service_area_not_configured");
@@ -163,6 +169,7 @@ function getCountryServiceDecision(registry, countryCode, serviceKey, serviceAre
     entry && entry.areaId === serviceAreaId && entry.status === "active"
   );
   if (!area) return deny("service_area_not_active");
+  if (!validPolygon(area.boundaryPolygon)) return deny("service_area_boundary_invalid");
 
   return {
     allowed: true,
