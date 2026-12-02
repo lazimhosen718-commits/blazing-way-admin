@@ -10,11 +10,15 @@ const activeRegistry = {
       countryCode: "BD",
       status: "active",
       currencyCode: "BDT",
+      launchGates: {
+        phoneVerification: true, payments: true, providerOnboarding: true,
+        compliance: true, support: true, localization: true
+      },
       services: {
         bike_ride: { enabled: true, status: "active" },
         parcel: { enabled: false, status: "planned" }
       },
-      serviceAreas: [{ areaId: "dhaka-core", status: "active" }]
+      serviceAreas: [{ areaId: "dhaka-core", status: "active", boundaryPolygon: [[90, 23], [91, 23], [91, 24]] }]
     }
   }
 };
