@@ -21,7 +21,7 @@ Each country record should contain:
 | `supportedLanguages` | string[] | BCP 47 tags; no claim of full translation without review |
 | `currencyCode` | string | ISO 4217 uppercase |
 | `timeZone` | string | IANA time-zone identifier |\n| `launchGates` | object | Phone verification, payments, provider onboarding, compliance, support, and localization must all be explicitly true before activation |
-| `serviceAreas` | object[] | Explicit approved region/city/area IDs, validated geographic polygon, and per-area `serviceKeys` allowlist |
+| `serviceAreas` | object[] | Explicit approved region/city/area IDs, validated geographic polygon stored as `[longitude, latitude]` pairs, and per-area `serviceKeys` allowlist |
 | `services` | object | Independent service gates listed below |
 | `paymentMethods` | object[] | Explicit method key, status, and matching currency; active country requires at least one active method |
 | `phone` | object | Country calling code and server-side OTP provider configuration reference; active country requires the provider reference |
@@ -43,7 +43,7 @@ Each service gate must have `enabled: false` by default and an optional `status`
 - `customer_support`
 - `system`
 
-A service may be treated as available only when the country is `active`, all six launch gates are true, OTP and payment configuration is present, that service is explicitly `enabled: true` and `status: active`, and the requested active service area has a valid polygon and explicitly lists that service in `serviceKeys`.
+A service may be treated as available only when the country is `active`, all six launch gates are true, OTP and payment configuration is present, that service is explicitly `enabled: true` and `status: active`, and the requested active service area has a valid polygon and explicitly lists that service in `serviceKeys`. GPS points are resolved against polygons server-side; zero matches or overlapping matches are denied.
 
 ## Bangladesh compatibility rule
 
@@ -123,3 +123,8 @@ No country is activated by this document or the code-only callable addition. The
 - `functions/index.js` exports `saveCountryServiceRegistry`, callable only by the fixed Super Admin UID. It writes `platformConfig/countryServiceRegistry` and an Admin audit log through the Admin SDK.
 - The Firestore default-deny rule already denies client reads/writes to unspecified `platformConfig` documents. Admin SDK callable writes bypass client Rules by design.
 - Do not call this callable until the real country/service-area boundaries, provider references, payment methods, and launch evidence have been reviewed. The code does not infer or invent Dhaka boundaries.
+
+
+### GPS-to-area resolver
+
+`resolveServiceAreaForPoint(registry, countryCode, serviceKey, latitude, longitude)` resolves a trusted GPS point against active polygons and the service allowlist. A point outside all active areas is denied. If two active areas overlap at the point, the result is denied as ambiguous instead of choosing one. Polygon coordinates are stored as `[longitude, latitude]`.
