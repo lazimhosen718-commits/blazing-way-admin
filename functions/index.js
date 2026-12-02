@@ -1249,3 +1249,112 @@ exports.disableServiceAdmin = onCall(async (request) => {
   });
   return { success: true, uid, status: "disabled" };
 });
+
+
+/**
+ * PARCEL + BUSINESS DELIVERY completion OTP.
+ * OTP hashes live in a server-only collection, never on the order document.
+ * Customers may request a code only for their own in-transit order.
+ * Only the assigned, approved Parcel Rider may complete it; 5 failed attempts
+ * invalidate the code. Both order collections share the same guarded flow.
+ */
+const DELIVERY_ORDER_COLLECTIONS = ["parcelOrders", "businessDeliveryOrders"];
+const DELIVERY_OTP_TTL_MS = 10 * 60 * 1000;
+const DELIVERY_OTP_MAX_ATTEMPTS = 5;
+
+exports.createParcelDeliveryOtp = onCall(async (request) => {
+  const customerId = requireUser(request);
+  const collectionName = String(request.data?.collectionName || "");
+  const orderId = String(request.data?.orderId || "").trim();
+  if (!DELIVERY_ORDER_COLLECTIONS.includes(collectionName) || !orderId || orderId.includes("/")) {
+    throw new HttpsError("invalid-argument", "সঠিক Delivery Order নির্বাচন করুন।");
+  }
+
+  const orderRef = db.collection(collectionName).doc(orderId);
+  const secretRef = db.collection("deliveryCompletionSecrets").doc(collectionName + "_" + orderId);
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+  const now = Date.now();
+
+  await db.runTransaction(async (tx) => {
+    const [orderSnap, secretSnap] = await Promise.all([tx.get(orderRef), tx.get(secretRef)]);
+    if (!orderSnap.exists) throw new HttpsError("not-found", "অর্ডার পাওয়া যায়নি।");
+    const order = orderSnap.data();
+    if (order.customerId !== customerId) throw new HttpsError("permission-denied", "শুধু অর্ডারের Customer OTP নিতে পারবেন।");
+    if (order.status !== "in_transit" || !order.assignedRiderId) {
+      throw new HttpsError("failed-precondition", "Rider In Transit করার পরই Delivery OTP নেওয়া যাবে।");
+    }
+    if (secretSnap.exists && now - Number(secretSnap.data().issuedAtMs || 0) < 60000) {
+      throw new HttpsError("resource-exhausted", "নতুন OTP নেওয়ার আগে ১ মিনিট অপেক্ষা করুন।");
+    }
+    tx.set(secretRef, {
+      collectionName, orderId, customerId, assignedRiderId: order.assignedRiderId,
+      otpHash: hashOtp(code), issuedAtMs: now, expiresAtMs: now + DELIVERY_OTP_TTL_MS,
+      attempts: 0, createdAt: FieldValue.serverTimestamp()
+    });
+  });
+
+  return { success: true, otp: code, expiresInSeconds: 600, message: "পণ্য বুঝে পাওয়ার পরই এই OTP Rider-কে দিন।" };
+});
+
+exports.completeParcelDeliveryWithOtp = onCall(async (request) => {
+  const riderId = requireUser(request);
+  const collectionName = String(request.data?.collectionName || "");
+  const orderId = String(request.data?.orderId || "").trim();
+  const otp = String(request.data?.otp || "").trim();
+  if (!DELIVERY_ORDER_COLLECTIONS.includes(collectionName) || !orderId || orderId.includes("/") || !/^\\d{6}$/.test(otp)) {
+    throw new HttpsError("invalid-argument", "Order নির্বাচন করে ৬ সংখ্যার OTP দিন।");
+  }
+
+  const profileSnap = await db.collection("parcelRiderProfiles").doc(riderId).get();
+  if (!profileSnap.exists || profileSnap.data().role !== "parcel_rider" || profileSnap.data().status !== "approved") {
+    throw new HttpsError("permission-denied", "অনুমোদিত Parcel Rider হতে হবে।");
+  }
+
+  const orderRef = db.collection(collectionName).doc(orderId);
+  const secretRef = db.collection("deliveryCompletionSecrets").doc(collectionName + "_" + orderId);
+  const result = await db.runTransaction(async (tx) => {
+    const [orderSnap, secretSnap] = await Promise.all([tx.get(orderRef), tx.get(secretRef)]);
+    if (!orderSnap.exists || !secretSnap.exists) return "missing";
+    const order = orderSnap.data();
+    const secret = secretSnap.data();
+    if (order.assignedRiderId !== riderId || secret.assignedRiderId !== riderId) return "not_assigned";
+    if (order.status !== "in_transit") return "wrong_status";
+    if (Number(secret.expiresAtMs || 0) < Date.now()) {
+      tx.delete(secretRef);
+      return "expired";
+    }
+    const attempts = Number(secret.attempts || 0);
+    if (attempts >= DELIVERY_OTP_MAX_ATTEMPTS) {
+      tx.delete(secretRef);
+      return "locked";
+    }
+    const suppliedHash = Buffer.from(hashOtp(otp), "hex");
+    const storedHash = Buffer.from(String(secret.otpHash || ""), "hex");
+    const valid = suppliedHash.length === storedHash.length && crypto.timingSafeEqual(suppliedHash, storedHash);
+    if (!valid) {
+      if (attempts + 1 >= DELIVERY_OTP_MAX_ATTEMPTS) tx.delete(secretRef);
+      else tx.update(secretRef, { attempts: attempts + 1, lastAttemptAt: FieldValue.serverTimestamp() });
+      return "invalid_otp";
+    }
+    tx.update(orderRef, {
+      status: "delivered", deliveredAt: FieldValue.serverTimestamp(),
+      completedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+      completionMethod: "customer_otp"
+    });
+    tx.delete(secretRef);
+    tx.create(db.collection("deliveryOrderEvents").doc(), {
+      collectionName, orderId, actorUid: riderId, actorRole: "parcel_rider",
+      event: "delivered", completionMethod: "customer_otp",
+      createdAt: FieldValue.serverTimestamp()
+    });
+    return "completed";
+  });
+
+  if (result === "missing") throw new HttpsError("failed-precondition", "OTP তৈরি করা হয়নি। Customer-এর কাছ থেকে নতুন OTP নিন।");
+  if (result === "not_assigned") throw new HttpsError("permission-denied", "এই Order আপনার নামে Assign করা হয়নি।");
+  if (result === "wrong_status") throw new HttpsError("failed-precondition", "শুধু In Transit Order OTP দিয়ে সম্পন্ন করা যাবে।");
+  if (result === "expired") throw new HttpsError("deadline-exceeded", "OTP-এর মেয়াদ শেষ। Customer-কে নতুন OTP নিতে বলুন।");
+  if (result === "locked") throw new HttpsError("resource-exhausted", "OTP চেষ্টা সীমা শেষ। Customer-কে নতুন OTP নিতে বলুন।");
+  if (result === "invalid_otp") throw new HttpsError("permission-denied", "OTP সঠিক নয়।");
+  return { success: true, status: "delivered", message: "OTP যাচাই সফল। Delivery সম্পন্ন হয়েছে।" };
+});
