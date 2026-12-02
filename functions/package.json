@@ -7,7 +7,7 @@
     "node": "20"
   },
   "scripts": {
-    "lint": "node --check index.js && node --check service-catalog.js && node --check country-registry.js && node --check admin-scope.js && node --check admin-auth.js",
+    "lint": "node --check index.js && node --check service-catalog.js && node --check country-registry.js && node --check admin-scope.js && node --check admin-auth.js && node --check order-market-scope.js",
     "serve": "firebase emulators:start --only functions",
     "deploy": "firebase deploy --only functions",
     "test": "node --test *.test.js"
