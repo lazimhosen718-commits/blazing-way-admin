@@ -10,6 +10,7 @@
 
 const COUNTRY_CODE = /^[A-Z]{2}$/;
 const CURRENCY_CODE = /^[A-Z]{3}$/;
+const { COUNTRY_SERVICE_KEYS } = require("./service-catalog");
 
 function getCountryServiceDecision(registry, countryCode, serviceKey, serviceAreaId, currencyCode) {
   const deny = (reason) => ({ allowed: false, reason });
@@ -20,7 +21,7 @@ function getCountryServiceDecision(registry, countryCode, serviceKey, serviceAre
   if (typeof countryCode !== "string" || !COUNTRY_CODE.test(countryCode)) {
     return deny("invalid_country_code");
   }
-  if (typeof serviceKey !== "string" || !/^[a-zA-Z][a-zA-Z0-9]{1,63}$/.test(serviceKey)) {
+  if (typeof serviceKey !== "string" || !COUNTRY_SERVICE_KEYS.includes(serviceKey)) {
     return deny("invalid_service_key");
   }
   if (typeof serviceAreaId !== "string" || !serviceAreaId.trim() || serviceAreaId.length > 128) {
