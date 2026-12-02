@@ -168,3 +168,12 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 - Added a query-scope builder that first validates the complete Admin scope, then emits explicit equality-filter tuples for `countryCode`, `serviceKey`, and `serviceAreaId`. Admin dashboards must issue scoped Firestore queries; fetching entire collections and filtering only in the browser is not an authorization boundary.
 - Added unit tests for verified/unverified orders, inactive/mismatched registry data, Admin scope boundaries, and scoped query tuple generation. Added the helper to Functions syntax lint.
 - These helpers are not yet wired into Admin dashboard queries, Firestore Rules, or order-creation callables. Existing client-side Parcel and Business Delivery creation remains unchanged. Do not publish Rules or deploy Functions until the coordinated migration and Emulator tests are complete.
+
+
+## Registry and order-scope hardening — code-only follow-up (2026-12-02)
+
+- Fixed a validator normalization omission: the six launch-gate booleans are now preserved in the normalized registry document, so a saved active registry remains eligible for subsequent server-side checks.
+- An enabled service must now be listed in at least one active area's `serviceKeys`, not merely coexist with an unrelated active area.
+- Added upper bounds of 500 total service areas and 20,000 polygon vertices across the registry to reduce Firestore document-size risk.
+- Country registry document write and its Admin audit record now occur in a single Firestore transaction.
+- Added regression tests for normalized launch gates and service-specific area coverage. These are committed; execution in GitHub Actions has still not been confirmed.
