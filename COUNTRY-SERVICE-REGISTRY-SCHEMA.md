@@ -128,3 +128,8 @@ No country is activated by this document or the code-only callable addition. The
 ### GPS-to-area resolver
 
 `resolveServiceAreaForPoint(registry, countryCode, serviceKey, latitude, longitude)` resolves a trusted GPS point against active polygons and the service allowlist. A point outside all active areas is denied. If two active areas overlap at the point, the result is denied as ambiguous instead of choosing one. Polygon coordinates are stored as `[longitude, latitude]`.
+
+
+## Bangladesh draft fixture
+
+`config/country-service-registry.draft.json` is a validation fixture only. It records Bangladesh as `planned`, leaves all launch gates false, has no service areas, no active payment methods, no OTP provider reference, and no enabled services. It intentionally does not invent Dhaka service-area IDs or geographic boundaries. Do not upload this draft as a production registry.
