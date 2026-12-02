@@ -115,3 +115,12 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 - Both callables explicitly reject the fixed Super Admin UID in addition to the legacy Super Admin custom-claim check.
 - Changed the Admin scope editor's sample area to an unmistakable placeholder. The Super Admin must replace it with an exact active service-area ID from the authoritative registry; the example is not a claim that a Dhaka area is configured.
 - These are repository-only changes. No Functions deploy, Firestore Rules publication, live account operation, or production scope enforcement has occurred.
+
+
+## Canonical service identifier alignment — code-only update (2026-12-02)
+
+- Added `functions/service-catalog.js` as the shared source of truth for canonical service identifiers and division-role mappings.
+- Admin scope validation and Country Service Registry validation now use the same canonical keys. Ride uses `bike_ride` / `car_ride`; Food uses `food`; Food Rider uses `food_delivery`; Parcel uses `parcel`, `business_delivery`, `emergency_medicine`, `emergency_grocery`, and `emergency_products`; Support and System use `customer_support` and `system`.
+- Country Registry now rejects legacy camelCase service identifiers instead of silently accepting a second naming convention. Tests cover canonical-key acceptance/rejection and ensure every role mapping points to a known catalog key.
+- Functions lint now syntax-checks `service-catalog.js`.
+- This is a code/schema consistency improvement only. The live Firestore registry does not exist yet, existing order records still lack trusted market identifiers, and Admin scope is still not enforced by Firestore Rules or dashboard queries. No Firebase deploy or Rules publication occurred. GitHub Actions status for the latest commit was pending with no checks reported at the time of review; no successful test run is claimed.
