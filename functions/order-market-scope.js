@@ -1,7 +1,7 @@
 "use strict";
 
 const { getCountryServiceDecision } = require("./country-registry");
-const { getAdminScopeDecision } = require("./admin-scope");
+const { getAdminScopeDecision, normalizeAdminAccessScope } = require("./admin-scope");
 
 /**
  * Checks whether an order carries complete server-stamped market metadata and
@@ -55,7 +55,9 @@ function buildAdminOrderQueryScopes(admin) {
   if (!admin || admin.status !== "active" || !admin.accessScope) {
     return { allowed: false, reason: "scope_not_configured", queries: [] };
   }
-  const { countryCodes, serviceKeys, serviceAreas } = admin.accessScope;
+  const normalized = normalizeAdminAccessScope(admin.role, admin.accessScope);
+  if (!normalized.valid) return { allowed: false, reason: normalized.reason, queries: [] };
+  const { countryCodes, serviceKeys, serviceAreas } = normalized.accessScope;
   if (!Array.isArray(countryCodes) || !Array.isArray(serviceKeys) ||
       !serviceAreas || typeof serviceAreas !== "object" || Array.isArray(serviceAreas)) {
     return { allowed: false, reason: "scope_invalid", queries: [] };
