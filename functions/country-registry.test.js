@@ -193,6 +193,43 @@ test("rejects malformed calling codes and currency-mismatched payment methods", 
   assert.equal(normalizeCountryServiceRegistry(badPayment).reason, "payment_methods_invalid");
 });
 
+test("normalized registry preserves launch gates for later eligibility checks", () => {
+  const active = structuredClone(registryDraft);
+  active.countries.BD.status = "active";
+  active.countries.BD.serviceAreas[0].status = "active";
+  active.countries.BD.serviceAreas[0].serviceKeys = ["bike_ride"];
+  active.countries.BD.serviceAreas[0].boundaryPolygon = [[90, 23], [91, 23], [91, 24]];
+  active.countries.BD.phone.otpProviderConfigRef = "secret-config/otp-bd";
+  active.countries.BD.paymentMethods = [{ methodKey: "cash", status: "active", currencyCode: "BDT" }];
+  active.countries.BD.launchGates = {
+    phoneVerification: true, payments: true, providerOnboarding: true,
+    compliance: true, support: true, localization: true
+  };
+  active.countries.BD.services.bike_ride = { enabled: true, status: "active" };
+  const normalized = normalizeCountryServiceRegistry(active);
+  assert.equal(normalized.valid, true);
+  assert.equal(
+    getCountryServiceDecision(normalized.registry, "BD", "bike_ride", "dhaka-core", "BDT").allowed,
+    true
+  );
+});
+
+test("enabled service must be listed on an active area, not merely any area", () => {
+  const active = structuredClone(registryDraft);
+  active.countries.BD.status = "active";
+  active.countries.BD.phone.otpProviderConfigRef = "secret-config/otp-bd";
+  active.countries.BD.paymentMethods = [{ methodKey: "cash", status: "active", currencyCode: "BDT" }];
+  active.countries.BD.launchGates = {
+    phoneVerification: true, payments: true, providerOnboarding: true,
+    compliance: true, support: true, localization: true
+  };
+  active.countries.BD.serviceAreas[0].status = "active";
+  active.countries.BD.serviceAreas[0].boundaryPolygon = [[90, 23], [91, 23], [91, 24]];
+  active.countries.BD.serviceAreas[0].serviceKeys = ["parcel"];
+  active.countries.BD.services.bike_ride = { enabled: true, status: "active" };
+  assert.equal(normalizeCountryServiceRegistry(active).reason, "enabled_service_without_active_area");
+});
+
 test("active country requires verified OTP and an active local payment method", () => {
   const active = structuredClone(registryDraft);
   active.countries.BD.status = "active";
