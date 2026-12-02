@@ -99,3 +99,11 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 - The Super Admin scope assignment control remains available and calls `setServiceAdminAccessScope`.
 - The old secondary Firebase Auth initialization remains in the page but is no longer used for Admin creation; it can be cleaned up later after regression testing.
 - These changes are in GitHub only. No Actions run, Firebase Functions deployment, Firestore Rules publication, or live Admin account operation has been verified.
+
+
+## Order schema audit for Admin scope enforcement (2026-12-02)
+
+- Confirmed existing customer Parcel and Business Delivery forms create `parcelOrders` and `businessDeliveryOrders` directly from the client. The payloads currently include customer/contact/address/status/timestamp fields, but do not include authoritative `countryCode`, `serviceKey`, `serviceAreaId`, or `currencyCode`.
+- Existing Food order creation callable also writes its current order schema without those four scope/market identifiers. Existing Ride booking Firestore create rules allow only a fixed field list that does not include those identifiers; Ride creation therefore needs a coordinated rules + client/backend migration.
+- Because those fields are absent or client-controlled, adding scope checks to current Firestore rules now would either break existing order creation/reads or create false security. Do not enable Admin scope as an access boundary until the fields are sourced from a trusted country/service-area registry and written consistently.
+- Changed Admin division role now clears any prior `accessScope` so a previous role's narrower scope cannot be accidentally carried into a different division.
