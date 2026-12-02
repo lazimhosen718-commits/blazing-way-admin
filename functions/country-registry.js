@@ -189,6 +189,7 @@ function normalizeCountryServiceRegistry(input) {
         return deny("service_gate_invalid");
       }
       if (gate.enabled && gate.status !== "active") return deny("enabled_service_not_active");
+      if (gate.enabled && raw.status !== "active") return deny("enabled_service_country_not_active");
       if (gate.enabled && REQUIRED_LAUNCH_GATES.some((required) => launchGates[required] !== true)) {
         return deny("service_launch_gates_incomplete");
       }
