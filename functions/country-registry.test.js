@@ -141,6 +141,9 @@ test("enabled services require active status and an active service area", () => 
   assert.equal(normalizeCountryServiceRegistry(notActive).reason, "enabled_service_not_active");
 
   const noArea = structuredClone(registryDraft);
+  noArea.countries.BD.status = "active";
+  noArea.countries.BD.phone.otpProviderConfigRef = "secret-config/otp-bd";
+  noArea.countries.BD.paymentMethods = [{ methodKey: "cash", status: "active", currencyCode: "BDT" }];
   noArea.countries.BD.services.bike_ride = { enabled: true, status: "active" };
   noArea.countries.BD.launchGates = {
     phoneVerification: true, payments: true, providerOnboarding: true,
