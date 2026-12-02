@@ -53,4 +53,50 @@ function getAdminScopeDecision(admin, countryCode, serviceKey, serviceAreaId) {
   return { allowed: true, countryCode, serviceKey, serviceAreaId, role };
 }
 
-module.exports = { getAdminScopeDecision, ROLE_SERVICE_KEYS };
+
+function normalizeAdminAccessScope(role, input) {
+  const deny = (reason) => ({ valid: false, reason });
+  const allowedServices = ROLE_SERVICE_KEYS[role];
+  if (!allowedServices) return deny("admin_role_invalid");
+  if (!input || typeof input !== "object" || Array.isArray(input)) return deny("scope_invalid");
+  const countries = input.countryCodes;
+  const services = input.serviceKeys;
+  const areasByCountry = input.serviceAreas;
+  if (!Array.isArray(countries) || countries.length < 1 || countries.length > 20 ||
+      !Array.isArray(services) || services.length < 1 || services.length > allowedServices.length ||
+      !areasByCountry || typeof areasByCountry !== "object" || Array.isArray(areasByCountry)) {
+    return deny("scope_incomplete");
+  }
+  if (new Set(countries).size !== countries.length ||
+      countries.some((code) => typeof code !== "string" || !COUNTRY_CODE.test(code))) {
+    return deny("country_codes_invalid");
+  }
+  if (new Set(services).size !== services.length ||
+      services.some((key) => typeof key !== "string" || !allowedServices.includes(key))) {
+    return deny("service_keys_invalid");
+  }
+  const normalizedAreas = {};
+  for (const country of countries) {
+    const areas = areasByCountry[country];
+    if (!Array.isArray(areas) || areas.length < 1 || areas.length > 100 ||
+        new Set(areas).size !== areas.length ||
+        areas.some((area) => typeof area !== "string" ||
+          !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(area))) {
+      return deny("service_areas_invalid");
+    }
+    normalizedAreas[country] = [...areas];
+  }
+  if (Object.keys(areasByCountry).some((country) => !countries.includes(country))) {
+    return deny("unexpected_country_area_mapping");
+  }
+  return {
+    valid: true,
+    accessScope: {
+      countryCodes: [...countries],
+      serviceKeys: [...services],
+      serviceAreas: normalizedAreas
+    }
+  };
+}
+
+module.exports = { getAdminScopeDecision, normalizeAdminAccessScope, ROLE_SERVICE_KEYS };
