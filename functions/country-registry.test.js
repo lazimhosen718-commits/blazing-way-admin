@@ -142,6 +142,10 @@ test("enabled services require active status and an active service area", () => 
 
   const noArea = structuredClone(registryDraft);
   noArea.countries.BD.services.bike_ride = { enabled: true, status: "active" };
+  noArea.countries.BD.launchGates = {
+    phoneVerification: true, payments: true, providerOnboarding: true,
+    compliance: true, support: true, localization: true
+  };
   assert.equal(normalizeCountryServiceRegistry(noArea).reason, "enabled_service_without_active_area");
 });
 
