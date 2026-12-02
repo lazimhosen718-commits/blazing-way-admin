@@ -12,6 +12,114 @@ const COUNTRY_CODE = /^[A-Z]{2}$/;
 const CURRENCY_CODE = /^[A-Z]{3}$/;
 const { COUNTRY_SERVICE_KEYS } = require("./service-catalog");
 
+const COUNTRY_STATUS = new Set(["planned", "testing", "active", "paused"]);
+const SERVICE_STATUS = new Set(["planned", "testing", "active", "paused"]);
+const AREA_STATUS = new Set(["planned", "testing", "active", "paused"]);
+const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Z]{2})?$/;
+const AREA_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+
+function validPolygon(polygon) {
+  if (!Array.isArray(polygon) || polygon.length < 3 || polygon.length > 500) return false;
+  return polygon.every((point) =>
+    Array.isArray(point) && point.length === 2 &&
+    Number.isFinite(point[0]) && point[0] >= -180 && point[0] <= 180 &&
+    Number.isFinite(point[1]) && point[1] >= -90 && point[1] <= 90
+  );
+}
+
+/**
+ * Validate and normalize a proposed server-managed registry document.
+ * It does not write to Firestore or activate any country.
+ */
+function normalizeCountryServiceRegistry(input) {
+  const deny = (reason) => ({ valid: false, reason });
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      !input.countries || typeof input.countries !== "object" || Array.isArray(input.countries)) {
+    return deny("registry_invalid");
+  }
+
+  const countries = {};
+  const entries = Object.entries(input.countries);
+  if (entries.length > 100) return deny("too_many_countries");
+
+  for (const [code, raw] of entries) {
+    if (!COUNTRY_CODE.test(code) || !raw || typeof raw !== "object" || Array.isArray(raw) ||
+        raw.countryCode !== code || !COUNTRY_STATUS.has(raw.status)) {
+      return deny("country_record_invalid");
+    }
+    if (typeof raw.currencyCode !== "string" || !CURRENCY_CODE.test(raw.currencyCode)) {
+      return deny("currency_invalid");
+    }
+    if (typeof raw.timeZone !== "string" || raw.timeZone.length > 64 ||
+        !/^[A-Za-z_+-]+\/[A-Za-z0-9_+\-/]+$/.test(raw.timeZone)) {
+      return deny("timezone_invalid");
+    }
+    if (!Array.isArray(raw.supportedLanguages) || raw.supportedLanguages.length < 1 ||
+        raw.supportedLanguages.length > 20 ||
+        raw.supportedLanguages.some((tag) => typeof tag !== "string" || !LANGUAGE_TAG.test(tag)) ||
+        new Set(raw.supportedLanguages).size !== raw.supportedLanguages.length ||
+        !raw.supportedLanguages.includes(raw.defaultLanguage)) {
+      return deny("languages_invalid");
+    }
+    if (!Array.isArray(raw.serviceAreas) || raw.serviceAreas.length > 500) {
+      return deny("service_areas_invalid");
+    }
+    const seenAreas = new Set();
+    const serviceAreas = [];
+    for (const area of raw.serviceAreas) {
+      if (!area || typeof area !== "object" || Array.isArray(area) ||
+          typeof area.areaId !== "string" || !AREA_ID.test(area.areaId) ||
+          !AREA_STATUS.has(area.status) || seenAreas.has(area.areaId)) {
+        return deny("service_area_record_invalid");
+      }
+      if (area.status === "active" && !validPolygon(area.boundaryPolygon)) {
+        return deny("active_area_boundary_invalid");
+      }
+      seenAreas.add(area.areaId);
+      serviceAreas.push({
+        areaId: area.areaId,
+        status: area.status,
+        ...(typeof area.label === "string" ? { label: area.label.slice(0, 100) } : {}),
+        ...(area.boundaryPolygon ? { boundaryPolygon: area.boundaryPolygon.map((point) => [...point]) } : {})
+      });
+    }
+
+    if (!raw.services || typeof raw.services !== "object" || Array.isArray(raw.services) ||
+        Object.keys(raw.services).some((key) => !COUNTRY_SERVICE_KEYS.includes(key))) {
+      return deny("services_invalid");
+    }
+    const services = {};
+    for (const key of COUNTRY_SERVICE_KEYS) {
+      const gate = raw.services[key];
+      if (!gate) {
+        services[key] = { enabled: false, status: "planned" };
+        continue;
+      }
+      if (typeof gate.enabled !== "boolean" || !SERVICE_STATUS.has(gate.status)) {
+        return deny("service_gate_invalid");
+      }
+      if (gate.enabled && gate.status !== "active") return deny("enabled_service_not_active");
+      if (gate.enabled && !serviceAreas.some((area) => area.status === "active")) {
+        return deny("enabled_service_without_active_area");
+      }
+      services[key] = { enabled: gate.enabled, status: gate.status };
+    }
+
+    countries[code] = {
+      countryCode: code,
+      status: raw.status,
+      currencyCode: raw.currencyCode,
+      defaultLanguage: raw.defaultLanguage,
+      supportedLanguages: [...raw.supportedLanguages],
+      timeZone: raw.timeZone,
+      serviceAreas,
+      services
+    };
+  }
+
+  return { valid: true, registry: { countries } };
+}
+
 function getCountryServiceDecision(registry, countryCode, serviceKey, serviceAreaId, currencyCode) {
   const deny = (reason) => ({ allowed: false, reason });
 
@@ -56,4 +164,4 @@ function getCountryServiceDecision(registry, countryCode, serviceKey, serviceAre
   };
 }
 
-module.exports = { getCountryServiceDecision };
+module.exports = { getCountryServiceDecision, normalizeCountryServiceRegistry, validPolygon };
