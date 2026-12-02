@@ -8,6 +8,7 @@ const crypto = require("node:crypto");
 const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
+const { normalizeCountryServiceRegistry } = require("./country-registry");
 
 initializeApp();
 const db = getFirestore();
@@ -1036,6 +1037,40 @@ function requireSuperAdmin(request) {
   return request.auth.uid;
 }
 
+
+
+/**
+ * Save the single server-authoritative country/service registry.
+ * Only Super Admin can write it. This callable validates and audits configuration;
+ * it does not deploy Rules or activate any country by itself.
+ */
+exports.saveCountryServiceRegistry = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const normalized = normalizeCountryServiceRegistry(request.data || {});
+  if (!normalized.valid) {
+    throw new HttpsError("invalid-argument", "Country Registry validation failed: " + normalized.reason);
+  }
+  const ref = db.collection("platformConfig").doc("countryServiceRegistry");
+  const previous = await ref.get();
+  await ref.set({
+    ...normalized.registry,
+    schemaVersion: 1,
+    updatedBy: actorUid,
+    updatedAt: FieldValue.serverTimestamp()
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid,
+    action: "country_service_registry_saved",
+    previousCountryCodes: previous.exists ? Object.keys(previous.data().countries || {}) : [],
+    countryCodes: Object.keys(normalized.registry.countries),
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return {
+    success: true,
+    countryCodes: Object.keys(normalized.registry.countries),
+    registryPath: "platformConfig/countryServiceRegistry"
+  };
+});
 
 exports.createServiceAdmin = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
