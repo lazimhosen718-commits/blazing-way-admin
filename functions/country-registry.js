@@ -28,6 +28,61 @@ function validPolygon(polygon) {
   );
 }
 
+/** Polygon points are [longitude, latitude]. Boundary points count as inside. */
+function isPointInPolygon(longitude, latitude, polygon) {
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+      !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !validPolygon(polygon)) return false;
+
+  let inside = false;
+  const onSegment = (x, y, x1, y1, x2, y2) => {
+    const cross = (x - x1) * (y2 - y1) - (y - y1) * (x2 - x1);
+    if (Math.abs(cross) > 1e-10) return false;
+    return x >= Math.min(x1, x2) - 1e-10 && x <= Math.max(x1, x2) + 1e-10 &&
+      y >= Math.min(y1, y2) - 1e-10 && y <= Math.max(y1, y2) + 1e-10;
+  };
+
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i];
+    const [xj, yj] = polygon[j];
+    if (onSegment(longitude, latitude, xi, yi, xj, yj)) return true;
+    const crosses = ((yi > latitude) !== (yj > latitude)) &&
+      (longitude < ((xj - xi) * (latitude - yi)) / (yj - yi) + xi);
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Resolve a GPS point to exactly one active service area. Ambiguous overlaps
+ * fail closed so the caller never guesses which Admin/service market applies.
+ */
+function resolveServiceAreaForPoint(registry, countryCode, serviceKey, latitude, longitude) {
+  const deny = (reason) => ({ allowed: false, reason });
+  const country = registry?.countries?.[countryCode];
+  if (!country || country.countryCode !== countryCode || country.status !== "active") {
+    return deny("country_not_active");
+  }
+  if (!COUNTRY_SERVICE_KEYS.includes(serviceKey)) return deny("invalid_service_key");
+  const service = country.services?.[serviceKey];
+  if (!service || service.enabled !== true || service.status !== "active") return deny("service_not_active");
+  if (!REQUIRED_LAUNCH_GATES.every((gate) => country.launchGates?.[gate] === true) ||
+      !country.phone?.otpProviderConfigRef || !Array.isArray(country.paymentMethods) ||
+      !country.paymentMethods.some((method) => method.status === "active" && method.currencyCode === country.currencyCode)) {
+    return deny("country_launch_gates_incomplete");
+  }
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return deny("coordinates_invalid");
+
+  const matches = (country.serviceAreas || []).filter((area) =>
+    area && area.status === "active" && Array.isArray(area.serviceKeys) &&
+    area.serviceKeys.includes(serviceKey) &&
+    isPointInPolygon(longitude, latitude, area.boundaryPolygon)
+  );
+  if (matches.length === 0) return deny("outside_active_service_area");
+  if (matches.length > 1) return deny("service_area_ambiguous");
+  return { allowed: true, countryCode, serviceKey, serviceAreaId: matches[0].areaId };
+}
+
 /**
  * Validate and normalize a proposed server-managed registry document.
  * It does not write to Firestore or activate any country.
@@ -217,4 +272,4 @@ function getCountryServiceDecision(registry, countryCode, serviceKey, serviceAre
   };
 }
 
-module.exports = { getCountryServiceDecision, normalizeCountryServiceRegistry, validPolygon };
+module.exports = { getCountryServiceDecision, normalizeCountryServiceRegistry, validPolygon, isPointInPolygon, resolveServiceAreaForPoint };
