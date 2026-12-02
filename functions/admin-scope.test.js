@@ -14,11 +14,11 @@ const admin = {
   }
 };
 
-test("allows only the explicitly assigned country, service and area", () => {
+test("allows only the explicitly assigned country, role service and area", () => {
   assert.equal(getAdminScopeDecision(admin, "BD", "food", "dhaka-north").allowed, true);
   assert.equal(getAdminScopeDecision(admin, "BD", "food", "dhaka-east").reason, "service_area_not_allowed");
   assert.equal(getAdminScopeDecision(admin, "SA", "food", "riyadh").reason, "country_not_allowed");
-  assert.equal(getAdminScopeDecision(admin, "BD", "parcel", "dhaka-north").reason, "service_not_allowed");
+  assert.equal(getAdminScopeDecision(admin, "BD", "food_delivery", "dhaka-north").reason, "service_outside_admin_role");
 });
 
 test("denies missing or inactive Admin records", () => {
@@ -37,9 +37,18 @@ test("denies malformed identifiers and incomplete area mappings", () => {
   assert.equal(getAdminScopeDecision(incomplete, "BD", "food", "dhaka-north").reason, "service_area_not_allowed");
 });
 
-test("does not treat empty arrays or wildcard-like values as global access", () => {
+test("empty arrays and wildcard-like values never grant global access", () => {
   const empty = { ...admin, accessScope: { countryCodes: [], serviceKeys: [], serviceAreas: {} } };
   assert.equal(getAdminScopeDecision(empty, "BD", "food", "dhaka-north").reason, "country_not_allowed");
   const wildcard = { ...admin, accessScope: { countryCodes: ["*"], serviceKeys: ["*"], serviceAreas: { "*": ["*"] } } };
   assert.equal(getAdminScopeDecision(wildcard, "BD", "food", "dhaka-north").reason, "country_not_allowed");
+});
+
+test("each division role has a hard service boundary", () => {
+  const parcelAdmin = {
+    status: "active", role: "parcel",
+    accessScope: { countryCodes: ["BD"], serviceKeys: ["parcel"], serviceAreas: { BD: ["dhaka"] } }
+  };
+  assert.equal(getAdminScopeDecision(parcelAdmin, "BD", "parcel", "dhaka").allowed, true);
+  assert.equal(getAdminScopeDecision(parcelAdmin, "BD", "food", "dhaka").reason, "service_outside_admin_role");
 });
