@@ -169,7 +169,6 @@ test("active countries and services require every launch readiness gate", () => 
   active.countries.BD.serviceAreas[0].status = "active";
   active.countries.BD.serviceAreas[0].boundaryPolygon = [[90, 23], [91, 23], [91, 24]];
   active.countries.BD.serviceAreas[0].serviceKeys = ["bike_ride"];
-  active.countries.BD.serviceAreas[0].serviceKeys = ["bike_ride"];
   active.countries.BD.phone.otpProviderConfigRef = "secret-config/otp-bd";
   active.countries.BD.paymentMethods = [{ methodKey: "cash", status: "active", currencyCode: "BDT" }];
   assert.equal(normalizeCountryServiceRegistry(active).reason, "country_launch_gates_incomplete");
