@@ -6,6 +6,7 @@ const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const crypto = require("node:crypto");
 const { calculateRideCommissionSplit } = require("./ride-settlement");
+const { isSuperAdminUid } = require("./admin-auth");
 
 initializeApp();
 const db = getFirestore();
@@ -1025,11 +1026,11 @@ exports.updateFoodDeliveryStatus = onCall(async (request) => {
  * may provision or change service-admin accounts. Never expose Admin SDK
  * credentials to the browser.
  */
-const ADMIN_ROLES = ["ride", "food", "food_rider", "finance", "support", "system"];
+const ADMIN_ROLES = ["ride", "food", "food_rider", "parcel", "support", "system"];
 
 function requireSuperAdmin(request) {
-  if (!request.auth || request.auth.token.admin !== true) {
-    throw new HttpsError("permission-denied", "শুধু Super Admin এই কাজ করতে পারবেন।");
+  if (!request.auth || !isSuperAdminUid(request.auth.uid)) {
+    throw new HttpsError("permission-denied", "শুধু নির্ধারিত Super Admin এই কাজ করতে পারবেন।");
   }
   return request.auth.uid;
 }
