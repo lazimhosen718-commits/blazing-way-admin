@@ -1051,23 +1051,30 @@ exports.saveCountryServiceRegistry = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "Country Registry validation failed: " + normalized.reason);
   }
   const ref = db.collection("platformConfig").doc("countryServiceRegistry");
-  const previous = await ref.get();
-  await ref.set({
-    ...normalized.registry,
-    schemaVersion: 1,
-    updatedBy: actorUid,
-    updatedAt: FieldValue.serverTimestamp()
-  });
-  await db.collection("adminAuditLogs").add({
-    actorUid,
-    action: "country_service_registry_saved",
-    previousCountryCodes: previous.exists ? Object.keys(previous.data().countries || {}) : [],
-    countryCodes: Object.keys(normalized.registry.countries),
-    createdAt: FieldValue.serverTimestamp()
+  const auditRef = db.collection("adminAuditLogs").doc();
+  const countryCodes = Object.keys(normalized.registry.countries);
+  let previousCountryCodes = [];
+  await db.runTransaction(async (tx) => {
+    const previous = await tx.get(ref);
+    previousCountryCodes = previous.exists ? Object.keys(previous.data().countries || {}) : [];
+    tx.set(ref, {
+      ...normalized.registry,
+      schemaVersion: 1,
+      updatedBy: actorUid,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    tx.create(auditRef, {
+      actorUid,
+      action: "country_service_registry_saved",
+      previousCountryCodes,
+      countryCodes,
+      createdAt: FieldValue.serverTimestamp()
+    });
   });
   return {
     success: true,
-    countryCodes: Object.keys(normalized.registry.countries),
+    countryCodes,
+    previousCountryCodes,
     registryPath: "platformConfig/countryServiceRegistry"
   };
 });
