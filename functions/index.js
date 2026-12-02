@@ -1094,7 +1094,7 @@ exports.completeDeliveryOrderWithOtp = onCall(async (request) => {
   const orderId = String(request.data?.orderId || "").trim();
   const orderCollection = String(request.data?.orderCollection || "").trim();
   const otp = String(request.data?.otp || "").trim();
-  if (!orderId || !DELIVERY_ORDER_COLLECTIONS.has(orderCollection) || !/^\\d{6}$/.test(otp)) {
+  if (!orderId || !DELIVERY_ORDER_COLLECTIONS.has(orderCollection) || !/^\d{6}$/.test(otp)) {
     throw new HttpsError("invalid-argument", "Order ID ও ৬ সংখ্যার OTP দিন।");
   }
 
