@@ -11,11 +11,11 @@ The primary `role` remains the division authority. The access scope narrows that
 - `ride`: `bike_ride`, `car_ride`
 - `food`: `food`
 - `food_rider`: `food_delivery`
-- `parcel`: `parcel`, `business_delivery`, `emergency_delivery`
+- `parcel`: `parcel`, `business_delivery`, `emergency_medicine`, `emergency_grocery`, `emergency_products`
 - `support`: `customer_support`
 - `system`: `system`
 
-These canonical service keys must be reconciled with the final Country Service Registry before enforcement. Unknown roles and services are denied.
+These identifiers are defined in `functions/service-catalog.js` and are shared by Admin scope and Country Registry validation. Unknown roles and services are denied.
 
 ## Proposed Admin account shape
 
