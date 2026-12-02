@@ -62,3 +62,11 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 - Added `EMERGENCY-SHOPPING-RIDER-EARNINGS-POLICY.md` to define upfront fee disclosure, customer approval of the final basket and price, purchase authorization, visit/work fees by cancellation stage, receipt/evidence requirements, and settlement safeguards.
 - Updated `emergency-service.html` and `unified-rider.html` to explain that customers must approve the actual basket before purchase and that a Rider's disclosed visit/work fee and approved purchase cost are not erased by a later refusal.
 - These pages remain prototypes. No emergency order creation, payment authorization, fee collection, Rider dispatch, consent ledger, cancellation charge, or wage settlement was activated by these UI/document changes. Fee amounts must be configured and disclosed by the authorized Super Admin before any such fee can be charged.
+
+
+## Admin callable authorization alignment — code-only update (2026-12-02)
+
+- Added `functions/admin-auth.js` and tests so the callable Super Admin gate recognizes only the fixed Super Admin UID already used by the Firestore security model, instead of relying on the legacy `request.auth.token.admin` custom claim.
+- Updated `functions/index.js` to use that fixed-UID check and aligned its supported Admin role list with the current divisions (Ride, Food, Food Rider, Parcel, Support, System); the obsolete `finance` role is no longer accepted by these Admin callables.
+- The two new Node tests passed in a local isolated run. No GitHub Actions run was returned for the commit, and the Functions change is not deployed to Firebase. Existing callable behavior must be verified in staging before use.
+- This does not yet implement Admin country/service/area scope enforcement. That remains blocked until trusted order country/service/area fields, Firestore query constraints, callable authorization, and emulator tests are integrated together.
