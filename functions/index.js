@@ -1088,14 +1088,19 @@ exports.changeServiceAdminRole = onCall(async (request) => {
   if (!uid || uid === actorUid || !ADMIN_ROLES.includes(role)) {
     throw new HttpsError("invalid-argument", "সঠিক Admin UID ও Role দিন।");
   }
+  const adminRef = db.collection("adminAccounts").doc(uid);
+  const adminSnap = await adminRef.get();
+  if (!adminSnap.exists || !ADMIN_ROLES.includes(adminSnap.data()?.role)) {
+    throw new HttpsError("not-found", "এই UID-এর Service Admin account পাওয়া যায়নি।");
+  }
   const user = await getAuth().getUser(uid);
-  if (user.customClaims?.admin === true) {
+  if (user.customClaims?.admin === true || isSuperAdminUid(uid)) {
     throw new HttpsError("failed-precondition", "Super Admin-এর Role এখানে পরিবর্তন করা যাবে না।");
   }
   await getAuth().setCustomUserClaims(uid, {
     ...(user.customClaims || {}), admin: false, superAdmin: false, adminRoles: [role]
   });
-  await db.collection("adminAccounts").doc(uid).set({
+  await adminRef.set({
     uid, email: user.email || "", displayName: user.displayName || "",
     role, status: user.disabled ? "disabled" : "active",
     accessScope: FieldValue.delete(),
@@ -1156,8 +1161,13 @@ exports.disableServiceAdmin = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const uid = String(request.data?.uid || "").trim();
   if (!uid || uid === actorUid) throw new HttpsError("invalid-argument", "নিজের ID বা ফাঁকা UID নিষ্ক্রিয় করা যাবে না।");
+  const adminRef = db.collection("adminAccounts").doc(uid);
+  const adminSnap = await adminRef.get();
+  if (!adminSnap.exists || !ADMIN_ROLES.includes(adminSnap.data()?.role)) {
+    throw new HttpsError("not-found", "এই UID-এর Service Admin account পাওয়া যায়নি।");
+  }
   const user = await getAuth().getUser(uid);
-  if (user.customClaims?.admin === true) {
+  if (user.customClaims?.admin === true || isSuperAdminUid(uid)) {
     throw new HttpsError("failed-precondition", "Super Admin ID নিষ্ক্রিয় করা যাবে না।");
   }
   await getAuth().updateUser(uid, { disabled: true });
