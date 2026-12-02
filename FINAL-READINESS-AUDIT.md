@@ -107,3 +107,11 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 - Existing Food order creation callable also writes its current order schema without those four scope/market identifiers. Existing Ride booking Firestore create rules allow only a fixed field list that does not include those identifiers; Ride creation therefore needs a coordinated rules + client/backend migration.
 - Because those fields are absent or client-controlled, adding scope checks to current Firestore rules now would either break existing order creation/reads or create false security. Do not enable Admin scope as an access boundary until the fields are sourced from a trusted country/service-area registry and written consistently.
 - Changed Admin division role now clears any prior `accessScope` so a previous role's narrower scope cannot be accidentally carried into a different division.
+
+
+## Admin callable target validation — code-only update (2026-12-02)
+
+- Hardened `changeServiceAdminRole` and `disableServiceAdmin` so they first require an existing `adminAccounts` record with a recognized Service Admin role. A signed-in ordinary customer UID can no longer be targeted through these Super Admin callables merely because its Firebase Auth user record exists.
+- Both callables explicitly reject the fixed Super Admin UID in addition to the legacy Super Admin custom-claim check.
+- Changed the Admin scope editor's sample area to an unmistakable placeholder. The Super Admin must replace it with an exact active service-area ID from the authoritative registry; the example is not a claim that a Dhaka area is configured.
+- These are repository-only changes. No Functions deploy, Firestore Rules publication, live account operation, or production scope enforcement has occurred.
