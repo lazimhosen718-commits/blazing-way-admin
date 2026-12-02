@@ -1,0 +1,29 @@
+{
+  "_comment": "DRAFT ONLY. Do not upload or activate. No verified service-area boundaries, OTP provider, or payment integrations are configured.",
+  "countries": {
+    "BD": {
+      "countryCode": "BD",
+      "status": "planned",
+      "currencyCode": "BDT",
+      "defaultLanguage": "bn",
+      "supportedLanguages": ["bn", "en"],
+      "timeZone": "Asia/Dhaka",
+      "phone": {
+        "countryCallingCode": "+880",
+        "otpProviderConfigRef": null
+      },
+      "paymentMethods": [],
+      "policyVersion": "draft-2026-12-02",
+      "launchGates": {
+        "phoneVerification": false,
+        "payments": false,
+        "providerOnboarding": false,
+        "compliance": false,
+        "support": false,
+        "localization": false
+      },
+      "serviceAreas": [],
+      "services": {}
+    }
+  }
+}
