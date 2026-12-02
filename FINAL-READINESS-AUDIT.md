@@ -159,3 +159,12 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 - Added `config/country-service-registry.draft.json` as a draft validation fixture only.
 - Bangladesh is marked `planned`; all six launch gates are false; no service is enabled; no payment method, OTP provider reference, or service-area polygon is claimed.
 - No Dhaka area ID or geographic boundary was guessed. Do not upload this draft to production.
+
+
+## Order market metadata and Admin query-scope foundation — code-only update (2026-12-02)
+
+- Added `functions/order-market-scope.js` with fail-closed checks for server-stamped order market metadata and the combination of Country Registry eligibility + Service Admin role/country/service/area scope.
+- Orders without `marketMetadataVersion: 1`, `marketMetadataSource: "server_registry"`, and a server resolution timestamp are rejected as `order_market_metadata_unverified`. Existing legacy orders are not assigned guessed country, currency, service-area or service values.
+- Added a query-scope builder that first validates the complete Admin scope, then emits explicit equality-filter tuples for `countryCode`, `serviceKey`, and `serviceAreaId`. Admin dashboards must issue scoped Firestore queries; fetching entire collections and filtering only in the browser is not an authorization boundary.
+- Added unit tests for verified/unverified orders, inactive/mismatched registry data, Admin scope boundaries, and scoped query tuple generation. Added the helper to Functions syntax lint.
+- These helpers are not yet wired into Admin dashboard queries, Firestore Rules, or order-creation callables. Existing client-side Parcel and Business Delivery creation remains unchanged. Do not publish Rules or deploy Functions until the coordinated migration and Emulator tests are complete.
