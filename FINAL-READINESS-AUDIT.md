@@ -55,3 +55,10 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 ## Release decision
 
 **Not production-ready yet.** The repository contains substantial UI, rules, Android wrappers, and workflow scaffolding, but critical backend deployment, indexing, signing, and real-device/service-flow tests remain unverified or incomplete. Keep the APKs marked as testing builds until those blockers are cleared.
+
+
+## Emergency Shopping Rider earnings protection — code-only update (2026-12-02)
+
+- Added `EMERGENCY-SHOPPING-RIDER-EARNINGS-POLICY.md` to define upfront fee disclosure, customer approval of the final basket and price, purchase authorization, visit/work fees by cancellation stage, receipt/evidence requirements, and settlement safeguards.
+- Updated `emergency-service.html` and `unified-rider.html` to explain that customers must approve the actual basket before purchase and that a Rider's disclosed visit/work fee and approved purchase cost are not erased by a later refusal.
+- These pages remain prototypes. No emergency order creation, payment authorization, fee collection, Rider dispatch, consent ledger, cancellation charge, or wage settlement was activated by these UI/document changes. Fee amounts must be configured and disclosed by the authorized Super Admin before any such fee can be charged.
