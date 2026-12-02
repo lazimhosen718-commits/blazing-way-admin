@@ -83,6 +83,9 @@ const registryDraft = {
       defaultLanguage: "bn",
       supportedLanguages: ["bn", "en"],
       timeZone: "Asia/Dhaka",
+      phone: { countryCallingCode: "+880", otpProviderConfigRef: null },
+      paymentMethods: [],
+      policyVersion: "draft-bd-1",
       serviceAreas: [
         { areaId: "dhaka-core", status: "planned" }
       ],
@@ -163,5 +166,21 @@ test("active countries and services require every launch readiness gate", () => 
     compliance: true, support: true, localization: true
   };
   active.countries.BD.services.bike_ride = { enabled: true, status: "active" };
+  assert.equal(normalizeCountryServiceRegistry(active).valid, true);
+});
+
+
+test("active country requires verified OTP and an active local payment method", () => {
+  const active = structuredClone(registryDraft);
+  active.countries.BD.status = "active";
+  active.countries.BD.serviceAreas[0].status = "active";
+  active.countries.BD.serviceAreas[0].boundaryPolygon = [[90, 23], [91, 23], [91, 24]];
+  active.countries.BD.launchGates = {
+    phoneVerification: true, payments: true, providerOnboarding: true,
+    compliance: true, support: true, localization: true
+  };
+  assert.equal(normalizeCountryServiceRegistry(active).reason, "country_provider_gates_incomplete");
+  active.countries.BD.phone.otpProviderConfigRef = "secret-config/otp-bd";
+  active.countries.BD.paymentMethods = [{ methodKey: "cash", status: "active", currencyCode: "BDT" }];
   assert.equal(normalizeCountryServiceRegistry(active).valid, true);
 });
