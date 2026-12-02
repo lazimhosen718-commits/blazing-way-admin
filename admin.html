@@ -526,29 +526,14 @@ $("createAdminBtn").onclick=async()=>{
  $("adminCreateMessage").textContent="";
  if(name.length<2||!email||password.length<8){$("adminCreateMessage").textContent="নাম, Email এবং কমপক্ষে ৮ অক্ষরের Password দিন।";return;}
  button.disabled=true;
- let createdUid=null;
  try{
-  const credential=await createUserWithEmailAndPassword(creatorAuth,email,password);
-  createdUid=credential.user.uid;
-  await setDoc(doc(db,"adminAccounts",createdUid),{
-   uid:createdUid,email,displayName:name,role,roles:[role],
-   status:"active",createdBy:auth.currentUser.uid,createdAt:serverTimestamp()
-  });
-  await addDoc(collection(db,"adminAuditLogs"),{
-   actorUid:auth.currentUser.uid,action:"create_admin",targetUid:createdUid,
-   role,createdAt:serverTimestamp()
-  });
-  $("adminCreateMessage").textContent="Admin ID তৈরি হয়েছে: "+createdUid+" ("+role+")";
+  const result=await httpsCallable(functions,"createServiceAdmin")({displayName:name,email,password,role});
+  $("adminCreateMessage").textContent="Admin ID তৈরি হয়েছে: "+result.data.uid+" ("+role+")";
   $("newAdminName").value="";$("newAdminEmail").value="";$("newAdminPassword").value="";
  }catch(error){
   console.error(error);
-  $("adminCreateMessage").textContent=createdUid
-   ?"Auth account তৈরি হয়েছে, কিন্তু Admin permission সংরক্ষণ হয়নি। Rules প্রকাশিত আছে কি না দেখুন। UID: "+createdUid
-   :"তৈরি হয়নি: "+(error.message||error.code);
- }finally{
-  try{await signOut(creatorAuth);}catch(_){}
-  button.disabled=false;
- }
+  $("adminCreateMessage").textContent="তৈরি হয়নি: "+(error.message||error.code);
+ }finally{button.disabled=false;}
 };
 function loadAdminAccounts(){
  stopAdminAccounts=onSnapshot(collection(db,"adminAccounts"),snapshot=>{
@@ -590,13 +575,7 @@ function loadAdminAccounts(){
      change.disabled=true;
      try{
       const nextRole=roleSelect.value;
-      await updateDoc(doc(db,"adminAccounts",item.id),{
-       role:nextRole,roles:[nextRole],updatedBy:auth.currentUser.uid,updatedAt:serverTimestamp()
-      });
-      await addDoc(collection(db,"adminAuditLogs"),{
-       actorUid:auth.currentUser.uid,action:"change_admin_role",targetUid:item.id,
-       role:nextRole,createdAt:serverTimestamp()
-      });
+      await httpsCallable(functions,"changeServiceAdminRole")({uid:item.id,role:nextRole});
       alert("Admin Role পরিবর্তন হয়েছে।");
      }catch(e){alert("Role পরিবর্তন হয়নি: "+e.message);}
      finally{change.disabled=false;}
@@ -605,12 +584,7 @@ function loadAdminAccounts(){
      if(!confirm("এই Admin ID নিষ্ক্রিয় করবেন?"))return;
      disable.disabled=true;
      try{
-      await updateDoc(doc(db,"adminAccounts",item.id),{
-       status:"disabled",updatedBy:auth.currentUser.uid,updatedAt:serverTimestamp()
-      });
-      await addDoc(collection(db,"adminAuditLogs"),{
-       actorUid:auth.currentUser.uid,action:"disable_admin",targetUid:item.id,createdAt:serverTimestamp()
-      });
+      await httpsCallable(functions,"disableServiceAdmin")({uid:item.id});
       alert("Admin ID নিষ্ক্রিয় হয়েছে।");
      }catch(e){alert("বন্ধ করা যায়নি: "+e.message);}
      finally{disable.disabled=false;}
