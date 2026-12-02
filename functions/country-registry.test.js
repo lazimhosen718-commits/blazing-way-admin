@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getCountryServiceDecision, normalizeCountryServiceRegistry, validPolygon } = require("./country-registry");
+const { getCountryServiceDecision, normalizeCountryServiceRegistry, validPolygon, isPointInPolygon, resolveServiceAreaForPoint } = require("./country-registry");
 
 const activeRegistry = {
   countries: {
@@ -205,5 +205,28 @@ test("an active area must explicitly allow the requested service", () => {
   assert.equal(
     getCountryServiceDecision(activeRegistry, "BD", "car_ride", "dhaka-core", "BDT").reason,
     "service_not_enabled_in_area"
+  );
+});
+
+
+test("resolves GPS coordinates only inside the configured service polygon", () => {
+  assert.equal(isPointInPolygon(90.5, 23.5, activeRegistry.countries.BD.serviceAreas[0].boundaryPolygon), true);
+  assert.equal(isPointInPolygon(92, 25, activeRegistry.countries.BD.serviceAreas[0].boundaryPolygon), false);
+  assert.equal(resolveServiceAreaForPoint(activeRegistry, "BD", "bike_ride", 23.5, 90.5).serviceAreaId, "dhaka-core");
+  assert.equal(resolveServiceAreaForPoint(activeRegistry, "BD", "bike_ride", 25, 92).reason, "outside_active_service_area");
+  assert.equal(resolveServiceAreaForPoint(activeRegistry, "BD", "bike_ride", NaN, 90).reason, "coordinates_invalid");
+});
+
+test("fails closed when service-area polygons overlap ambiguously", () => {
+  const overlapping = structuredClone(activeRegistry);
+  overlapping.countries.BD.serviceAreas.push({
+    areaId: "overlap-zone",
+    status: "active",
+    serviceKeys: ["bike_ride"],
+    boundaryPolygon: [[90, 23], [91, 23], [91, 24], [90, 24]]
+  });
+  assert.equal(
+    resolveServiceAreaForPoint(overlapping, "BD", "bike_ride", 23.5, 90.5).reason,
+    "service_area_ambiguous"
   );
 });
