@@ -17,6 +17,7 @@ const SERVICE_STATUS = new Set(["planned", "testing", "active", "paused"]);
 const AREA_STATUS = new Set(["planned", "testing", "active", "paused"]);
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Z]{2})?$/;
 const AREA_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const REQUIRED_LAUNCH_GATES = ["phoneVerification", "payments", "providerOnboarding", "compliance", "support", "localization"];
 
 function validPolygon(polygon) {
   if (!Array.isArray(polygon) || polygon.length < 3 || polygon.length > 500) return false;
@@ -61,6 +62,11 @@ function normalizeCountryServiceRegistry(input) {
         !raw.supportedLanguages.includes(raw.defaultLanguage)) {
       return deny("languages_invalid");
     }
+    const launchGates = raw.launchGates && typeof raw.launchGates === "object" && !Array.isArray(raw.launchGates)
+      ? raw.launchGates : {};
+    if (raw.status === "active" && REQUIRED_LAUNCH_GATES.some((gate) => launchGates[gate] !== true)) {
+      return deny("country_launch_gates_incomplete");
+    }
     if (!Array.isArray(raw.serviceAreas) || raw.serviceAreas.length > 500) {
       return deny("service_areas_invalid");
     }
@@ -99,6 +105,9 @@ function normalizeCountryServiceRegistry(input) {
         return deny("service_gate_invalid");
       }
       if (gate.enabled && gate.status !== "active") return deny("enabled_service_not_active");
+      if (gate.enabled && REQUIRED_LAUNCH_GATES.some((required) => launchGates[required] !== true)) {
+        return deny("service_launch_gates_incomplete");
+      }
       if (gate.enabled && !serviceAreas.some((area) => area.status === "active")) {
         return deny("enabled_service_without_active_area");
       }
