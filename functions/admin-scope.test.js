@@ -79,3 +79,11 @@ test("rejects wildcard, out-of-role, duplicate and incomplete scopes", () => {
     countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: {}
   }).reason, "service_areas_invalid");
 });
+
+const { COUNTRY_SERVICE_KEYS, ROLE_SERVICE_KEYS } = require("./service-catalog");
+
+test("every Admin role service uses a canonical Country Registry key", () => {
+  for (const services of Object.values(ROLE_SERVICE_KEYS)) {
+    for (const service of services) assert.equal(COUNTRY_SERVICE_KEYS.includes(service), true, service);
+  }
+});
