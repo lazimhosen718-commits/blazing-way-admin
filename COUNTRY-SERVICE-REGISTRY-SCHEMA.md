@@ -133,3 +133,9 @@ No country is activated by this document or the code-only callable addition. The
 ## Bangladesh draft fixture
 
 `config/country-service-registry.draft.json` is a validation fixture only. It records Bangladesh as `planned`, leaves all launch gates false, has no service areas, no active payment methods, no OTP provider reference, and no enabled services. It intentionally does not invent Dhaka service-area IDs or geographic boundaries. Do not upload this draft as a production registry.
+
+
+### Registry write safety
+
+- The Super Admin callable writes the registry document and its audit record in one Firestore transaction; the configuration cannot be saved without its corresponding audit event.
+- The validator preserves all six normalized launch-gate booleans in the saved registry, caps the total registry at 500 service areas and 20,000 polygon vertices, and requires each enabled service to appear in at least one active area's explicit `serviceKeys` list.
