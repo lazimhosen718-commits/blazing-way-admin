@@ -2,16 +2,7 @@
 
 const COUNTRY_CODE = /^[A-Z]{2}$/;
 const SERVICE_KEY = /^[a-z][a-z0-9_]{1,39}$/;
-
-// A scope may narrow a division role, but it must never widen it.
-const ROLE_SERVICE_KEYS = Object.freeze({
-  ride: ["bike_ride", "car_ride"],
-  food: ["food"],
-  food_rider: ["food_delivery"],
-  parcel: ["parcel", "business_delivery", "emergency_delivery"],
-  support: ["customer_support"],
-  system: ["system"]
-});
+const { ROLE_SERVICE_KEYS } = require("./service-catalog");
 
 /**
  * Fail-closed country + division service + service-area authorization.
