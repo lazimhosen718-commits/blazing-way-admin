@@ -7,6 +7,7 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const crypto = require("node:crypto");
 const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
+const { normalizeAdminAccessScope } = require("./admin-scope");
 
 initializeApp();
 const db = getFirestore();
@@ -1104,6 +1105,48 @@ exports.changeServiceAdminRole = onCall(async (request) => {
     createdAt: FieldValue.serverTimestamp()
   });
   return { success: true, uid, role };
+});
+
+
+/**
+ * ADMIN CONTROL: Super Admin assigns explicit country/service/area scope.
+ * Scope is stored only; order/query enforcement is a separate launch gate.
+ */
+exports.setServiceAdminAccessScope = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const uid = String(request.data?.uid || "").trim();
+  if (!uid || uid === actorUid || uid.includes("/")) {
+    throw new HttpsError("invalid-argument", "সঠিক Service Admin UID দিন।");
+  }
+
+  const adminRef = db.collection("adminAccounts").doc(uid);
+  const adminSnap = await adminRef.get();
+  if (!adminSnap.exists) throw new HttpsError("not-found", "Admin account পাওয়া যায়নি।");
+  const admin = adminSnap.data();
+  if (admin.status !== "active" || !ADMIN_ROLES.includes(admin.role)) {
+    throw new HttpsError("failed-precondition", "শুধু সক্রিয় Service Admin-এর Scope নির্ধারণ করা যাবে।");
+  }
+
+  const normalized = normalizeAdminAccessScope(admin.role, request.data?.accessScope);
+  if (!normalized.valid) {
+    throw new HttpsError("invalid-argument", "Access Scope সঠিক নয়: " + normalized.reason);
+  }
+
+  await adminRef.update({
+    accessScope: normalized.accessScope,
+    scopeUpdatedBy: actorUid,
+    scopeUpdatedAt: FieldValue.serverTimestamp()
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid,
+    targetUid: uid,
+    action: "admin_access_scope_updated",
+    role: admin.role,
+    accessScope: normalized.accessScope,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, uid, role: admin.role, accessScope: normalized.accessScope,
+    enforcementStatus: "stored_only_not_yet_enforced" };
 });
 
 exports.disableServiceAdmin = onCall(async (request) => {
