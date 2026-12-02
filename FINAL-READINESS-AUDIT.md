@@ -26,6 +26,12 @@ firebase deploy --only firestore:indexes --project blazing-way
 
 Then wait until the `messages / senderRole / Collection group / Ascending` index is shown as **Enabled** in the Firebase Console. Do not create duplicate indexes or enable every collection-group index.
 
+## Global rollout status
+
+- `GLOBAL-PLATFORM-ARCHITECTURE.md` defines country-by-country rollout gates, international identifiers, currency/time/phone/address rules, localization, privacy, payments, and pilot requirements.
+- The existing language/country settings are a preference prototype, not a country availability registry. The current country list is limited; choosing a country does not activate services there.
+- The repository is not globally production-ready. Server-authoritative country/service allowlisting, E.164 phone verification, currency-safe accounting, local payment and compliance reviews, full human-reviewed translations, and country pilots remain required.
+
 ## Production blockers that cannot be solved by a GitHub code commit alone
 
 1. **Firebase plan and backend deployment:** The project is on the Spark plan. Cloud Functions deployment and scheduled Cloud Scheduler jobs may require upgrading to the Blaze plan and attaching a billing account. The user has said they do not want to pay or upgrade. Confirm the actual deployed callable/scheduled functions in Firebase before relying on them. Do not assume the timeout escalation scheduler is running just because its source exists.
