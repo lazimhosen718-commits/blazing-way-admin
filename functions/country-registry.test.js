@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getCountryServiceDecision } = require("./country-registry");
+const { getCountryServiceDecision, normalizeCountryServiceRegistry, validPolygon } = require("./country-registry");
 
 const activeRegistry = {
   countries: {
@@ -67,4 +67,81 @@ test("rejects non-canonical service identifiers", () => {
 
 test("does not treat user preferences or partial records as permission", () => {
   assert.equal(getCountryServiceDecision({ countries: { BD: { countryCode: "BD", status: "active", currencyCode: "BDT" } } }, "BD", "bike_ride", "dhaka-core", "BDT").reason, "service_not_active");
+});
+
+
+const registryDraft = {
+  countries: {
+    BD: {
+      countryCode: "BD",
+      status: "planned",
+      currencyCode: "BDT",
+      defaultLanguage: "bn",
+      supportedLanguages: ["bn", "en"],
+      timeZone: "Asia/Dhaka",
+      serviceAreas: [
+        { areaId: "dhaka-core", status: "planned" }
+      ],
+      services: {
+        bike_ride: { enabled: false, status: "planned" },
+        parcel: { enabled: false, status: "planned" }
+      }
+    }
+  }
+};
+
+test("normalizes a planned country and defaults omitted service gates to disabled", () => {
+  const result = normalizeCountryServiceRegistry(registryDraft);
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.registry.countries.BD.services.car_ride, {
+    enabled: false, status: "planned"
+  });
+  assert.equal(result.registry.countries.BD.status, "planned");
+});
+
+test("rejects malformed country, currency, timezone and language records", () => {
+  const badCountry = structuredClone(registryDraft);
+  badCountry.countries.BD.countryCode = "US";
+  assert.equal(normalizeCountryServiceRegistry(badCountry).reason, "country_record_invalid");
+
+  const badCurrency = structuredClone(registryDraft);
+  badCurrency.countries.BD.currencyCode = "BD";
+  assert.equal(normalizeCountryServiceRegistry(badCurrency).reason, "currency_invalid");
+
+  const badZone = structuredClone(registryDraft);
+  badZone.countries.BD.timeZone = "Dhaka";
+  assert.equal(normalizeCountryServiceRegistry(badZone).reason, "timezone_invalid");
+
+  const badLanguage = structuredClone(registryDraft);
+  badLanguage.countries.BD.defaultLanguage = "fr";
+  assert.equal(normalizeCountryServiceRegistry(badLanguage).reason, "languages_invalid");
+});
+
+test("active service areas require a valid geographic polygon", () => {
+  assert.equal(validPolygon([[90, 23], [91, 23], [91, 24]]), true);
+  assert.equal(validPolygon([[90, 23], [91, 23]]), false);
+
+  const noBoundary = structuredClone(registryDraft);
+  noBoundary.countries.BD.serviceAreas[0].status = "active";
+  assert.equal(normalizeCountryServiceRegistry(noBoundary).reason, "active_area_boundary_invalid");
+});
+
+test("enabled services require active status and an active service area", () => {
+  const notActive = structuredClone(registryDraft);
+  notActive.countries.BD.services.bike_ride = { enabled: true, status: "testing" };
+  assert.equal(normalizeCountryServiceRegistry(notActive).reason, "enabled_service_not_active");
+
+  const noArea = structuredClone(registryDraft);
+  noArea.countries.BD.services.bike_ride = { enabled: true, status: "active" };
+  assert.equal(normalizeCountryServiceRegistry(noArea).reason, "enabled_service_without_active_area");
+});
+
+test("rejects unknown services and duplicate area IDs", () => {
+  const unknown = structuredClone(registryDraft);
+  unknown.countries.BD.services.unlisted_service = { enabled: true, status: "active" };
+  assert.equal(normalizeCountryServiceRegistry(unknown).reason, "services_invalid");
+
+  const duplicate = structuredClone(registryDraft);
+  duplicate.countries.BD.serviceAreas.push({ areaId: "dhaka-core", status: "planned" });
+  assert.equal(normalizeCountryServiceRegistry(duplicate).reason, "service_area_record_invalid");
 });
