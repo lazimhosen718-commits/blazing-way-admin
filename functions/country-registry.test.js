@@ -14,11 +14,13 @@ const activeRegistry = {
         phoneVerification: true, payments: true, providerOnboarding: true,
         compliance: true, support: true, localization: true
       },
+      phone: { countryCallingCode: "+880", otpProviderConfigRef: "secret-config/otp-bd" },
+      paymentMethods: [{ methodKey: "cash", status: "active", currencyCode: "BDT" }],
       services: {
         bike_ride: { enabled: true, status: "active" },
         parcel: { enabled: false, status: "planned" }
       },
-      serviceAreas: [{ areaId: "dhaka-core", status: "active", boundaryPolygon: [[90, 23], [91, 23], [91, 24]] }]
+      serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["bike_ride"], boundaryPolygon: [[90, 23], [91, 23], [91, 24]] }]
     }
   }
 };
@@ -87,7 +89,7 @@ const registryDraft = {
       paymentMethods: [],
       policyVersion: "draft-bd-1",
       serviceAreas: [
-        { areaId: "dhaka-core", status: "planned" }
+        { areaId: "dhaka-core", status: "planned", serviceKeys: [] }
       ],
       services: {
         bike_ride: { enabled: false, status: "planned" },
@@ -159,6 +161,7 @@ test("active countries and services require every launch readiness gate", () => 
   active.countries.BD.status = "active";
   active.countries.BD.serviceAreas[0].status = "active";
   active.countries.BD.serviceAreas[0].boundaryPolygon = [[90, 23], [91, 23], [91, 24]];
+  active.countries.BD.serviceAreas[0].serviceKeys = ["bike_ride"];
   active.countries.BD.phone.otpProviderConfigRef = "secret-config/otp-bd";
   active.countries.BD.paymentMethods = [{ methodKey: "cash", status: "active", currencyCode: "BDT" }];
   assert.equal(normalizeCountryServiceRegistry(active).reason, "country_launch_gates_incomplete");
@@ -185,4 +188,16 @@ test("active country requires verified OTP and an active local payment method", 
   active.countries.BD.phone.otpProviderConfigRef = "secret-config/otp-bd";
   active.countries.BD.paymentMethods = [{ methodKey: "cash", status: "active", currencyCode: "BDT" }];
   assert.equal(normalizeCountryServiceRegistry(active).valid, true);
+});
+
+
+test("an active area must explicitly allow the requested service", () => {
+  assert.equal(
+    getCountryServiceDecision(activeRegistry, "BD", "bike_ride", "dhaka-core", "BDT").allowed,
+    true
+  );
+  assert.equal(
+    getCountryServiceDecision(activeRegistry, "BD", "car_ride", "dhaka-core", "BDT").reason,
+    "service_not_enabled_in_area"
+  );
 });
