@@ -133,3 +133,13 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 - Firestore Rules cannot filter broad queries. Every Admin dashboard query must be rewritten with the exact scope fields before scoped rules can be safely enabled. Otherwise an Admin may see query failures or broad-query authorization gaps.
 - Next safe implementation sequence: (1) finalize authoritative service-area registry and trusted location resolution; (2) migrate order creation/dispatch to server-validated market metadata without changing current fare/fee policies; (3) update Admin list queries and detail reads; (4) add Firestore Rules scope predicates; (5) add Firestore Emulator tests for every role and cross-country/service/area denial; (6) stage, review and obtain explicit approval before publishing Rules or deploying Functions.
 - No Admin scope enforcement was activated by the canonical service catalog commits. This is intentional to avoid breaking existing Bangladesh order access or granting false assurance.
+
+
+## Server-managed Country Registry foundation — code-only update (2026-12-02)
+
+- Added strict registry normalization and fail-closed eligibility checks for ISO country/currency identifiers, language tags, time zones, phone provider references, payment methods, policy versions, launch gates, canonical service keys, unique area IDs, geographic polygons, and per-area service allowlists.
+- Omitted service keys normalize to `enabled: false` and `status: planned`. Active countries/services require all six launch gates (phone verification, payments, provider onboarding, compliance, support, localization), a configured OTP provider reference, at least one active local payment method, and an active area polygon with the requested service explicitly listed.
+- Added Super Admin-only callable `saveCountryServiceRegistry`. It validates the complete registry, writes only `platformConfig/countryServiceRegistry`, and records an Admin audit log. It does not alter existing orders or enable any country unless a valid active configuration is explicitly supplied.
+- Existing Firestore default-deny rule denies client access to unspecified `platformConfig` documents. Admin SDK callable writes are server-side.
+- Added tests for planned defaults, invalid identifiers/configuration, polygons, service-area allowlists, provider/payment readiness, and activation gates. Tests are committed but GitHub Actions/Node execution has not yet been confirmed.
+- No registry document has been written to Firebase; no Functions deployment or Rules publication occurred. Bangladesh area polygons, local payment setup, OTP provider references, and all operational/legal gates remain unconfigured. No country or service is live-enabled by this work.
