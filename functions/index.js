@@ -1034,6 +1034,130 @@ function requireSuperAdmin(request) {
   return request.auth.uid;
 }
 
+
+/**
+ * DELIVERY COMPLETION OTP
+ * Customer requests a short-lived OTP only after the assigned rider reaches
+ * in_transit. OTP hashes are stored in a server-only collection, never in the
+ * order document. Only the assigned, approved Parcel Rider can complete it.
+ */
+const DELIVERY_ORDER_COLLECTIONS = new Set(["parcelOrders", "businessDeliveryOrders"]);
+
+exports.createDeliveryCompletionOtp = onCall(async (request) => {
+  const customerId = requireUser(request);
+  const orderId = String(request.data?.orderId || "").trim();
+  const orderCollection = String(request.data?.orderCollection || "").trim();
+  if (!orderId || !DELIVERY_ORDER_COLLECTIONS.has(orderCollection)) {
+    throw new HttpsError("invalid-argument", "সঠিক Delivery Order নির্বাচন করুন।");
+  }
+
+  const orderRef = db.collection(orderCollection).doc(orderId);
+  const otpRef = db.collection("deliveryCompletionOtps").doc(orderCollection + "_" + orderId);
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+  const now = Date.now();
+
+  await db.runTransaction(async (tx) => {
+    const [orderSnap, otpSnap] = await Promise.all([tx.get(orderRef), tx.get(otpRef)]);
+    if (!orderSnap.exists) throw new HttpsError("not-found", "Delivery Order পাওয়া যায়নি।");
+    const order = orderSnap.data();
+    if (order.customerId !== customerId) {
+      throw new HttpsError("permission-denied", "শুধু সংশ্লিষ্ট Customer OTP নিতে পারবেন।");
+    }
+    if (order.status !== "in_transit" || !order.assignedRiderId) {
+      throw new HttpsError("failed-precondition", "Rider In Transit হওয়ার পর OTP নেওয়া যাবে।");
+    }
+    if (otpSnap.exists && Number(otpSnap.data().lastIssuedAt || 0) > now - 30000) {
+      throw new HttpsError("resource-exhausted", "নতুন OTP নেওয়ার আগে ৩০ সেকেন্ড অপেক্ষা করুন।");
+    }
+    tx.set(otpRef, {
+      orderCollection,
+      orderId,
+      customerId,
+      riderId: order.assignedRiderId,
+      otpHash: hashOtp(orderId + ":" + code),
+      expiresAt: now + 10 * 60 * 1000,
+      attempts: 0,
+      lastIssuedAt: now,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+
+  return {
+    otp: code,
+    expiresInSeconds: 600,
+    message: "ডেলিভারি হাতে পাওয়ার পর Rider-কে OTP দিন।"
+  };
+});
+
+exports.completeDeliveryOrderWithOtp = onCall(async (request) => {
+  const riderId = requireUser(request);
+  const orderId = String(request.data?.orderId || "").trim();
+  const orderCollection = String(request.data?.orderCollection || "").trim();
+  const otp = String(request.data?.otp || "").trim();
+  if (!orderId || !DELIVERY_ORDER_COLLECTIONS.has(orderCollection) || !/^\\d{6}$/.test(otp)) {
+    throw new HttpsError("invalid-argument", "Order ID ও ৬ সংখ্যার OTP দিন।");
+  }
+
+  const profileRef = db.collection("parcelRiderProfiles").doc(riderId);
+  const orderRef = db.collection(orderCollection).doc(orderId);
+  const otpRef = db.collection("deliveryCompletionOtps").doc(orderCollection + "_" + orderId);
+
+  const result = await db.runTransaction(async (tx) => {
+    const [profileSnap, orderSnap, otpSnap] = await Promise.all([
+      tx.get(profileRef), tx.get(orderRef), tx.get(otpRef)
+    ]);
+    if (!profileSnap.exists || profileSnap.data().role !== "parcel_rider" || profileSnap.data().status !== "approved") {
+      return { error: "permission-denied", message: "অনুমোদিত Parcel Rider হতে হবে।" };
+    }
+    if (!orderSnap.exists) return { error: "not-found", message: "Delivery Order পাওয়া যায়নি।" };
+    const order = orderSnap.data();
+    if (order.assignedRiderId !== riderId) {
+      return { error: "permission-denied", message: "এই Order আপনার নামে বরাদ্দ নয়।" };
+    }
+    if (order.status !== "in_transit") {
+      return { error: "failed-precondition", message: "শুধু In Transit Order OTP দিয়ে সম্পন্ন করা যাবে।" };
+    }
+    if (!otpSnap.exists) {
+      return { error: "failed-precondition", message: "Customer-এর কাছ থেকে নতুন OTP নিতে বলুন।" };
+    }
+
+    const saved = otpSnap.data();
+    if (Number(saved.expiresAt || 0) < Date.now()) {
+      tx.delete(otpRef);
+      return { error: "deadline-exceeded", message: "OTP-এর মেয়াদ শেষ। Customer-কে নতুন OTP নিতে বলুন।" };
+    }
+    if (saved.riderId !== riderId || saved.customerId !== order.customerId
+        || saved.orderCollection !== orderCollection || saved.orderId !== orderId) {
+      return { error: "permission-denied", message: "OTP এই Order-এর জন্য বৈধ নয়।" };
+    }
+    if (Number(saved.attempts || 0) >= 5) {
+      tx.delete(otpRef);
+      return { error: "resource-exhausted", message: "OTP চেষ্টা সীমা শেষ। Customer-কে নতুন OTP নিতে বলুন।" };
+    }
+    if (saved.otpHash !== hashOtp(orderId + ":" + otp)) {
+      const attempts = Number(saved.attempts || 0) + 1;
+      if (attempts >= 5) tx.delete(otpRef);
+      else tx.update(otpRef, { attempts });
+      return {
+        error: attempts >= 5 ? "resource-exhausted" : "permission-denied",
+        message: attempts >= 5 ? "ভুল OTP দেওয়ার সীমা শেষ। নতুন OTP প্রয়োজন।" : "OTP সঠিক নয়। আবার চেষ্টা করুন।"
+      };
+    }
+
+    tx.update(orderRef, {
+      status: "delivered",
+      deliveredAt: FieldValue.serverTimestamp(),
+      completionVerifiedBy: riderId,
+      completionMethod: "customer_otp"
+    });
+    tx.delete(otpRef);
+    return { success: true };
+  });
+
+  if (result.error) throw new HttpsError(result.error, result.message);
+  return { success: true, message: "OTP যাচাই হয়েছে। Delivery সম্পন্ন হয়েছে।" };
+});
+
 exports.createServiceAdmin = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const email = String(request.data?.email || "").trim().toLowerCase();
