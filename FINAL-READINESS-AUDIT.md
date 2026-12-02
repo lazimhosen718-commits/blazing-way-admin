@@ -70,3 +70,23 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 - Updated `functions/index.js` to use that fixed-UID check and aligned its supported Admin role list with the current divisions (Ride, Food, Food Rider, Parcel, Support, System); the obsolete `finance` role is no longer accepted by these Admin callables.
 - The two new Node tests passed in a local isolated run. No GitHub Actions run was returned for the commit, and the Functions change is not deployed to Firebase. Existing callable behavior must be verified in staging before use.
 - This does not yet implement Admin country/service/area scope enforcement. That remains blocked until trusted order country/service/area fields, Firestore query constraints, callable authorization, and emulator tests are integrated together.
+
+
+## Admin scope assignment preparation — code-only update (2026-12-02)
+
+- Added strict `normalizeAdminAccessScope(role, input)` validation in `functions/admin-scope.js`: explicit ISO-2 country codes, only services permitted by the Admin's division role, non-empty explicit area IDs, duplicate/wildcard rejection, bounded list sizes, and no extra country-area mappings.
+- Added Node tests for valid scope normalization and rejection of wildcard, cross-role, duplicate and incomplete scopes.
+- Added callable `setServiceAdminAccessScope` in `functions/index.js`. It requires the fixed Super Admin UID, updates only an existing active Service Admin document, and writes an audit log.
+- Added a Super Admin-only scope editor action to `admin.html`. It accepts a JSON scope and calls the new callable. The UI explicitly warns that saving scope does NOT yet enforce it on order/database access.
+- Expanded Functions lint checks to include `admin-scope.js` and `admin-auth.js`.
+- No GitHub Actions workflow run was returned for these commits. No Node test execution, Firebase Emulator test, Firebase deploy, or Firestore Rules publication has been verified in this session.
+
+### Remaining blockers before assigning live production data access
+
+1. Replace direct client-side Admin creation/role-change/disable writes in `admin.html` with trusted Admin callables. The current UI still contains direct Firestore writes and must be reconciled with callable-based account provisioning.
+2. Audit and normalize trusted country/service/area fields on all order documents and all create/update callables.
+3. Enforce Admin scope in Firestore rules and backend functions; constrain queries because Firestore Rules do not filter query results.
+4. Add Firebase Emulator tests for cross-country, cross-service, cross-area reads/writes and role boundaries.
+5. Deploy Functions and publish Rules only after explicit owner approval and successful staging verification.
+
+**Important:** Scope assignment is now prepared in code but is not an access-control boundary yet. Do not assign production Admin access scopes or rely on them to restrict data until enforcement is complete.
