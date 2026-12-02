@@ -552,7 +552,7 @@ function loadAdminAccounts(){
     scopeButton.textContent="Country / Service / Area Permission";
     scopeButton.onclick=async()=>{
      const serviceDefaults={ride:["bike_ride","car_ride"],food:["food"],food_rider:["food_delivery"],parcel:["parcel","business_delivery","emergency_delivery"],support:["customer_support"],system:["system"]};
-     const example={countryCodes:["BD"],serviceKeys:serviceDefaults[d.role]||[],serviceAreas:{BD:["dhaka-north"]}};
+     const example={countryCodes:["BD"],serviceKeys:serviceDefaults[d.role]||[],serviceAreas:{BD:["REPLACE_WITH_EXACT_ACTIVE_AREA_ID"]}};
      const raw=prompt("এই Admin-এর Access Scope JSON দিন। Country code ISO 2-letter; service key তার Role-এর মধ্যে হতে হবে; Area ID exact registry ID হতে হবে.\n\nExample:\n"+JSON.stringify(example,null,2),JSON.stringify(d.accessScope||example));
      if(raw===null)return;
      let accessScope;
