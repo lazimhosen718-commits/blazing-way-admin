@@ -183,6 +183,16 @@ test("active countries and services require every launch readiness gate", () => 
 });
 
 
+test("rejects malformed calling codes and currency-mismatched payment methods", () => {
+  const badPhone = structuredClone(registryDraft);
+  badPhone.countries.BD.phone.countryCallingCode = "880";
+  assert.equal(normalizeCountryServiceRegistry(badPhone).reason, "phone_configuration_invalid");
+
+  const badPayment = structuredClone(registryDraft);
+  badPayment.countries.BD.paymentMethods = [{ methodKey: "cash", status: "planned", currencyCode: "USD" }];
+  assert.equal(normalizeCountryServiceRegistry(badPayment).reason, "payment_methods_invalid");
+});
+
 test("active country requires verified OTP and an active local payment method", () => {
   const active = structuredClone(registryDraft);
   active.countries.BD.status = "active";
