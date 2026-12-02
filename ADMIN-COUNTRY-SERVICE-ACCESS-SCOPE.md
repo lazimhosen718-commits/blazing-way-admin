@@ -61,3 +61,11 @@ These identifiers are defined in `functions/service-catalog.js` and are shared b
 ## Example
 
 A Food Admin assigned `BD` + `food` + `dhaka-north` can manage only Food records in that area. They cannot access Dhaka South, Parcel, Ride, or another country. A separate Parcel Admin may be assigned Saudi Arabia + Parcel + Riyadh.
+
+
+## Order-level scope helper added (not yet enforced)
+
+- `functions/order-market-scope.js` rejects legacy orders or client-only metadata. A record must carry server-stamped market metadata before a Service Admin can pass the combined registry + Admin scope check.
+- The helper also builds explicit equality-filter tuples for the Admin's allowed country, service and area. Dashboards must execute one constrained query per tuple (or an equivalent provably constrained query); broad collection reads followed by browser-side filtering are not acceptable.
+- Existing orders are not auto-migrated or assigned guessed market identifiers.
+- This helper is not yet wired to Admin UI, Firestore Rules, or callable order creation. Treat it as a tested authorization building block only, not live enforcement.
