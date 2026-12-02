@@ -90,3 +90,12 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 5. Deploy Functions and publish Rules only after explicit owner approval and successful staging verification.
 
 **Important:** Scope assignment is now prepared in code but is not an access-control boundary yet. Do not assign production Admin access scopes or rely on them to restrict data until enforcement is complete.
+
+
+## Admin management UI now uses trusted callables — code-only update (2026-12-02)
+
+- Updated `admin.html` so creating a Service Admin calls `createServiceAdmin` rather than creating an Auth user in the browser and directly writing `adminAccounts`.
+- Updated Admin role changes to call `changeServiceAdminRole`, and disabling an Admin to call `disableServiceAdmin`. This aligns those UI actions with the fixed-UID Super Admin authorization added to Functions.
+- The Super Admin scope assignment control remains available and calls `setServiceAdminAccessScope`.
+- The old secondary Firebase Auth initialization remains in the page but is no longer used for Admin creation; it can be cleaned up later after regression testing.
+- These changes are in GitHub only. No Actions run, Firebase Functions deployment, Firestore Rules publication, or live Admin account operation has been verified.
