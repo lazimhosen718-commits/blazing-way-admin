@@ -1178,7 +1178,7 @@ exports.completeParcelDeliveryWithOtp = onCall(async (request) => {
   const collectionName = String(request.data?.collectionName || "");
   const orderId = String(request.data?.orderId || "").trim();
   const otp = String(request.data?.otp || "").trim();
-  if (!DELIVERY_ORDER_COLLECTIONS.includes(collectionName) || !orderId || orderId.includes("/") || !/^\\d{6}$/.test(otp)) {
+  if (!DELIVERY_ORDER_COLLECTIONS.includes(collectionName) || !orderId || orderId.includes("/") || !/^\d{6}$/.test(otp)) {
     throw new HttpsError("invalid-argument", "Order নির্বাচন করে ৬ সংখ্যার OTP দিন।");
   }
 
