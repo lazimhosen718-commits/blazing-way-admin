@@ -638,12 +638,28 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || isParcelAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
-      allow update: if (isSuperAdmin() || isParcelAdmin())
-        || (isApprovedParcelRider(request.auth.uid)
+      // Admins may only assign/reassign an order to an approved Parcel Rider.
+      // Customer/order details cannot be rewritten through the Admin dashboard.
+      allow update: if (
+          (isSuperAdmin() || isParcelAdmin())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
+          && request.resource.data.status == 'assigned'
+          && request.resource.data.assignedRiderId is string
+          && exists(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId))
+          && get(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId)).data.role == 'parcel_rider'
+          && get(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId)).data.status == 'approved'
+          && request.resource.data.assignedAt == request.time
+        ) || (
+          isApprovedParcelRider(request.auth.uid)
           && resource.data.assignedRiderId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
-          && request.resource.data.status in ['accepted','picked_up','in_transit','delivered']
-          && request.resource.data.updatedAt == request.time);
+          && (
+            (resource.data.status == 'assigned' && request.resource.data.status == 'accepted')
+            || (resource.data.status == 'accepted' && request.resource.data.status == 'picked_up')
+            || (resource.data.status == 'picked_up' && request.resource.data.status == 'in_transit')
+          )
+          && request.resource.data.updatedAt == request.time
+        );
       allow delete: if false;
     }
 
@@ -663,12 +679,28 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || isParcelAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
-      allow update: if (isSuperAdmin() || isParcelAdmin())
-        || (isApprovedParcelRider(request.auth.uid)
+      // Admins may only assign/reassign an order to an approved Parcel Rider.
+      // Customer/order details cannot be rewritten through the Admin dashboard.
+      allow update: if (
+          (isSuperAdmin() || isParcelAdmin())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
+          && request.resource.data.status == 'assigned'
+          && request.resource.data.assignedRiderId is string
+          && exists(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId))
+          && get(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId)).data.role == 'parcel_rider'
+          && get(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId)).data.status == 'approved'
+          && request.resource.data.assignedAt == request.time
+        ) || (
+          isApprovedParcelRider(request.auth.uid)
           && resource.data.assignedRiderId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
-          && request.resource.data.status in ['accepted','picked_up','in_transit','delivered']
-          && request.resource.data.updatedAt == request.time);
+          && (
+            (resource.data.status == 'assigned' && request.resource.data.status == 'accepted')
+            || (resource.data.status == 'accepted' && request.resource.data.status == 'picked_up')
+            || (resource.data.status == 'picked_up' && request.resource.data.status == 'in_transit')
+          )
+          && request.resource.data.updatedAt == request.time
+        );
       allow delete: if false;
     }
 
