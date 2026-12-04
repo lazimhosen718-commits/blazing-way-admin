@@ -291,6 +291,18 @@ Driver-এর আয় = সম্পন্ন ভাড়া − প্রযোজ
  <div id="foodRiders">লোড হচ্ছে...</div>
 </div>
 
+<div class="card" id="systemAdminPanel" style="display:none">
+ <h2>🛠️ System Administration</h2>
+ <p><strong>System Admin দায়িত্ব (সীমিত):</strong> Platform health, technical diagnostics, configuration integrity এবং error monitoring-এর read-only পর্যবেক্ষণ।</p>
+ <ul>
+  <li>Customer, Driver, Ride, Food, Parcel ও Support-এর ব্যক্তিগত তথ্য দেখার অনুমতি নেই।</li>
+  <li>Wallet, Deposit, Payment, Commission বা Financial data-তে প্রবেশাধিকার নেই।</li>
+  <li>Service Admin তৈরি/বন্ধ, Role পরিবর্তন, Country/Service চালু করা বা Security Rules পরিবর্তন করতে পারবে না।</li>
+  <li>Super Admin ছাড়া কোনো production setting বা operational data পরিবর্তন করা যাবে না।</li>
+ </ul>
+ <p class="small">বর্তমানে এটি দায়িত্ব ও সীমারেখার তথ্যপ্যানেল। Live health-monitoring connector এখনো যুক্ত হয়নি; তাই কোনো live system status এখানে দাবি করা হচ্ছে না।</p>
+</div>
+
 <div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div><hr><h3>Parcel & Business Delivery Orders</h3><div id="parcelAdminOrders">লোড হচ্ছে...</div></div>
 
 <div class="card" id="foodOrderMonitoring">
@@ -623,6 +635,7 @@ function applyAdminRoleVisibility(){
  setCardVisible("foodWalletReport",foodFinance);
  setCardVisible("parcelRiderManagement",parcel);
  setCardVisible("customerSupportInboxCard",currentIsSuperAdmin||currentAdminRoles.includes("support"));
+ setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
  const welcome=document.querySelector("#dashboard > .card h2");
  if(welcome)welcome.textContent=currentIsSuperAdmin?"স্বাগতম, Super Admin!":"স্বাগতম, Service Admin!";
