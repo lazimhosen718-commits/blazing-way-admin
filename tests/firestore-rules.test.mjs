@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, collection, getDocs, query, where } from "firebase/firestore";
+import { doc, getDoc, setDoc, collection, getDocs, serverTimestamp } from "firebase/firestore";
 
 const PROJECT_ID = "blazing-way-rules-test";
 let env;
@@ -130,4 +130,102 @@ test("Unassigned Parcel Rider cannot read a pending Parcel order", async () => {
 
 test("Parcel Admin cannot read Food wallet ledger", async () => {
   await assertFails(getDoc(doc(dbByRole.parcel, "foodWalletTransactions", "fee-1")));
+});
+
+
+// Additional regression coverage for immutable ledgers, customer preferences,
+// published offers, and rider-specific access boundaries.
+test("Customer cannot create or modify a passenger wallet", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  await assertFails(setDoc(doc(db, "passengerWallets", "customer-1"), {
+    balance: 9999, updatedAt: new Date()
+  }));
+});
+
+test("Customer cannot write a wallet transaction directly", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  await assertFails(setDoc(doc(db, "walletTransactions", "fake-credit"), {
+    userId: "customer-1", passengerId: "customer-1", type: "deposit",
+    amount: 5000, method: "bKash", transactionId: "FAKE123",
+    depositRequestId: "fake-request", createdAt: new Date()
+  }));
+});
+
+test("Food Admin cannot modify an immutable Food wallet ledger entry", async () => {
+  await assertFails(setDoc(doc(dbByRole.food, "foodWalletTransactions", "fee-1"), {
+    ownerId: "merchant-1", amount: 999
+  }));
+});
+
+test("Food Rider Admin cannot directly create or change Food orders", async () => {
+  await assertFails(setDoc(doc(dbByRole.food_rider, "foodOrders", "new-order"), {
+    customerId: "customer-1", merchantId: "merchant-1", status: "pending"
+  }));
+  await assertFails(setDoc(doc(dbByRole.food_rider, "foodOrders", "food-order-1"), {
+    customerId: "customer-1", merchantId: "merchant-1", status: "delivered"
+  }));
+});
+
+test("Parcel Rider cannot self-assign an unassigned order", async () => {
+  const db = env.authenticatedContext("parcel-rider-1").firestore();
+  await assertFails(setDoc(doc(db, "parcelOrders", "parcel-order-1"), {
+    customerId: "customer-1", assignedRiderId: "parcel-rider-1", status: "assigned"
+  }));
+});
+
+test("Parcel Rider cannot skip the allowed delivery state transitions", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "parcelOrders", "assigned-order"), {
+      customerId: "customer-1", assignedRiderId: "parcel-rider-1",
+      status: "assigned", assignedAt: new Date()
+    });
+  });
+  const db = env.authenticatedContext("parcel-rider-1").firestore();
+  await assertFails(setDoc(doc(db, "parcelOrders", "assigned-order"), {
+    customerId: "customer-1", assignedRiderId: "parcel-rider-1", status: "delivered"
+  }));
+});
+
+test("Signed-in customer can read an active offer", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  await assertSucceeds(getDoc(doc(db, "platformOffers", "offer-1")));
+});
+
+test("Signed-in customer cannot read an inactive offer", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "platformOffers", "inactive-offer"), {
+      active: false, title: "Draft"
+    });
+  });
+  const db = env.authenticatedContext("customer-1").firestore();
+  await assertFails(getDoc(doc(db, "platformOffers", "inactive-offer")));
+});
+
+test("User can write only their own app preferences", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  const own = doc(db, "userPreferences", "customer-1", "apps", "customer");
+  const other = doc(db, "userPreferences", "another-user", "apps", "customer");
+  const { serverTimestamp } = await import("firebase/firestore");
+  await assertSucceeds(setDoc(own, {
+    uid: "customer-1", app: "customer", language: "bn",
+    country: "BD", currency: "BDT", updatedAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(other, {
+    uid: "another-user", app: "customer", language: "bn",
+    country: "BD", currency: "BDT", updatedAt: serverTimestamp()
+  }));
+});
+
+test("Approved driver can read only their own ride offers", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideOffers", "offer-driver-1"), {
+      driverId: "driver-1", bookingId: "ride-1"
+    });
+    await setDoc(doc(context.firestore(), "rideOffers", "offer-driver-2"), {
+      driverId: "another-driver", bookingId: "ride-2"
+    });
+  });
+  const db = env.authenticatedContext("driver-1").firestore();
+  await assertSucceeds(getDoc(doc(db, "rideOffers", "offer-driver-1")));
+  await assertFails(getDoc(doc(db, "rideOffers", "offer-driver-2")));
 });
