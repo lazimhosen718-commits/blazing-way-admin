@@ -99,12 +99,9 @@ async function writeCountryRegistryV2(tx, db, registry, actorUid, auditRef, acti
   if (loaded.schemaVersion === 1 && loaded.rootSnapshot && auditRef) {
     const backupRef = db.collection(ROOT_COLLECTION).doc("countryServiceRegistryBackups")
       .collection("items").doc("v1-" + auditRef.id);
-    tx.create(backupRef, {
-      ...loaded.rootSnapshot.data(),
-      backupSchemaVersion: 1,
-      backedUpBy: actorUid,
-      backedUpAt: timestampFactory()
-    });
+    // Preserve the exact legacy payload without adding bytes to a document
+    // that may already be close to Firestore's 1 MiB document limit.
+    tx.create(backupRef, loaded.rootSnapshot.data());
   }
   for (const code of nextCodes) {
     tx.set(shardRef(db, code), {
