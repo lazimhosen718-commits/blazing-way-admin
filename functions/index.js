@@ -10,6 +10,7 @@ const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { buildRegistryDryRunReport } = require("./country-registry-shard-preflight");
+const { readCountryRegistry, writeCountryRegistryV2 } = require("./country-registry-storage");
 const { resolveOrderMarketForPoint } = require("./order-market-scope");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
 
@@ -218,22 +219,25 @@ exports.createRideBooking = onCall(async (request) => {
        !Number.isFinite(destinationLng) || destinationLng < -180 || destinationLng > 180))) {
     throw new HttpsError("invalid-argument", "Ride-এর Pickup GPS, গন্তব্য, দূরত্ব ও ভাড়া সঠিকভাবে দিন।");
   }
-  const registrySnap = await db.collection("platformConfig").doc("countryServiceRegistry").get();
-  if (!registrySnap.exists) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
-  const market = resolveOrderMarketForPoint(registrySnap.data(), serviceKey, pickupLat, pickupLng);
-  if (!market.allowed) throw new HttpsError("failed-precondition", "এই Pickup Location-এ Ride Service চালু নেই (" + market.reason + ")।");
   const ref = db.collection("rideBookings").doc();
-  await ref.create({
-    passengerId: uid, pickup, destination, vehicleType, distanceKm,
-    estimatedFare: money(estimatedFare), pickupLat, pickupLng,
-    ...(destinationLat !== null ? { destinationLat, destinationLng } : {}),
-    routeDistanceKm: distanceKm,
-    countryCode: market.countryCode, serviceKey: market.serviceKey,
-    serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
-    marketMetadataVersion: market.marketMetadataVersion,
-    marketMetadataSource: market.marketMetadataSource,
-    marketMetadataResolvedAt: FieldValue.serverTimestamp(),
-    status: "pending", createdAt: FieldValue.serverTimestamp()
+  let market;
+  await db.runTransaction(async (tx) => {
+    const loaded = await readCountryRegistry(tx, db);
+    if (!loaded.exists || loaded.valid === false) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
+    market = resolveOrderMarketForPoint(loaded.registry, serviceKey, pickupLat, pickupLng);
+    if (!market.allowed) throw new HttpsError("failed-precondition", "এই Pickup Location-এ Ride Service চালু নেই (" + market.reason + ")।");
+    tx.create(ref, {
+      passengerId: uid, pickup, destination, vehicleType, distanceKm,
+      estimatedFare: money(estimatedFare), pickupLat, pickupLng,
+      ...(destinationLat !== null ? { destinationLat, destinationLng } : {}),
+      routeDistanceKm: distanceKm,
+      countryCode: market.countryCode, serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
+      marketMetadataVersion: market.marketMetadataVersion,
+      marketMetadataSource: market.marketMetadataSource,
+      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+      status: "pending", createdAt: FieldValue.serverTimestamp()
+    });
   });
   return { success: true, rideId: ref.id, countryCode: market.countryCode,
     serviceKey: market.serviceKey, serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode };
@@ -718,13 +722,12 @@ async function createScopedDeliveryOrder(uid, serviceKey, collectionName, payloa
       !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
     throw new HttpsError("invalid-argument", "Pickup-এর GPS Location প্রয়োজন।");
   }
-  const registryRef = db.collection("platformConfig").doc("countryServiceRegistry");
   const orderRef = db.collection(collectionName).doc();
   let market;
   await db.runTransaction(async (tx) => {
-    const registrySnap = await tx.get(registryRef);
-    if (!registrySnap.exists) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
-    market = resolveOrderMarketForPoint(registrySnap.data(), serviceKey, latitude, longitude);
+    const loaded = await readCountryRegistry(tx, db);
+    if (!loaded.exists || loaded.valid === false) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
+    market = resolveOrderMarketForPoint(loaded.registry, serviceKey, latitude, longitude);
     if (!market.allowed) throw new HttpsError("failed-precondition", "এই Pickup Location-এ সার্ভিস চালু নেই (" + market.reason + ")।");
     tx.create(orderRef, {
       ...payload.order,
@@ -1137,18 +1140,18 @@ exports.placeFoodOrder = onCall(async (request) => {
   const customerRef = db.collection("foodCustomerProfiles").doc(uid);
   const merchantRef = db.collection("merchantProfiles").doc(merchantId);
   const orderRef = db.collection("foodOrders").doc();
-  const registryRef = db.collection("platformConfig").doc("countryServiceRegistry");
   let orderTotal = 0;
   let merchantName = "";
   const lineItems = [];
   let market;
 
   await db.runTransaction(async (tx) => {
-    const [customerSnap, merchantSnap, registrySnap] = await Promise.all([
-      tx.get(customerRef), tx.get(merchantRef), tx.get(registryRef)
+    const [customerSnap, merchantSnap] = await Promise.all([
+      tx.get(customerRef), tx.get(merchantRef)
     ]);
-    if (!registrySnap.exists) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
-    market = resolveOrderMarketForPoint(registrySnap.data(), "food", deliveryLat, deliveryLng);
+    const loaded = await readCountryRegistry(tx, db);
+    if (!loaded.exists || loaded.valid === false) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
+    market = resolveOrderMarketForPoint(loaded.registry, "food", deliveryLat, deliveryLng);
     if (!market.allowed) throw new HttpsError("failed-precondition", "এই Delivery Location-এ Food Service চালু নেই (" + market.reason + ")।");
     if (!customerSnap.exists || customerSnap.data().role !== "food_customer") {
       throw new HttpsError("permission-denied", "Food Customer অ্যাকাউন্ট প্রয়োজন।");
@@ -1295,60 +1298,66 @@ function requireSuperAdmin(request) {
  */
 exports.dryRunCountryServiceRegistryMigration = onCall(async (request) => {
   requireSuperAdmin(request);
-  const snap = await db.collection("platformConfig").doc("countryServiceRegistry").get();
-  if (!snap.exists) {
-    return { success: true, exists: false, countryCount: 0, countries: [], totalBytes: 0,
-      writePerformed: false, activationPerformed: false };
-  }
-  const report = buildRegistryDryRunReport(snap.data() || {});
-  if (!report.valid) {
-    throw new HttpsError("failed-precondition", "Registry migration preflight failed: " + report.reason);
-  }
-  return { success: true, exists: true, ...report };
+  const loaded = await db.runTransaction((tx) => readCountryRegistry(tx, db));
+  if (!loaded.exists) return { success: true, exists: false, countryCount: 0, countries: [],
+    totalBytes: 0, writePerformed: false, activationPerformed: false };
+  if (loaded.valid === false) throw new HttpsError("failed-precondition", "Country Registry shard validation failed: " + loaded.reason);
+  const report = buildRegistryDryRunReport({ schemaVersion: loaded.schemaVersion, countries: loaded.registry.countries });
+  if (!report.valid) throw new HttpsError("failed-precondition", "Registry migration preflight failed: " + report.reason);
+  return { success: true, exists: true, schemaVersion: loaded.schemaVersion,
+    migrationRequired: loaded.schemaVersion !== 2, ...report };
+});
+
+exports.migrateCountryServiceRegistryToV2 = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const auditRef = db.collection("adminAuditLogs").doc();
+  let result;
+  await db.runTransaction(async (tx) => {
+    const loaded = await readCountryRegistry(tx, db);
+    if (!loaded.exists) throw new HttpsError("failed-precondition", "Country Registry পাওয়া যায়নি।");
+    if (loaded.valid === false) throw new HttpsError("failed-precondition", "Country Registry shard validation failed: " + loaded.reason);
+    const normalized = normalizeCountryServiceRegistry({ countries: loaded.registry.countries });
+    if (!normalized.valid) throw new HttpsError("failed-precondition", "Country Registry validation failed: " + normalized.reason);
+    if (loaded.schemaVersion === 2) {
+      result = { migrated: false, alreadyV2: true, countryCodes: loaded.countryCodes };
+      return;
+    }
+    result = await writeCountryRegistryV2(tx, db, normalized.registry, actorUid, auditRef,
+      "country_service_registry_migrated_v2");
+    result.migrated = true;
+  });
+  return { success: true, ...result, writePerformed: result.migrated === true, activationPerformed: false };
 });
 
 exports.getCountryServiceRegistry = onCall(async (request) => {
   requireSuperAdmin(request);
-  const snap = await db.collection("platformConfig").doc("countryServiceRegistry").get();
-  if (!snap.exists) return { exists: false, registry: { countries: {} } };
-  const data = snap.data() || {};
-  return { exists: true, registry: { countries: data.countries || {} },
-    updatedAt: data.updatedAt || null, updatedBy: data.updatedBy || null };
+  const loaded = await db.runTransaction((tx) => readCountryRegistry(tx, db));
+  if (!loaded.exists) return { exists: false, registry: { countries: {} }, schemaVersion: 0 };
+  if (loaded.valid === false) throw new HttpsError("failed-precondition", "Country Registry shard validation failed: " + loaded.reason);
+  return { exists: true, registry: loaded.registry, schemaVersion: loaded.schemaVersion,
+    updatedAt: loaded.rootSnapshot?.data()?.updatedAt || null,
+    updatedBy: loaded.rootSnapshot?.data()?.updatedBy || null };
 });
 
 exports.saveCountryServiceRegistry = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const normalized = normalizeCountryServiceRegistry(request.data || {});
-  if (!normalized.valid) {
-    throw new HttpsError("invalid-argument", "Country Registry validation failed: " + normalized.reason);
-  }
-  const ref = db.collection("platformConfig").doc("countryServiceRegistry");
+  if (!normalized.valid) throw new HttpsError("invalid-argument", "Country Registry validation failed: " + normalized.reason);
   const auditRef = db.collection("adminAuditLogs").doc();
-  const countryCodes = Object.keys(normalized.registry.countries);
-  let previousCountryCodes = [];
-  await db.runTransaction(async (tx) => {
-    const previous = await tx.get(ref);
-    previousCountryCodes = previous.exists ? Object.keys(previous.data().countries || {}) : [];
-    tx.set(ref, {
-      ...normalized.registry,
-      schemaVersion: 1,
-      updatedBy: actorUid,
-      updatedAt: FieldValue.serverTimestamp()
+  let result;
+  try {
+    await db.runTransaction(async (tx) => {
+      result = await writeCountryRegistryV2(tx, db, normalized.registry, actorUid, auditRef,
+        "country_service_registry_saved_v2");
     });
-    tx.create(auditRef, {
-      actorUid,
-      action: "country_service_registry_saved",
-      previousCountryCodes,
-      countryCodes,
-      createdAt: FieldValue.serverTimestamp()
-    });
-  });
-  return {
-    success: true,
-    countryCodes,
-    previousCountryCodes,
-    registryPath: "platformConfig/countryServiceRegistry"
-  };
+  } catch (error) {
+    if (error.message && error.message.startsWith("country_shard_too_large_")) {
+      throw new HttpsError("invalid-argument", "একটি দেশের Registry shard নিরাপদ সীমা 700 KiB অতিক্রম করেছে।");
+    }
+    throw error;
+  }
+  return { success: true, ...result, registryPath: "platformConfig/countryServiceRegistry",
+    shardCollection: "platformConfig/countryServiceRegistryCountries/items" };
 });
 
 exports.createServiceAdmin = onCall(async (request) => {
