@@ -33,6 +33,7 @@ before(async () => {
     await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
     await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
     await setDoc(doc(db, "foodOrders", "food-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "food", customerId: "customer-1", merchantId: "merchant-1", status: "pending" });
+    await setDoc(doc(db, "foodOrders", "food-rider-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core", serviceKey: "food_delivery", customerId: "customer-2", merchantId: "merchant-1", status: "pending" });
     await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
     await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
@@ -59,7 +60,7 @@ const checks = [
   ["Food Admin reads Food customer", "food", "foodCustomerProfiles", "food-customer-1", true],
   ["Food Admin cannot read Ride application", "food", "driverApplications", "driver-1", false],
   ["Food Rider Admin reads Food Rider profile", "food_rider", "foodRiderProfiles", "food-rider-1", true],
-  ["Food Rider Admin reads Food order", "food_rider", "foodOrders", "food-order-1", true],
+  ["Food Rider Admin reads Food order", "food_rider", "foodOrders", "food-rider-order-1", true],
   ["Food Rider Admin cannot read Food wallet", "food_rider", "merchantWallets", "merchant-1", false],
   ["Food Admin reads Food wallet ledger", "food", "foodWalletTransactions", "fee-1", true],
   ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
@@ -113,6 +114,8 @@ test("Legacy orders without server metadata are not visible to Service Admins", 
 test("Food Admin and Food Rider Admin are restricted to their distinct service keys", async () => {
   await assertSucceeds(getDoc(doc(dbByRole.food, "foodOrders", "food-order-1")));
   await assertFails(getDoc(doc(dbByRole.food_rider, "foodOrders", "food-order-1")));
+  await assertSucceeds(getDoc(doc(dbByRole.food_rider, "foodOrders", "food-rider-order-1")));
+  await assertFails(getDoc(doc(dbByRole.food, "foodOrders", "food-rider-order-1")));
 });
 
 test("Service Admin cannot create or change another Admin account", async () => {
