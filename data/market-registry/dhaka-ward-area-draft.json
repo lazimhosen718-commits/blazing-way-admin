@@ -14,7 +14,9 @@
   "sources": {
     "dnccNotice2026": "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dncc/2026/10/942f2b00-1625-4bc2-8667-473c3c3a2a82.pdf",
     "dnccWard55GazetteReference": "46.00.0000.070.22.265.12(অংশ-1)-672 dated 2026-07-21",
-    "dsccWardMap": "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dscc/2024/12/cfda1edb78ef4c8e8bff78764f2aea4c.pdf"
+    "dsccWardMap": "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dscc/2024/12/cfda1edb78ef4c8e8bff78764f2aea4c.pdf",
+    "dnccPreliminaryWard2And56Schedule2026": "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dncc/2026/10/942f2b00-1625-4bc2-8667-473c3c3a2a82.pdf#page=2",
+    "dnccPreliminaryWard2And56NoticeMemo": "46.10.0000.020.55.001.26-133 dated 2026-11-08; objections deadline 2026-11-15; final order/GIS polygon not verified"
   },
   "areas": [
     {
@@ -31,7 +33,7 @@
       "cityCorporation": "DNCC",
       "wardNumber": 2,
       "status": "planned",
-      "administrativeStatus": "review_pending_due_to_proposed_ward_56",
+      "administrativeStatus": "preliminary_boundary_schedule_published_objections_closed_final_order_and_gis_polygon_unverified_as_of_2026-12-04",
       "serviceKeys": [],
       "boundaryPolygon": null
     },
@@ -67,7 +69,7 @@
       "cityCorporation": "DNCC",
       "wardNumber": 6,
       "status": "planned",
-      "administrativeStatus": "review_pending_due_to_proposed_ward_56",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
       "serviceKeys": [],
       "boundaryPolygon": null
     },
@@ -517,7 +519,7 @@
       "cityCorporation": "DNCC",
       "wardNumber": 56,
       "status": "planned",
-      "administrativeStatus": "proposed_not_final_as_of_2026-12-04",
+      "administrativeStatus": "preliminary_boundary_schedule_published_not_final_or_operational_as_of_2026-12-04",
       "serviceKeys": [],
       "boundaryPolygon": null
     },
