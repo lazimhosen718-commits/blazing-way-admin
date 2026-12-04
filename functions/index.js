@@ -1284,6 +1284,15 @@ function requireSuperAdmin(request) {
  * Only Super Admin can write it. This callable validates and audits configuration;
  * it does not deploy Rules or activate any country by itself.
  */
+exports.getCountryServiceRegistry = onCall(async (request) => {
+  requireSuperAdmin(request);
+  const snap = await db.collection("platformConfig").doc("countryServiceRegistry").get();
+  if (!snap.exists) return { exists: false, registry: { countries: {} } };
+  const data = snap.data() || {};
+  return { exists: true, registry: { countries: data.countries || {} },
+    updatedAt: data.updatedAt || null, updatedBy: data.updatedBy || null };
+});
+
 exports.saveCountryServiceRegistry = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const normalized = normalizeCountryServiceRegistry(request.data || {});
