@@ -1245,7 +1245,7 @@ bookingBtn.addEventListener("click",async()=>{
 
   bookingMessage.style.color="#b42318";
   bookingMessage.textContent=
-   "বুকিং করা যায়নি। আবার চেষ্টা করুন। Error: "+error.code;
+   "বুকিং করা যায়নি। আবার চেষ্টা করুন। Error: "+(error.message||error.code||"unknown");
 
  }finally{
 
