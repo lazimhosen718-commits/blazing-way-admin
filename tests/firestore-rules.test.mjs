@@ -318,3 +318,14 @@ test("Global platform control cannot be changed directly from a client", async (
     platformEnabled: false, emergencyStop: true, serviceEnabled: {}, updatedBy: "fINwRzYnqVUy6to1ZBvHzvACyqm1"
   }));
 });
+
+test("Super Admin can read a future collection without any country or service scope", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "futurePrivateCollection", "secret-record"), { value: "visible-to-super-admin" });
+  });
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  const serviceDb = env.authenticatedContext("ride-user").firestore();
+  const result = await assertSucceeds(getDoc(doc(superDb, "futurePrivateCollection", "secret-record")));
+  assert.equal(result.data().value, "visible-to-super-admin");
+  await assertFails(getDoc(doc(serviceDb, "futurePrivateCollection", "secret-record")));
+});
