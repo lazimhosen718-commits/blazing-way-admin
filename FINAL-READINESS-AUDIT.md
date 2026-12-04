@@ -233,3 +233,11 @@ Reviewed the current `main` versions of `admin.html`, `firestore.rules`, and `fu
 - The emulator suite has **not yet been run in this environment**; no pass/fail result is claimed until GitHub Actions reports one.
 - The tests cover selected representative document reads and writes, not every collection, query shape, callable Function, or market-scope scenario. Additional coverage is still needed before launch.
 - No Firebase production Rules publication, Cloud Functions deployment, live data migration, or billing-plan change was performed.
+
+## Firestore Emulator security verification and Pages deployment (2026-12-04)
+
+- GitHub Actions Firestore Rules workflow run #4 completed successfully after the six additional negative-path tests were added.
+- **26/26 Firestore Emulator tests passed** in run [47372049705](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47372049705). Coverage includes active/inactive Ride Admin access, self-grant prevention, Customer own-versus-other Inbox privacy, unassigned Parcel Rider denial, and Parcel Admin denial for Food wallet data, in addition to the earlier role-boundary tests.
+- GitHub Pages deployment run [47372049664](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47372049664) completed successfully. This confirms the repository's Pages workflow deployed the current `main` artifact; it does not prove Firebase Rules or Cloud Functions were deployed.
+- This remains a representative emulator suite, not exhaustive coverage of every collection/query/callable or country/service/area scope. The Admin market-scope enforcement blockers above remain open.
+- No Firebase production Rules publication, Cloud Functions deployment, data migration, or billing-plan change was performed.
