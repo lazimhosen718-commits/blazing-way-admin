@@ -53,8 +53,10 @@ Keep all Dhaka ward entries in planned/draft state until the matching polygon so
 
 Order-path migration status:
 - Food ordering now requires delivery GPS coordinates, resolves them against the server-managed Country Registry inside the Firestore transaction, and stamps country/service/area/currency plus server-only metadata. The customer page obtains coordinates through the browser geolocation permission flow. This path remains unusable for an area until its registry polygon and launch gates are valid and active.
-- Ride booking still has a direct client-write path and needs a trusted callable creation path before Admin scope enforcement can cover new rides.
-- Parcel and Business Delivery still have direct client-write paths and need trusted callable creation paths before Admin scope enforcement can cover new orders.
-- The Food callable change has not been deployed to Firebase; verify the updated callable contract in the customer UI and run the CI/emulator suite before considering it ready.
+- Ride booking now uses the trusted `createRideBooking` callable. It requires Pickup GPS, resolves the market through the server-managed registry, and stamps server-verified Country/Service/Area/Currency metadata.
+- Parcel and Business Delivery now use `placeParcelOrder` and `placeBusinessDeliveryOrder` callables. Their direct client-side Firestore create paths are denied by Rules; the callable resolves Pickup GPS and stamps the market metadata.
+- Food ordering uses the trusted `placeFoodOrder` callable and server-side market resolution. The four order-creation paths remain unavailable in any market whose Country/Service/Area is not active and whose required launch gates are incomplete.
+- GitHub Actions have passed for earlier callable commits. The latest global-control changes are still under CI validation; do not deploy until the latest Rules Emulator and Functions checks pass and end-to-end customer/admin tests are complete.
+- Super Admin global controls are implemented in the draft: global platform enable/disable, emergency stop for new booking/dispatch intake, and per-service switches. Existing active trips/deliveries are not forcibly terminated by the emergency stop; they remain manageable for safe completion and emergency handling.
 
 Do not merge this draft into production or deploy Firestore rules/Functions until those paths and their emulator tests are complete.
