@@ -1160,7 +1160,8 @@ exports.changeServiceAdminRole = onCall(async (request) => {
 
 /**
  * ADMIN CONTROL: Super Admin assigns explicit country/service/area scope.
- * Scope is stored only; order/query enforcement is a separate launch gate.
+ * Firestore Rules and Admin order listeners enforce this scope for verified orders.
+ * Trusted server-side order metadata stamping remains a separate launch gate.
  */
 exports.setServiceAdminAccessScope = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
@@ -1196,7 +1197,7 @@ exports.setServiceAdminAccessScope = onCall(async (request) => {
     createdAt: FieldValue.serverTimestamp()
   });
   return { success: true, uid, role: admin.role, accessScope: normalized.accessScope,
-    enforcementStatus: "stored_only_not_yet_enforced" };
+    enforcementStatus: "read_scope_enforced_metadata_stamping_pending" };
 });
 
 exports.disableServiceAdmin = onCall(async (request) => {
