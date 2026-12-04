@@ -304,3 +304,17 @@ test("Customer cannot create Ride bookings directly; callable must stamp trusted
     pickupLat: 23.75, pickupLng: 90.41, status: "pending", createdAt: new Date()
   }));
 });
+
+test("Only Super Admin can read global platform control settings", async () => {
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  const serviceDb = env.authenticatedContext("service-admin-1").firestore();
+  await assertSucceeds(getDoc(doc(superDb, "platformSettings", "globalOperations")));
+  await assertFails(getDoc(doc(serviceDb, "platformSettings", "globalOperations")));
+});
+
+test("Global platform control cannot be changed directly from a client", async () => {
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertFails(setDoc(doc(superDb, "platformSettings", "globalOperations"), {
+    platformEnabled: false, emergencyStop: true, serviceEnabled: {}, updatedBy: "fINwRzYnqVUy6to1ZBvHzvACyqm1"
+  }));
+});
