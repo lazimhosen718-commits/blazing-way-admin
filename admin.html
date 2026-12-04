@@ -393,7 +393,7 @@ function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, 
   return ()=>{};
  }
  const serviceKeys=scope.serviceKeys.filter(key=>allowedServiceKeys.includes(key));
- const stops=[],docsById=new Map();
+ const stops=[];
  let ready=0,failed=false;
  const tuples=[];
  for(const countryCode of scope.countryCodes){
@@ -404,7 +404,9 @@ function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, 
   }
  }
  if(!tuples.length){onError(new Error("এই Admin-এর জন্য কোনো বৈধ Country/Service/Area Scope নেই।"));return ()=>{};}
- for(const tuple of tuples){
+ const docsByTuple=tuples.map(()=>new Map());
+ for(let tupleIndex=0;tupleIndex<tuples.length;tupleIndex++){
+  const tuple=tuples[tupleIndex];
   const q=query(collection(db,collectionName),
    where("marketMetadataVersion","==",1),
    where("marketMetadataSource","==","server_registry"),
@@ -412,10 +414,10 @@ function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, 
    where("serviceKey","==",tuple.serviceKey),
    where("serviceAreaId","==",tuple.serviceAreaId));
   stops.push(onSnapshot(q,snap=>{
-   for(const [id,item] of docsById)if(item.ref.parent.id===collectionName)docsById.delete(id);
-   snap.docs.forEach(item=>docsById.set(item.id,item));
+   docsByTuple[tupleIndex].clear();
+   snap.docs.forEach(item=>docsByTuple[tupleIndex].set(item.id,item));
    ready++;
-   if(ready>=tuples.length)onDocs([...docsById.values()]);
+   if(ready>=tuples.length)onDocs([...new Map(docsByTuple.flatMap(map=>[...map.entries()])).values()]);
   },error=>{if(!failed){failed=true;onError(error);}}));
  }
  return ()=>stops.forEach(stop=>stop());
@@ -603,7 +605,7 @@ function loadAdminAccounts(){
     const scopeButton=document.createElement("button");
     scopeButton.textContent="Country / Service / Area Permission";
     scopeButton.onclick=async()=>{
-     const serviceDefaults={ride:["bike_ride","car_ride"],food:["food"],food_rider:["food_delivery"],parcel:["parcel","business_delivery","emergency_delivery"],support:["customer_support"],system:["system"]};
+     const serviceDefaults={ride:["bike_ride","car_ride"],food:["food"],food_rider:["food_delivery"],parcel:["parcel","business_delivery","emergency_medicine","emergency_grocery","emergency_products"],support:["customer_support"],system:["system"]};
      const example={countryCodes:["BD"],serviceKeys:serviceDefaults[d.role]||[],serviceAreas:{BD:["REPLACE_WITH_EXACT_ACTIVE_AREA_ID"]}};
      const raw=prompt("এই Admin-এর Access Scope JSON দিন। Country code ISO 2-letter; service key তার Role-এর মধ্যে হতে হবে; Area ID exact registry ID হতে হবে.\n\nExample:\n"+JSON.stringify(example,null,2),JSON.stringify(d.accessScope||example));
      if(raw===null)return;
@@ -612,7 +614,7 @@ function loadAdminAccounts(){
      scopeButton.disabled=true;
      try{
       await httpsCallable(functions,"setServiceAdminAccessScope")({uid:item.id,accessScope});
-      alert("Scope সংরক্ষিত হয়েছে। এটি এখনো Order/Database access-এ enforce করা হয়নি। Enforcement সম্পন্ন না হওয়া পর্যন্ত production data access দেওয়া যাবে না।");
+      alert("Scope সংরক্ষিত হয়েছে। Order read এখন নির্দিষ্ট Country/Service/Area query ও Firestore Rules দিয়ে সীমাবদ্ধ। তবে নতুন Order-এ trusted server metadata যোগ না হওয়া পর্যন্ত Service Admin-এর Order তালিকা খালি থাকতে পারে।");
      }catch(e){alert("Scope সংরক্ষণ হয়নি: "+(e.message||e.code));}
      finally{scopeButton.disabled=false;}
     };
@@ -2093,8 +2095,8 @@ function loadFinanceRideData(){
  stopFinanceApplications=onSnapshot(query(collection(db,"driverApplications"),where("status","==","approved")),s=>{
   latestApplicationDocs=s.docs;renderPaymentManagement();
  },e=>console.error("Finance driver list:",e));
- stopFinanceBookings=onSnapshot(query(collection(db,"rideBookings"),where("status","==","completed")),s=>{
-  latestBookingDocs=s.docs;renderPaymentManagement();
+ stopFinanceBookings=subscribeAdminMarketOrders("rideBookings",["bike_ride","car_ride"],s=>{
+  latestBookingDocs=s.filter(x=>x.data().status==="completed");renderPaymentManagement();
  },e=>console.error("Finance completed rides:",e));
 }
 
