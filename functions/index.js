@@ -121,6 +121,54 @@ function rideDistanceKm(aLat,aLng,bLat,bLng) {
   return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
+
+/**
+ * Creates a Ride Booking with server-resolved market metadata.
+ * Pickup GPS is mandatory; client-supplied market identifiers are never trusted.
+ */
+exports.createRideBooking = onCall(async (request) => {
+  const uid = requireUser(request);
+  const p = request.data || {};
+  const pickup = String(p.pickup || "").trim();
+  const destination = String(p.destination || "").trim();
+  const vehicleType = String(p.vehicleType || "").trim().toLowerCase();
+  const distanceKm = Number(p.distanceKm);
+  const estimatedFare = money(p.estimatedFare);
+  const pickupLat = Number(p.pickupLat);
+  const pickupLng = Number(p.pickupLng);
+  const destinationLat = p.destinationLat == null ? null : Number(p.destinationLat);
+  const destinationLng = p.destinationLng == null ? null : Number(p.destinationLng);
+  const serviceKey = vehicleType === "bike" ? "bike_ride" : vehicleType === "car" ? "car_ride" : "";
+  if (pickup.length < 2 || pickup.length > 300 || destination.length < 2 || destination.length > 300 ||
+      !serviceKey || !Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200 ||
+      estimatedFare <= 0 || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90 ||
+      !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180 ||
+      ((destinationLat === null) !== (destinationLng === null)) ||
+      (destinationLat !== null && (!Number.isFinite(destinationLat) || destinationLat < -90 || destinationLat > 90 ||
+       !Number.isFinite(destinationLng) || destinationLng < -180 || destinationLng > 180))) {
+    throw new HttpsError("invalid-argument", "Ride-এর Pickup GPS, গন্তব্য, দূরত্ব ও ভাড়া সঠিকভাবে দিন।");
+  }
+  const registrySnap = await db.collection("platformConfig").doc("countryServiceRegistry").get();
+  if (!registrySnap.exists) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
+  const market = resolveOrderMarketForPoint(registrySnap.data(), serviceKey, pickupLat, pickupLng);
+  if (!market.allowed) throw new HttpsError("failed-precondition", "এই Pickup Location-এ Ride Service চালু নেই (" + market.reason + ")।");
+  const ref = db.collection("rideBookings").doc();
+  await ref.create({
+    passengerId: uid, pickup, destination, vehicleType, distanceKm,
+    estimatedFare: money(estimatedFare), pickupLat, pickupLng,
+    ...(destinationLat !== null ? { destinationLat, destinationLng } : {}),
+    routeDistanceKm: distanceKm,
+    countryCode: market.countryCode, serviceKey: market.serviceKey,
+    serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
+    marketMetadataVersion: market.marketMetadataVersion,
+    marketMetadataSource: market.marketMetadataSource,
+    marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+    status: "pending", createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, rideId: ref.id, countryCode: market.countryCode,
+    serviceKey: market.serviceKey, serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode };
+});
+
 exports.dispatchRideRequest = onCall(async (request) => {
   const passengerId = requireUser(request);
   const rideId = String(request.data?.rideId || "").trim();
