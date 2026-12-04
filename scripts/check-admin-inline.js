@@ -1,7 +1,7 @@
 "use strict";
 
-const fs = require("node:fs");
-const vm = require("node:vm");
+import fs from "node:fs";
+import vm from "node:vm";
 
 const html = fs.readFileSync("admin.html", "utf8");
 const opening = '<script type="module">';
