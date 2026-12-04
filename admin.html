@@ -119,6 +119,30 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <p id="rideCount">লোড হচ্ছে...</p>
 </div>
 
+
+<div class="card" id="globalOperationsControl">
+ <h2>🌐 Super Admin — Global Control Center</h2>
+ <p class="small">শুধু নির্ধারিত Super Admin সব দেশ ও সব Service-এর Global Control পরিবর্তন করতে পারবেন। জরুরি বিরতি নতুন Booking ও Dispatch বন্ধ করবে; চলমান Ride/Delivery নিরাপদে শেষ করা এবং জরুরি সহায়তা চালু থাকবে।</p>
+ <div class="grid">
+  <label><input id="globalPlatformEnabled" type="checkbox" checked> BLAZING-WAY Platform চালু</label>
+  <label><input id="globalEmergencyStop" type="checkbox"> 🚨 Emergency Stop — সব নতুন Booking/Dispatch বন্ধ</label>
+ </div>
+ <h3>দেশ-নিরপেক্ষ Global Service Switches</h3>
+ <div class="grid">
+  <label><input id="globalBikeRide" type="checkbox" checked> Bike Ride</label>
+  <label><input id="globalCarRide" type="checkbox" checked> Private Car Ride</label>
+  <label><input id="globalFood" type="checkbox" checked> Food Orders</label>
+  <label><input id="globalFoodDelivery" type="checkbox" checked> Food Delivery</label>
+  <label><input id="globalParcel" type="checkbox" checked> Parcel</label>
+  <label><input id="globalBusinessDelivery" type="checkbox" checked> Business Delivery</label>
+  <label><input id="globalEmergencyMedicine" type="checkbox" checked> Emergency Medicine</label>
+  <label><input id="globalEmergencyGrocery" type="checkbox" checked> Emergency Grocery</label>
+  <label><input id="globalEmergencyProducts" type="checkbox" checked> Emergency Products</label>
+ </div>
+ <button id="saveGlobalOperations" class="approveBtn">Global Control সংরক্ষণ করুন</button>
+ <p id="globalOperationsMessage" class="small">Firebase থেকে Global Control লোড হচ্ছে...</p>
+</div>
+
 <div class="card" id="commissionSettings">
 <h3>Ride Commission Settings</h3>
 <p class="small">Bike ও Car-এর মোট Ride Commission কমপক্ষে ৫%। এর অর্ধেক (২.৫%) Driver Incentive এবং অর্ধেক (২.৫%) BLAZING-WAY-এর আয়। Customer Discount অতিরিক্ত ২.৫% শুধু রিপোর্টে দেখাবে—গ্রাহককে দেওয়া বা ভাড়া থেকে কাটা হবে না।</p>
@@ -378,6 +402,8 @@ let stopFinanceApplications=null;
 let stopFinanceBookings=null;
 let stopCommissionSettings=null;
 let stopRideOperationsSettings=null;
+  stopGlobalOperations=null;
+let stopGlobalOperations=null;
 let currentAdminRoles=[];
 let currentIsSuperAdmin=false;
 let currentAdminAccessScope=null;
@@ -471,8 +497,45 @@ function loadRideCommissionSettings(){
  });
 }
 
+
+function loadGlobalOperationsControl(){
+ if(stopGlobalOperations)stopGlobalOperations();
+ stopGlobalOperations=onSnapshot(doc(db,"platformSettings","globalOperations"),snapshot=>{
+  const c=snapshot.exists()?snapshot.data():{};
+  $("globalPlatformEnabled").checked=c.platformEnabled!==false;
+  $("globalEmergencyStop").checked=c.emergencyStop===true;
+  const keys={globalBikeRide:"bike_ride",globalCarRide:"car_ride",globalFood:"food",globalFoodDelivery:"food_delivery",globalParcel:"parcel",globalBusinessDelivery:"business_delivery",globalEmergencyMedicine:"emergency_medicine",globalEmergencyGrocery:"emergency_grocery",globalEmergencyProducts:"emergency_products"};
+  Object.entries(keys).forEach(([id,key])=>{$(id).checked=!(c.serviceEnabled&&c.serviceEnabled[key]===false);});
+  $("globalOperationsMessage").textContent="Global Control-এর বর্তমান অবস্থা Firebase থেকে লোড হয়েছে।";
+ },error=>{$("globalOperationsMessage").textContent="Global Control পড়া যায়নি: "+(error.message||error.code);});
+}
+$("saveGlobalOperations").onclick=async()=>{
+ const button=$("saveGlobalOperations");
+ if(!confirm("আপনি কি Global Platform Control পরিবর্তন করতে চান? Emergency Stop চালু করলে সব নতুন Booking/Dispatch বন্ধ হবে।"))return;
+ const serviceEnabled={
+  bike_ride:$("globalBikeRide").checked,car_ride:$("globalCarRide").checked,
+  food:$("globalFood").checked,food_delivery:$("globalFoodDelivery").checked,
+  parcel:$("globalParcel").checked,business_delivery:$("globalBusinessDelivery").checked,
+  emergency_medicine:$("globalEmergencyMedicine").checked,
+  emergency_grocery:$("globalEmergencyGrocery").checked,
+  emergency_products:$("globalEmergencyProducts").checked
+ };
+ button.disabled=true;$("globalOperationsMessage").textContent="Global Control সংরক্ষণ হচ্ছে...";
+ try{
+  await httpsCallable(functions,"updateGlobalPlatformControl")({
+   platformEnabled:$("globalPlatformEnabled").checked,
+   emergencyStop:$("globalEmergencyStop").checked,
+   serviceEnabled
+  });
+  $("globalOperationsMessage").textContent="Global Control সংরক্ষিত হয়েছে। Audit Log-এ পরিবর্তন নথিভুক্ত হয়েছে।";
+ }catch(error){
+  $("globalOperationsMessage").textContent="সংরক্ষণ হয়নি: "+(error.message||error.code);
+ }finally{button.disabled=false;}
+};
+
 function loadRideOperationsSettings(){
  if(stopRideOperationsSettings)stopRideOperationsSettings();
+  if(stopGlobalOperations)stopGlobalOperations();
  stopRideOperationsSettings=onSnapshot(doc(db,"platformSettings","rideOperations"),snapshot=>{
   const s=snapshot.exists()?snapshot.data():{};
   $("rideBikeBaseFare").value=s.bikeBaseFare??0;
@@ -663,7 +726,7 @@ function applyAdminRoleVisibility(){
  const foodFinance=currentIsSuperAdmin||currentAdminRoles.includes("food");
 
  ["driverApplicationsSummary","passengerManagementSummary","rideMonitoringSummary","onlineDriversCard","driverApplicationsCard","rideBookingsCard"].forEach(id=>setCardVisible(id,ride));
- ["commissionSettings","rideOperationsSettings","adminAccountManagement"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
+ ["commissionSettings","rideOperationsSettings","globalOperationsControl","adminAccountManagement"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
  setCardVisible("driverPaymentManagement",rideFinance);
  setCardVisible("passengerDepositApproval",rideFinance);
  setCardVisible("foodDeliverySummary",currentIsSuperAdmin||food||foodRider);
@@ -760,7 +823,7 @@ onAuthStateChanged(auth,async user=>{
     });
    }
    if(currentIsSuperAdmin){
-    loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();
+    loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();loadGlobalOperationsControl();
     $("customerCommunicationAdmin").style.display="block";
     loadCustomerCommunicationAdmin();
     loadCustomerSupportInbox();
