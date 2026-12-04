@@ -31,13 +31,13 @@ Source:
 ## Geometry and data-quality findings
 
 - The BBS/OCHA COD-AB v03 dataset provides Bangladesh administrative boundaries through Admin 3 (including City Corporations), but it is not a verified current DNCC/DSCC ward-polygon dataset.
-- A DNCC ward shapefile is publicly referenced in the DNCC Innovation Lab dengue-dashboard repository. It is a candidate input only; its version, ward numbering, CRS, topology, and compatibility with the 2026 Ward 55 change must be checked before use.
+- A DNCC ward shapefile is publicly referenced in the DNCC Innovation Lab dengue-dashboard repository. Its sidecar metadata identifies WGS 84 / EPSG:4326, but the feature lineage includes edits through 2022-10-13 and the metadata contains legacy Ward 55/56 values with a `ward no. not okay` remark. The metadata file itself was regenerated in 2024. This is not a current authoritative boundary set for the 2026 Ward 55 gazette; do not activate it without DNCC confirmation and full topology/attribute validation.
 - The Bangladesh NSDI report records ward-polygon layers held by both DNCC and DSCC. A directly downloadable, current, authoritative ward-polygon package has not yet been verified for both corporations.
 - No ward polygon may be reconstructed from a screenshot, PDF map, centroid, postal address, or hand-drawn approximation and then treated as an authoritative GPS boundary.
 
 Sources:
 - BBS/OCHA COD-AB dataset: https://data.humdata.org/dataset/cod-ab-bgd
-- Candidate DNCC shapefile repository: https://github.com/dnccinnovationlab/dengue-dashboard
+- Candidate DNCC shapefile repository and metadata: https://github.com/dnccinnovationlab/dengue-dashboard (SHP metadata: https://raw.githubusercontent.com/dnccinnovationlab/dengue-dashboard/main/DNCC_Ward_Boundary_poly_urp_f.shp.xml; PRJ: https://raw.githubusercontent.com/dnccinnovationlab/dengue-dashboard/main/DNCC_Ward_Boundary_poly_urp_f.prj)
 - Survey of Bangladesh / NSDI report (ward polygon layers listed for DNCC and DSCC): https://sob.gov.bd/sites/default/files/files/sob.portal.gov.bd/page/b30298b4_cc50_461a_bf42_c11f76e5a4a1/2021-11-02-09-38-3026b5bebbd19d8948acffdbddc55106.pdf
 
 ## BLAZING-WAY implementation gate
