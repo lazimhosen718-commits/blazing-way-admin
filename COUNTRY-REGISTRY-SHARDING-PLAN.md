@@ -1,54 +1,48 @@
 # Country Registry Sharding Plan
 
-Status: design approved for implementation planning; **not implemented** in this PR head.
-Production continues to use the existing single-document registry until a tested migration is delivered.
+Status: **partially implemented in Draft PR #4; not deployed and no migration has been executed.**
 
-## Why this is required
+The code adds a schema-v2 storage path and a Super Admin-only migration callable. Existing production data remains in its current v1 document until a separately approved deployment and migration.
 
-The current trusted registry is stored at `platformConfig/countryServiceRegistry`. Its validator caps the document at 100 countries, 500 total service areas, 200 service areas per country, and 20,000 polygon points. All country records are serialized into one Firestore document and loaded by order-creation callables. This is a launch blocker for broad country/city/ward expansion and creates a single-document size and read-amplification risk.
+## Current v1 storage
 
-Current consumers in `functions/index.js` include:
-- `resolveOrderMarketForPoint` call sites for Ride, Food, Parcel, and Business Delivery.
-- Country Registry Super Admin read/save callables.
-- Any Admin Dashboard Registry editor using the callable response.
+The legacy registry is stored at `platformConfig/countryServiceRegistry` with all country records in one document. Order creation previously read that document directly.
 
-Do not change the storage layout until all of these consumers and emulator tests are migrated together.
+## Draft PR #4 implementation
 
-## Target Firestore layout (schemaVersion 2)
+The current draft implementation uses:
 
-- `platformConfig/countryServiceRegistryMeta`: small metadata document containing `schemaVersion: 2`, monotonically increasing `registryVersion`, `publishedAt`, `updatedBy`, and migration state. It must not contain all country records.
-- `platformConfig/countryServiceRegistryCountries/{ISO2}`: one normalized country document per ISO-3166-1 alpha-2 code. Each document contains exactly one country's currency, timezone, languages, phone/payment launch gates, service switches, and service-area records. Keep document-size and polygon-point limits per country; do not restore a global 500-area ceiling.
-- `platformConfig/countryGeoIndex/{cellId}`: compact, server-generated coarse spatial candidate index. Each cell contains only candidate country codes and the registry version. It is an optimization, not an authority: the server must load the candidate country documents and run exact polygon checks. If the cell is missing, stale, malformed, or produces ambiguous matches, fail closed.
-- `platformConfig/countryServiceRegistryVersions/{version}`: immutable publication/audit metadata for rollback and traceability. No secrets or OTP credentials belong in public/admin-readable index documents.
+- Root pointer: `platformConfig/countryServiceRegistry` with `schemaVersion: 2`, a sorted `countryCodes` list, and update metadata.
+- Country shards: `platformConfig/countryServiceRegistryCountries/items/{ISO2}`, one normalized country record per document.
+- Legacy backups: `platformConfig/countryServiceRegistryBackups/items/{backupId}`, created before a v1-to-v2 cutover.
+- A Super Admin-only `dryRunCountryServiceRegistryMigration` callable that validates the complete registry and reports per-country sizes without writing.
+- A Super Admin-only `migrateCountryServiceRegistryToV2` callable. It is idempotent after v2 publication, validates before writing, preserves a v1 backup, writes the shards and root pointer in one Firestore transaction, and records an audit entry.
+- `getCountryServiceRegistry` assembles v1 or v2 data for the Super Admin editor. `saveCountryServiceRegistry` writes the v2 layout.
+- Ride, Food, Parcel, and Business Delivery order creation use a shared transactional reader. It reads the root pointer and all referenced shards in one transaction so GPS decisions use a consistent snapshot. Missing or malformed v2 shards fail closed.
+- A country shard is limited to 700 KiB to leave headroom below Firestore's 1 MiB document limit. The existing whole-registry validation caps remain in place.
 
-The index must be generated only from normalized, server-validated country boundary data. Do not accept client-supplied index entries or client-supplied country/area IDs as authority. A coarse grid (for example, a documented geohash precision) is only a candidate lookup; exact country and service-area polygon checks remain mandatory.
+## Tests added
 
-## Safe migration sequence
+- Shard size and country-count bounds.
+- Legacy v1 read compatibility.
+- v2 shard assembly and fail-closed behavior for missing shards.
+- Atomic v1-to-v2 write shape and preservation of a legacy backup.
+- Existing market/GPS and order-scope unit tests continue to run in the Cloud Functions workflow.
 
-1. Add pure helpers to normalize and validate one country record, validate the whole import manifest, and build deterministic spatial-index entries. Preserve the existing v1 validator during migration.
-2. Add tests for one-country size limits, large total country counts, index cell edge cases, points on borders, no match, multiple-country overlap, stale index version, and malformed/missing shard documents.
-3. Add a Super Admin-only dry-run callable that reads v1, validates every country, reports per-country byte size/area count/polygon count, and writes nothing.
-4. Add a Super Admin-only migration callable with explicit expected `registryVersion`. It writes country shards and index entries in bounded batches, verifies every write, then atomically publishes the v2 metadata pointer. Never delete v1 during this stage.
-5. Update order creation to read v2 only when the published metadata and index versions agree. If v2 is incomplete or stale, deny order creation; do not silently fall back to a stale v1 registry after v2 has been published.
-6. Update `getCountryServiceRegistry` to assemble a complete read-only export from shards for the Super Admin editor, with pagination/size safeguards. Update `saveCountryServiceRegistry` to validate and publish shards with optimistic concurrency and append-only audit metadata.
-7. Add dual-read comparison telemetry in non-production tests only; verify v1 and v2 decisions match for all existing draft fixtures before cutover.
-8. Run Cloud Functions unit tests, Firestore Rules Emulator tests, callable integration tests, and browser tests for load/save/order creation. Only then consider a separate reviewed PR and controlled production migration.
+## Remaining before this is production-ready
 
-## Required safeguards
+1. Confirm the latest Cloud Functions test and syntax workflows pass on the final PR head.
+2. Add Firebase Emulator integration tests for the actual callable transaction, Super Admin authorization, concurrent saves, missing shards, and rollback/backup recovery.
+3. Add optimistic concurrency using an explicit registry version; current Firestore transactions prevent torn snapshots, but the callable API does not yet require a client-supplied expected version.
+4. Add per-country reads and a spatial candidate index. Current v2 readers still assemble all country shards for each GPS resolution; this is a correctness-first initial migration, not yet the final global-scale read optimization.
+5. Add an Admin Dashboard migration/preflight control and browser end-to-end coverage.
+6. Review backup retention, restore procedure, and transaction-size limits with representative production-sized fixtures.
+7. Obtain authoritative boundaries and complete the DNCC/DSCC geography verification independently of storage migration.
 
-- Super Admin-only writes and reads remain enforced by callable identity checks and Firestore Rules.
-- Every publish operation records actor UID, old/new registry versions, changed country codes, and timestamp in append-only audit data.
-- Never put OTP provider secrets in the registry; store only secret-manager/config references.
-- Country/area activation remains fail-closed and requires verified legal boundaries and all launch gates.
-- A shard write failure must leave the currently published version untouched.
-- Concurrent updates must be rejected using an expected version / transaction precondition.
-- No Firestore Rules, Functions, or production data are deployed by this design document.
+## Safety rules
 
-## Acceptance criteria
-
-- Registry size is no longer constrained by one Firestore document.
-- A country can be read and validated independently without loading every other country.
-- GPS resolution returns exactly one active country and one active service area, or denies.
-- The index is never treated as proof of location.
-- Migration is repeatable, auditable, bounded, and rollback-capable.
-- Emulator and callable tests prove Service Admins cannot read or write registry shards or indexes.
+- No country or service is activated by migration.
+- The migration callable is Super Admin-only.
+- A v1 backup and audit entry are written before the root pointer is changed, in the same transaction.
+- If validation, shard sizing, or a shard read fails, the transaction does not publish v2.
+- No production Firestore data, Rules, or Functions have been deployed or migrated by this draft work.
