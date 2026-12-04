@@ -87,3 +87,14 @@ test("every Admin role service uses a canonical Country Registry key", () => {
     for (const service of services) assert.equal(COUNTRY_SERVICE_KEYS.includes(service), true, service);
   }
 });
+
+
+test("rejects scopes that would create excessive live query listeners", () => {
+  const result = normalizeAdminAccessScope("parcel", {
+    countryCodes: ["BD"],
+    serviceKeys: ["parcel", "business_delivery", "emergency_medicine", "emergency_grocery", "emergency_products"],
+    serviceAreas: { BD: Array.from({ length: 11 }, (_, i) => "area-" + i) }
+  });
+  assert.equal(result.valid, false);
+  assert.equal(result.reason, "scope_query_limit_exceeded");
+});
