@@ -104,3 +104,99 @@ test("refuses to build queries for missing or inactive Admin scopes", () => {
   const empty = { ...admin, accessScope: { countryCodes: [], serviceKeys: [], serviceAreas: {} } };
   assert.equal(buildAdminOrderQueryScopes(empty).allowed, false);
 });
+
+test("denies malformed orders and incomplete server metadata", () => {
+  assert.equal(getOrderAdminScopeDecision(null, admin, registry).reason, "order_invalid");
+  assert.equal(getOrderAdminScopeDecision([], admin, registry).reason, "order_invalid");
+  assert.equal(
+    getOrderAdminScopeDecision({ ...order, marketMetadataResolvedAt: null }, admin, registry).reason,
+    "order_market_metadata_unverified"
+  );
+  assert.equal(
+    getOrderAdminScopeDecision({ ...order, marketMetadataVersion: 2 }, admin, registry).reason,
+    "order_market_metadata_unverified"
+  );
+});
+
+test("denies an order when the Admin is disabled or has no valid role", () => {
+  assert.equal(
+    getOrderAdminScopeDecision(order, { ...admin, status: "disabled" }, registry).reason,
+    "admin_admin_inactive"
+  );
+  assert.equal(
+    getOrderAdminScopeDecision(order, { ...admin, role: "unknown" }, registry).reason,
+    "admin_admin_role_invalid"
+  );
+});
+
+test("denies orders whose area is not active or does not serve the order service", () => {
+  assert.equal(
+    getOrderAdminScopeDecision({ ...order, serviceAreaId: "unknown-area" }, admin, registry).reason,
+    "order_market_service_area_not_active"
+  );
+  const wrongServiceRegistry = structuredClone(registry);
+  wrongServiceRegistry.countries.BD.serviceAreas[0].serviceKeys = ["parcel"];
+  assert.equal(
+    getOrderAdminScopeDecision(order, admin, wrongServiceRegistry).reason,
+    "order_market_service_not_enabled_in_area"
+  );
+});
+
+test("denies missing registry and currency or service identifier tampering", () => {
+  assert.equal(
+    getOrderAdminScopeDecision(order, admin, null).reason,
+    "order_market_registry_unavailable"
+  );
+  assert.equal(
+    getOrderAdminScopeDecision({ ...order, countryCode: "bd" }, admin, registry).reason,
+    "order_market_invalid_country_code"
+  );
+  assert.equal(
+    getOrderAdminScopeDecision({ ...order, currencyCode: "BD" }, admin, registry).reason,
+    "order_market_invalid_currency_code"
+  );
+});
+
+test("builds separate explicit query tuples for every assigned area", () => {
+  const multiAreaAdmin = {
+    ...admin,
+    accessScope: {
+      countryCodes: ["BD"],
+      serviceKeys: ["food"],
+      serviceAreas: { BD: ["dhaka-north", "dhaka-south"] }
+    }
+  };
+  const result = buildAdminOrderQueryScopes(multiAreaAdmin);
+  assert.equal(result.allowed, true);
+  assert.deepEqual(result.queries, [
+    { countryCode: "BD", serviceKey: "food", serviceAreaId: "dhaka-north" },
+    { countryCode: "BD", serviceKey: "food", serviceAreaId: "dhaka-south" }
+  ]);
+});
+
+test("does not generate queries for a service outside the Admin division role", () => {
+  const invalidRoleScope = {
+    ...admin,
+    accessScope: {
+      countryCodes: ["BD"],
+      serviceKeys: ["parcel"],
+      serviceAreas: { BD: ["dhaka-north"] }
+    }
+  };
+  const result = buildAdminOrderQueryScopes(invalidRoleScope);
+  assert.equal(result.allowed, false);
+  assert.deepEqual(result.queries, []);
+});
+
+test("refuses malformed or wildcard-like scope records", () => {
+  const malformed = [
+    { ...admin, accessScope: { countryCodes: ["*"], serviceKeys: ["food"], serviceAreas: { "*": ["*"] } } },
+    { ...admin, accessScope: { countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: { BD: "*" } } },
+    { ...admin, accessScope: { countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: [] } }
+  ];
+  for (const candidate of malformed) {
+    const result = buildAdminOrderQueryScopes(candidate);
+    assert.equal(result.allowed, false);
+    assert.deepEqual(result.queries, []);
+  }
+});
