@@ -1,0 +1,59 @@
+# Dhaka Area Registry — Research Status
+
+Updated: 2026-12-04
+
+## Scope
+
+The draft market plan covers both Dhaka North City Corporation (DNCC) and Dhaka South City Corporation (DSCC). These are administrative references only; they are not yet active BLAZING-WAY service areas.
+
+## Verified administrative references
+
+### DNCC
+
+- A Bangladesh Gazette notice dated 21 July 2026 records the division of DNCC Ward 15 into Ward 15 and Ward 55 (reference: 46.00.0000.070.22.265.12(অংশ-1)-672).
+- DNCC's official notice dated 4 November 2026 describes a *preliminary proposal* to split Ward 2 and create proposed Ward 56. It invited objections or suggestions through 15 November 2026. This notice alone does not establish that Ward 56 is finally approved or operational.
+- Therefore, use Ward 55 as a gazetted administrative change, but keep Ward 56 in proposed/draft status until the final order and boundary schedule are verified.
+- DNCC's older administrative map lists 54 wards and 10 zones. It predates the 2026 changes and must not be treated as a complete current ward register.
+
+Sources:
+- DNCC notice, 4 Nov 2026: https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dncc/2026/10/942f2b00-1625-4bc2-8667-473c3c3a2a82.pdf
+- DNCC older administrative map: https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dncc/2024/12/bbb660576ab842a3a47475713bedfe69.pdf
+- Gazette reference for Ward 55 is indexed by the Local Government Division record: https://www.bdpolicylab.com/twin/o/Body/51
+
+### DSCC
+
+- A DSCC/JICA planning document depicts 75 numbered wards and ward boundaries.
+- The document is useful as an administrative reference, but its map source is based on a 2018 ward-office survey. Obtain and verify the current official digital boundary layer before enabling GPS-based resolution.
+
+Source:
+- DSCC, *Future Vision of the Solid Waste Management in Dhaka South City Corporation*, ward map: https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dscc/2024/12/cfda1edb78ef4c8e8bff78764f2aea4c.pdf
+
+## Geometry and data-quality findings
+
+- The BBS/OCHA COD-AB v03 dataset provides Bangladesh administrative boundaries through Admin 3 (including City Corporations), but it is not a verified current DNCC/DSCC ward-polygon dataset.
+- A DNCC ward shapefile is publicly referenced in the DNCC Innovation Lab dengue-dashboard repository. It is a candidate input only; its version, ward numbering, CRS, topology, and compatibility with the 2026 Ward 55 change must be checked before use.
+- The Bangladesh NSDI report records ward-polygon layers held by both DNCC and DSCC. A directly downloadable, current, authoritative ward-polygon package has not yet been verified for both corporations.
+- No ward polygon may be reconstructed from a screenshot, PDF map, centroid, postal address, or hand-drawn approximation and then treated as an authoritative GPS boundary.
+
+Sources:
+- BBS/OCHA COD-AB dataset: https://data.humdata.org/dataset/cod-ab-bgd
+- Candidate DNCC shapefile repository: https://github.com/dnccinnovationlab/dengue-dashboard
+- Survey of Bangladesh / NSDI report (ward polygon layers listed for DNCC and DSCC): https://sob.gov.bd/sites/default/files/files/sob.portal.gov.bd/page/b30298b4_cc50_461a_bf42_c11f76e5a4a1/2021-11-02-09-38-3026b5bebbd19d8948acffdbddc55106.pdf
+
+## BLAZING-WAY implementation gate
+
+Keep all Dhaka ward entries in planned/draft state until the matching polygon source has been validated. An area may become active only after:
+
+1. Its final administrative name/number and parent corporation/zone are confirmed.
+2. The source dataset version, publisher, licence, coordinate reference system, and update date are recorded.
+3. Polygon validity, self-intersections, overlaps, gaps, and boundary-edge behavior are tested.
+4. GPS test points near each boundary resolve to exactly one intended area; ambiguous or outside points fail closed.
+5. The trusted server resolves country, service, and area from coordinates and the server-managed registry. Client-supplied area IDs are never trusted.
+6. The order creation path writes server-verified market metadata before a Service Admin can read that order.
+
+Known order-path work still required before enforcement can be enabled:
+- Ride booking currently has a direct client-write path.
+- Parcel and Business Delivery currently have direct client-write paths.
+- Food ordering already uses a callable Cloud Function, but must receive and validate trusted coordinates/market scope before it stamps metadata.
+
+Do not merge this draft into production or deploy Firestore rules/Functions until those paths and their emulator tests are complete.
