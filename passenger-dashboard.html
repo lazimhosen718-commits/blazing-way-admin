@@ -659,7 +659,6 @@ async function submitParcelBooking(){
  const b=document.getElementById("parcelBookBtn");b.disabled=true;parcelMsg("parcelMessage","GPS ও সার্ভিস Area যাচাই করা হচ্ছে...");
  try{
   const gps=await getVerifiedPickupGps();
-  const profile=(await getDoc(doc(db,"passengerProfiles",user.uid))).data()||{};
   const result=await httpsCallable(functions,"placeParcelOrder")({...gps,pickupAddress:pickup,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description});
   parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+result.data.orderId,true);
   ["parcelPickup","parcelDrop","parcelReceiver","parcelReceiverPhone","parcelDescription"].forEach(id=>document.getElementById(id).value="");
