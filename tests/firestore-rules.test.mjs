@@ -81,6 +81,8 @@ for (const [name, role, collectionName, id, allowed] of checks) {
 test("Parcel Admin must use explicit market filters; unscoped collection reads are denied", async () => {
   const scoped = query(
     collection(dbByRole.parcel, "parcelOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
     where("countryCode", "==", "BD"),
     where("serviceKey", "==", "parcel"),
     where("serviceAreaId", "==", "dhaka-core")
@@ -92,11 +94,20 @@ test("Parcel Admin must use explicit market filters; unscoped collection reads a
 test("Service Admin cannot read an order outside its assigned service area", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "parcelOrders", "outside-area"), {
-      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "parcel", serviceAreaId: "chattogram", customerId: "customer-2",
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "chattogram", serviceKey: "parcel", customerId: "customer-2",
       assignedRiderId: null, status: "pending"
     });
   });
   await assertFails(getDoc(doc(dbByRole.parcel, "parcelOrders", "outside-area")));
+});
+
+test("Legacy orders without server metadata are not visible to Service Admins", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "parcelOrders", "legacy-order"), {
+      customerId: "customer-3", assignedRiderId: null, status: "pending"
+    });
+  });
+  await assertFails(getDoc(doc(dbByRole.parcel, "parcelOrders", "legacy-order")));
 });
 
 test("Food Admin and Food Rider Admin are restricted to their distinct service keys", async () => {
