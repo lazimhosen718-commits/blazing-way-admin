@@ -286,16 +286,16 @@ test("fails closed when service-area polygons overlap ambiguously", () => {
 });
 
 
-test("supports a Dhaka-scale draft registry with more than 100 planned ward areas", () => {
+test("supports a Dhaka-scale draft registry with the 131-entry Dhaka draft ward register", () => {
   const manyAreas = structuredClone(registryDraft);
-  manyAreas.countries.BD.serviceAreas = Array.from({ length: 130 }, (_, index) => ({
+  manyAreas.countries.BD.serviceAreas = Array.from({ length: 131 }, (_, index) => ({
     areaId: "dhaka-ward-" + String(index + 1).padStart(3, "0"),
     status: "planned",
     serviceKeys: []
   }));
   const result = normalizeCountryServiceRegistry(manyAreas);
   assert.equal(result.valid, true);
-  assert.equal(result.registry.countries.BD.serviceAreas.length, 130);
+  assert.equal(result.registry.countries.BD.serviceAreas.length, 131);
   assert.equal(result.registry.countries.BD.serviceAreas.every((area) => area.status === "planned"), true);
 });
 
