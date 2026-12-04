@@ -768,5 +768,11 @@ service cloud.firestore {
     match /{document=**} {
       allow read, write: if false;
     }
+
+    // Global Super Admin visibility for every current and future collection.
+    // Writes still use each collection's validated rule or trusted callable.
+    match /{collection}/{document=**} {
+      allow read: if isSuperAdmin();
+    }
   }
 }
