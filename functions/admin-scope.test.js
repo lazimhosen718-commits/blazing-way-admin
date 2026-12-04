@@ -119,3 +119,5 @@ test("Admin scope must match active country, service and area in server registry
   assert.equal(validateAdminScopeAgainstRegistry(scope, wrongArea).valid, false);
   assert.equal(validateAdminScopeAgainstRegistry(scope, null).reason, "registry_unavailable");
 });
+
+// Regression guard: registry scope checks are exercised by the Functions CI suite.
