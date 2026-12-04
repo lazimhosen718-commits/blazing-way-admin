@@ -96,6 +96,16 @@ async function writeCountryRegistryV2(tx, db, registry, actorUid, auditRef, acti
   if (!sizeCheck.valid) throw new Error(sizeCheck.reason);
   const nextCodes = Object.keys(registry.countries).sort();
   const previousCodes = loaded.countryCodes.slice().sort();
+  if (loaded.schemaVersion === 1 && loaded.rootSnapshot && auditRef) {
+    const backupRef = db.collection(ROOT_COLLECTION).doc("countryServiceRegistryBackups")
+      .collection("items").doc("v1-" + auditRef.id);
+    tx.create(backupRef, {
+      ...loaded.rootSnapshot.data(),
+      backupSchemaVersion: 1,
+      backedUpBy: actorUid,
+      backedUpAt: timestampFactory()
+    });
+  }
   for (const code of nextCodes) {
     tx.set(shardRef(db, code), {
       countryCode: code,
