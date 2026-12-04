@@ -9,6 +9,7 @@ const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
+const { buildRegistryDryRunReport } = require("./country-registry-shard-preflight");
 const { resolveOrderMarketForPoint } = require("./order-market-scope");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
 
@@ -1296,30 +1297,14 @@ exports.dryRunCountryServiceRegistryMigration = onCall(async (request) => {
   requireSuperAdmin(request);
   const snap = await db.collection("platformConfig").doc("countryServiceRegistry").get();
   if (!snap.exists) {
-    return { success: true, exists: false, countryCount: 0, countries: [], totalBytes: 0 };
+    return { success: true, exists: false, countryCount: 0, countries: [], totalBytes: 0,
+      writePerformed: false, activationPerformed: false };
   }
-  const raw = snap.data() || {};
-  const normalized = normalizeCountryServiceRegistry({ countries: raw.countries || {} });
-  if (!normalized.valid) {
-    throw new HttpsError("failed-precondition", "Registry migration preflight failed: " + normalized.reason);
+  const report = buildRegistryDryRunReport(snap.data() || {});
+  if (!report.valid) {
+    throw new HttpsError("failed-precondition", "Registry migration preflight failed: " + report.reason);
   }
-  const countries = Object.entries(normalized.registry.countries).map(([countryCode, country]) => {
-    const bytes = Buffer.byteLength(JSON.stringify(country), "utf8");
-    const areaCount = country.serviceAreas.length;
-    const polygonPointCount = country.serviceAreas.reduce((sum, area) =>
-      sum + (Array.isArray(area.boundaryPolygon) ? area.boundaryPolygon.length : 0), 0);
-    return { countryCode, bytes, areaCount, polygonPointCount };
-  });
-  return {
-    success: true,
-    exists: true,
-    schemaVersion: Number(raw.schemaVersion || 1),
-    countryCount: countries.length,
-    countries,
-    totalBytes: countries.reduce((sum, country) => sum + country.bytes, 0),
-    writePerformed: false,
-    activationPerformed: false
-  };
+  return { success: true, exists: true, ...report };
 });
 
 exports.getCountryServiceRegistry = onCall(async (request) => {
