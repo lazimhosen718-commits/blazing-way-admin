@@ -648,18 +648,8 @@ service cloud.firestore {
     }
 
     match /parcelOrders/{orderId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','pickupAddress','deliveryAddress','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','pickupAddress','deliveryAddress','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.customerName is string && request.resource.data.customerName.size() >= 2
-        && request.resource.data.pickupAddress is string && request.resource.data.pickupAddress.size() >= 4
-        && request.resource.data.deliveryAddress is string && request.resource.data.deliveryAddress.size() >= 4
-        && request.resource.data.receiverName is string && request.resource.data.receiverName.size() >= 2
-        && request.resource.data.receiverPhone is string && request.resource.data.receiverPhone.matches('^01[3-9][0-9]{8}$')
-        && request.resource.data.parcelDescription is string && request.resource.data.parcelDescription.size() >= 2
-        && request.resource.data.status == 'pending' && request.resource.data.assignedRiderId == null
-        && request.resource.data.createdAt == request.time;
+      // Customer creation must use the callable so GPS is resolved and market metadata is server-stamped.
+      allow create: if false;
       allow read: if isSuperAdmin()
         || (isParcelAdmin() && hasAdminOrderMarketScope('parcel'))
         || (signedIn() && resource.data.customerId == request.auth.uid)
@@ -690,18 +680,8 @@ service cloud.firestore {
     }
 
     match /businessDeliveryOrders/{orderId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','businessName','contactName','contactPhone','pickupAddress','deliveryAddress','productDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','businessName','contactName','contactPhone','pickupAddress','deliveryAddress','productDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.businessName is string && request.resource.data.businessName.size() >= 2
-        && request.resource.data.contactName is string && request.resource.data.contactName.size() >= 2
-        && request.resource.data.contactPhone is string && request.resource.data.contactPhone.matches('^01[3-9][0-9]{8}$')
-        && request.resource.data.pickupAddress is string && request.resource.data.pickupAddress.size() >= 4
-        && request.resource.data.deliveryAddress is string && request.resource.data.deliveryAddress.size() >= 4
-        && request.resource.data.productDescription is string && request.resource.data.productDescription.size() >= 2
-        && request.resource.data.status == 'pending' && request.resource.data.assignedRiderId == null
-        && request.resource.data.createdAt == request.time;
+      // Customer creation must use the callable so GPS is resolved and market metadata is server-stamped.
+      allow create: if false;
       allow read: if isSuperAdmin()
         || (isParcelAdmin() && hasAdminOrderMarketScope('business_delivery'))
         || (signedIn() && resource.data.customerId == request.auth.uid)
