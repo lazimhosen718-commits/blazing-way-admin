@@ -284,3 +284,18 @@ test("fails closed when service-area polygons overlap ambiguously", () => {
     "service_area_ambiguous"
   );
 });
+
+
+test("supports a Dhaka-scale draft registry with more than 100 planned ward areas", () => {
+  const manyAreas = structuredClone(registryDraft);
+  manyAreas.countries.BD.serviceAreas = Array.from({ length: 130 }, (_, index) => ({
+    areaId: "dhaka-ward-" + String(index + 1).padStart(3, "0"),
+    status: "planned",
+    serviceKeys: []
+  }));
+  const result = normalizeCountryServiceRegistry(manyAreas);
+  assert.equal(result.valid, true);
+  assert.equal(result.registry.countries.BD.serviceAreas.length, 130);
+  assert.equal(result.registry.countries.BD.serviceAreas.every((area) => area.status === "planned"), true);
+});
+
