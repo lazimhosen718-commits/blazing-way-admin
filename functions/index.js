@@ -585,6 +585,99 @@ exports.requestWalletWithdrawal = onCall(async (request) => {
 });
 
 
+
+/**
+ * Creates Parcel and Business Delivery orders only after resolving the pickup
+ * GPS point against the server-owned Country/Service/Area Registry.
+ * Client-supplied country/service/area identifiers are deliberately ignored.
+ */
+async function createScopedDeliveryOrder(uid, serviceKey, collectionName, payload) {
+  const latitude = Number(payload.pickupLat);
+  const longitude = Number(payload.pickupLng);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    throw new HttpsError("invalid-argument", "Pickup-এর GPS Location প্রয়োজন।");
+  }
+  const registryRef = db.collection("platformConfig").doc("countryServiceRegistry");
+  const orderRef = db.collection(collectionName).doc();
+  let market;
+  await db.runTransaction(async (tx) => {
+    const registrySnap = await tx.get(registryRef);
+    if (!registrySnap.exists) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
+    market = resolveOrderMarketForPoint(registrySnap.data(), serviceKey, latitude, longitude);
+    if (!market.allowed) throw new HttpsError("failed-precondition", "এই Pickup Location-এ সার্ভিস চালু নেই (" + market.reason + ")।");
+    tx.create(orderRef, {
+      ...payload.order,
+      customerId: uid,
+      pickupLat: latitude,
+      pickupLng: longitude,
+      countryCode: market.countryCode,
+      serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId,
+      currencyCode: market.currencyCode,
+      marketMetadataVersion: market.marketMetadataVersion,
+      marketMetadataSource: market.marketMetadataSource,
+      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+      status: "pending",
+      assignedRiderId: null,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, orderId: orderRef.id, countryCode: market.countryCode,
+    serviceKey: market.serviceKey, serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode };
+}
+
+exports.placeParcelOrder = onCall(async (request) => {
+  const uid = requireUser(request);
+  const p = request.data || {};
+  const pickupAddress = String(p.pickupAddress || "").trim();
+  const deliveryAddress = String(p.deliveryAddress || "").trim();
+  const receiverName = String(p.receiverName || "").trim();
+  const receiverPhone = String(p.receiverPhone || "").trim();
+  const parcelDescription = String(p.parcelDescription || "").trim();
+  if (pickupAddress.length < 4 || pickupAddress.length > 500 ||
+      deliveryAddress.length < 4 || deliveryAddress.length > 500 ||
+      receiverName.length < 2 || receiverName.length > 120 ||
+      !/^01[3-9][0-9]{8}$/.test(receiverPhone) ||
+      parcelDescription.length < 2 || parcelDescription.length > 300) {
+    throw new HttpsError("invalid-argument", "Parcel-এর তথ্য সঠিকভাবে পূরণ করুন।");
+  }
+  const profileSnap = await db.collection("passengerProfiles").doc(uid).get();
+  const profile = profileSnap.exists ? profileSnap.data() : {};
+  return createScopedDeliveryOrder(uid, "parcel", "parcelOrders", {
+    pickupLat: p.pickupLat, pickupLng: p.pickupLng,
+    order: {
+      customerName: String(profile.fullName || request.auth.token.name || "Customer").slice(0, 120),
+      customerPhone: String(profile.phone || "").slice(0, 20),
+      pickupAddress, deliveryAddress, receiverName, receiverPhone, parcelDescription
+    }
+  });
+});
+
+exports.placeBusinessDeliveryOrder = onCall(async (request) => {
+  const uid = requireUser(request);
+  const p = request.data || {};
+  const businessName = String(p.businessName || "").trim();
+  const contactName = String(p.contactName || "").trim();
+  const contactPhone = String(p.contactPhone || "").trim();
+  const pickupAddress = String(p.pickupAddress || "").trim();
+  const deliveryAddress = String(p.deliveryAddress || "").trim();
+  const productDescription = String(p.productDescription || "").trim();
+  if (businessName.length < 2 || businessName.length > 160 ||
+      contactName.length < 2 || contactName.length > 120 ||
+      !/^01[3-9][0-9]{8}$/.test(contactPhone) ||
+      pickupAddress.length < 4 || pickupAddress.length > 500 ||
+      deliveryAddress.length < 4 || deliveryAddress.length > 500 ||
+      productDescription.length < 2 || productDescription.length > 300) {
+    throw new HttpsError("invalid-argument", "Business Delivery-এর তথ্য সঠিকভাবে পূরণ করুন।");
+  }
+  return createScopedDeliveryOrder(uid, "business_delivery", "businessDeliveryOrders", {
+    pickupLat: p.pickupLat, pickupLng: p.pickupLng,
+    order: { businessName, contactName, contactPhone, pickupAddress, deliveryAddress, productDescription }
+  });
+});
+
 /**
  * FOOD DELIVERY: Merchant accepts a pending order.
  * A fixed BDT 1 fee is deducted once, atomically with the order update.
