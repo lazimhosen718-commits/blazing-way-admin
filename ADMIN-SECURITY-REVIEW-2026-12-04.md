@@ -30,7 +30,11 @@ Current country/area draft records are not active launch areas. Do not assign a 
 
 ## Still required before production
 
-- Run and inspect the updated Firestore Rules Emulator suite and all Cloud Functions tests.
+- Updated Firestore Rules Emulator suite: **49/49 passed** (GitHub Actions run 47392034500).
+- Updated Cloud Functions test/syntax suite: **71/71 passed** (GitHub Actions run 47392034392).
+- Admin Dashboard JavaScript syntax: **passed** (GitHub Actions run 47392034382).
+- Cloud Functions dependency audit: **0 advisories** (GitHub Actions run 47392034367).
+- Root dependency audit: **15 Moderate, 0 High, 0 Critical**; job remains failed (same run).
 - Add callable-level Firebase Emulator tests for scope assignment, registry migration, audit atomicity, concurrent changes, and rollback.
 - Add server-stamped market metadata and scoped queries for driver applications/presence, passenger and provider profiles, wallets, payments, deposits, Food profiles/ledger, Parcel Rider profiles, and Support conversations.
 - Add scoped support-inbox read/reply callable or trusted metadata and corresponding Rules.
