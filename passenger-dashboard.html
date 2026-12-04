@@ -337,7 +337,7 @@ button{border-radius:14px}
 <!-- PARCEL & BUSINESS DELIVERY -->
 <section class="card" id="parcelSection" style="display:none">
  <h2>📦 Parcel Delivery</h2>
- <p class="small">ব্যক্তিগত পার্সেল পাঠানোর বুকিং। Pickup ও Delivery তথ্য দিন।</p>
+ <p class="small">ব্যক্তিগত পার্সেল পাঠানোর বুকিং। Pickup ও Delivery তথ্য দিন। বুকিংয়ের সময় Pickup GPS দিয়ে সার্ভার Area যাচাই করবে।</p>
  <button type="button" id="parcelBackBtn" style="background:#475569">Home-এ ফিরুন</button>
  <label>Pickup Address</label><input id="parcelPickup" placeholder="যেখান থেকে পার্সেল নেওয়া হবে">
  <label>Delivery Address</label><input id="parcelDrop" placeholder="যেখানে পৌঁছে দিতে হবে">
@@ -641,28 +641,40 @@ function renderDeliveryOrders(queryRef,boxId,label){
   });
  },err=>{box.textContent="বুকিং লোড হয়নি: "+err.code;});
 }
+async function getVerifiedPickupGps(){
+ if(!navigator.geolocation)throw new Error("এই ডিভাইসে GPS পাওয়া যাচ্ছে না।");
+ return new Promise((resolve,reject)=>{
+  navigator.geolocation.getCurrentPosition(
+   pos=>resolve({pickupLat:pos.coords.latitude,pickupLng:pos.coords.longitude}),
+   err=>reject(new Error("Pickup GPS পাওয়া যায়নি। Location Permission চালু করে আবার চেষ্টা করুন।")),
+   {enableHighAccuracy:true,maximumAge:15000,timeout:15000}
+  );
+ });
+}
 async function submitParcelBooking(){
  const user=auth.currentUser;if(!user){parcelMsg("parcelMessage","প্রথমে Customer Login করুন।");return;}
  const pickup=document.getElementById("parcelPickup").value.trim(),drop=document.getElementById("parcelDrop").value.trim();
  const receiver=document.getElementById("parcelReceiver").value.trim(),phone=document.getElementById("parcelReceiverPhone").value.trim(),description=document.getElementById("parcelDescription").value.trim();
  if(pickup.length<4||drop.length<4||receiver.length<2||!/^01[3-9][0-9]{8}$/.test(phone)||description.length<2){parcelMsg("parcelMessage","সব তথ্য সঠিকভাবে পূরণ করুন।");return;}
- const b=document.getElementById("parcelBookBtn");b.disabled=true;
+ const b=document.getElementById("parcelBookBtn");b.disabled=true;parcelMsg("parcelMessage","GPS ও সার্ভিস Area যাচাই করা হচ্ছে...");
  try{
+  const gps=await getVerifiedPickupGps();
   const profile=(await getDoc(doc(db,"passengerProfiles",user.uid))).data()||{};
-  const ref=await addDoc(collection(db,"parcelOrders"),{customerId:user.uid,customerName:profile.fullName||user.displayName||"Customer",customerPhone:profile.phone||"",pickupAddress:pickup,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
-  parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+ref.id,true);
+  const result=await httpsCallable(functions,"placeParcelOrder")({...gps,pickupAddress:pickup,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description});
+  parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+result.data.orderId,true);
   ["parcelPickup","parcelDrop","parcelReceiver","parcelReceiverPhone","parcelDescription"].forEach(id=>document.getElementById(id).value="");
- }catch(e){parcelMsg("parcelMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
+ }catch(e){parcelMsg("parcelMessage","বুকিং হয়নি: "+(e.message||e.code));}finally{b.disabled=false;}
 }
 async function submitBusinessBooking(){
  const user=auth.currentUser;if(!user){parcelMsg("businessMessage","প্রথমে Customer Login করুন।");return;}
  const business=document.getElementById("businessName").value.trim(),contact=document.getElementById("businessContact").value.trim(),phone=document.getElementById("businessPhone").value.trim(),pickup=document.getElementById("businessPickup").value.trim(),drop=document.getElementById("businessDrop").value.trim(),description=document.getElementById("businessDescription").value.trim();
  if(business.length<2||contact.length<2||!/^01[3-9][0-9]{8}$/.test(phone)||pickup.length<4||drop.length<4||description.length<2){parcelMsg("businessMessage","সব তথ্য সঠিকভাবে পূরণ করুন।");return;}
- const b=document.getElementById("businessBookBtn");b.disabled=true;
+ const b=document.getElementById("businessBookBtn");b.disabled=true;parcelMsg("businessMessage","GPS ও সার্ভিস Area যাচাই করা হচ্ছে...");
  try{
-  const ref=await addDoc(collection(db,"businessDeliveryOrders"),{customerId:user.uid,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,deliveryAddress:drop,productDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
-  parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+ref.id,true);
- }catch(e){parcelMsg("businessMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
+  const gps=await getVerifiedPickupGps();
+  const result=await httpsCallable(functions,"placeBusinessDeliveryOrder")({...gps,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,deliveryAddress:drop,productDescription:description});
+  parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+result.data.orderId,true);
+ }catch(e){parcelMsg("businessMessage","বুকিং হয়নি: "+(e.message||e.code));}finally{b.disabled=false;}
 }
 document.getElementById("parcelBookBtn").addEventListener("click",submitParcelBooking);
 document.getElementById("businessBookBtn").addEventListener("click",submitBusinessBooking);
