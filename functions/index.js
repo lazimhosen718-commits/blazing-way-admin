@@ -880,6 +880,7 @@ exports.acceptFoodOrder = onCall(async (request) => {
  */
 exports.assignFoodRider = onCall(async (request) => {
   const uid = requireUser(request);
+  await assertPlatformServiceEnabled("food_delivery");
   const orderId = String(request.data?.orderId || "").trim();
   const riderId = String(request.data?.riderId || "").trim();
   if (!orderId || orderId.includes("/") || !riderId || riderId.includes("/")) {
@@ -933,6 +934,7 @@ exports.assignFoodRider = onCall(async (request) => {
  */
 exports.acceptFoodDeliveryAssignment = onCall(async (request) => {
   const uid = requireUser(request);
+  await assertPlatformServiceEnabled("food_delivery");
   const orderId = String(request.data?.orderId || "").trim();
   if (!orderId || orderId.includes("/")) {
     throw new HttpsError("invalid-argument", "সঠিক orderId দিন।");
