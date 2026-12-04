@@ -40,6 +40,26 @@ Sources:
 - Candidate DNCC shapefile repository and metadata: https://github.com/dnccinnovationlab/dengue-dashboard (SHP metadata: https://raw.githubusercontent.com/dnccinnovationlab/dengue-dashboard/main/DNCC_Ward_Boundary_poly_urp_f.shp.xml; PRJ: https://raw.githubusercontent.com/dnccinnovationlab/dengue-dashboard/main/DNCC_Ward_Boundary_poly_urp_f.prj)
 - Survey of Bangladesh / NSDI report (ward polygon layers listed for DNCC and DSCC): https://sob.gov.bd/sites/default/files/files/sob.portal.gov.bd/page/b30298b4_cc50_461a_bf42_c11f76e5a4a1/2021-11-02-09-38-3026b5bebbd19d8948acffdbddc55106.pdf
 
+## Additional NSDI boundary-layer discovery (candidate only)
+
+A direct NSDI SuperMap data service exposes administrative level-4 ward datasets for both corporations:
+
+- DNCC dataset identifier: `bgd_bnda_adm4_DNCC`.
+- DSCC dataset identifier: `bgd_bnda_adm4_DSCC`.
+- Service datasource: `https://server.nsdi.gov.bd/iserver/services/data-arcgis-3/rest/data/datasources/ArcGISFeatureServer`.
+- Example DNCC feature metadata: `https://server.nsdi.gov.bd/iserver/services/data-arcgis-3/rest/data/feature/0-6-12?hasGeometry=false` identifies Ward No-02 / Pallabi, with `ADM4_PCODE=BD30266402`, `validOn=1605225600000` (2020-11-13), and an empty `validTo`.
+- Example DSCC feature metadata: `https://server.nsdi.gov.bd/iserver/services/data-arcgis-3/rest/data/feature/0-5-7?hasGeometry=false` identifies Matuail (part) / Jatrabari with `ADM4_PCODE=BD30262980` and the same 2020 validity timestamp.
+- The NSDI feature service uses WGS 84 geographic coordinates in its datasource metadata; the service itself reports a Web Mercator projected coordinate system for map operations. Geometry must be requested and transformed/validated explicitly before any use.
+
+This is a useful official national geospatial discovery path, but it is **not yet an approval to activate any BLAZING-WAY area**. The exposed ward records carry a 2020 validity date and may predate later administrative changes, including the 2026 DNCC Ward 55 change and proposed Ward 56. The complete feature counts, geometry coordinate reference, DSCC coverage, current legal status, licence/terms, topology, overlaps, and boundary edge behavior still need verification against DNCC/DSCC and the relevant gazette. Treat these layers as candidate source data only; keep all BLAZING-WAY areas planned.
+
+Reference:
+- NSDI dataset catalogue: https://new.nsdi.gov.bd/datacatalog/
+- NSDI administrative boundary feature service: https://server.nsdi.gov.bd/iserver/services/data-arcgis-3/rest/data/datasources/ArcGISFeatureServer
+- DNCC sample feature: https://server.nsdi.gov.bd/iserver/services/data-arcgis-3/rest/data/feature/0-6-12?hasGeometry=false
+- DSCC sample feature: https://server.nsdi.gov.bd/iserver/services/data-arcgis-3/rest/data/feature/0-5-7?hasGeometry=false
+- NSDI FAQ states public catalog data can be accessed without sign-in and dataset-specific terms may vary: https://new.nsdi.gov.bd/faqs/
+
 ## BLAZING-WAY implementation gate
 
 Keep all Dhaka ward entries in planned/draft state until the matching polygon source has been validated. An area may become active only after:
