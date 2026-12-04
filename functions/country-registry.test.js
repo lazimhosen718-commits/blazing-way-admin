@@ -299,3 +299,15 @@ test("supports a Dhaka-scale draft registry with more than 100 planned ward area
   assert.equal(result.registry.countries.BD.serviceAreas.every((area) => area.status === "planned"), true);
 });
 
+
+
+test("rejects self-intersecting, zero-area, and duplicate-edge polygons", () => {
+  assert.equal(validPolygon([[0, 0], [2, 2], [0, 2], [2, 0]]), false);
+  assert.equal(validPolygon([[0, 0], [1, 1], [2, 2]]), false);
+  assert.equal(validPolygon([[0, 0], [1, 0], [1, 0], [0, 1]]), false);
+});
+
+test("accepts a valid closed GeoJSON ring and rejects non-adjacent edge touching", () => {
+  assert.equal(validPolygon([[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]), true);
+  assert.equal(validPolygon([[0, 0], [2, 0], [1, 0], [1, 2], [0, 2]]), false);
+});
