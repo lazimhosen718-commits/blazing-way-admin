@@ -194,7 +194,6 @@ function rideDistanceKm(aLat,aLng,bLat,bLng) {
  */
 exports.createRideBooking = onCall(async (request) => {
   const uid = requireUser(request);
-  await assertPlatformServiceEnabled("bike_ride");
   const p = request.data || {};
   const pickup = String(p.pickup || "").trim();
   const destination = String(p.destination || "").trim();
@@ -206,6 +205,7 @@ exports.createRideBooking = onCall(async (request) => {
   const destinationLat = p.destinationLat == null ? null : Number(p.destinationLat);
   const destinationLng = p.destinationLng == null ? null : Number(p.destinationLng);
   const serviceKey = vehicleType === "bike" ? "bike_ride" : vehicleType === "car" ? "car_ride" : "";
+  if (serviceKey) await assertPlatformServiceEnabled(serviceKey);
   if (pickup.length < 2 || pickup.length > 300 || destination.length < 2 || destination.length > 300 ||
       !serviceKey || !Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200 ||
       estimatedFare <= 0 || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90 ||
@@ -238,7 +238,6 @@ exports.createRideBooking = onCall(async (request) => {
 
 exports.dispatchRideRequest = onCall(async (request) => {
   const passengerId = requireUser(request);
-  await assertPlatformServiceEnabled("bike_ride");
   const rideId = String(request.data?.rideId || "").trim();
   if (!rideId) throw new HttpsError("invalid-argument", "Ride ID প্রয়োজন।");
   const rideRef = db.collection("rideBookings").doc(rideId);
@@ -248,6 +247,7 @@ exports.dispatchRideRequest = onCall(async (request) => {
   ]);
   if (!rideSnap.exists) throw new HttpsError("not-found", "Ride পাওয়া যায়নি।");
   const ride = rideSnap.data();
+  await assertPlatformServiceEnabled(ride.vehicleType === "car" ? "car_ride" : "bike_ride");
   if (ride.passengerId !== passengerId) throw new HttpsError("permission-denied", "এটি আপনার Ride নয়।");
   if (ride.status !== "pending" || ride.driverId) throw new HttpsError("failed-precondition", "Ride আর Dispatch করা যাবে না।");
 
