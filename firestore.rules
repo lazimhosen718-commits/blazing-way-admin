@@ -40,7 +40,6 @@ service cloud.firestore {
         && account.accessScope.countryCodes is list
         && account.accessScope.serviceKeys is list
         && account.accessScope.serviceAreas is map
-        && request.resource == null
         && resource.data.marketMetadataVersion == 1
         && resource.data.marketMetadataSource == 'server_registry'
         && resource.data.marketMetadataResolvedAt is timestamp
