@@ -1324,7 +1324,7 @@ exports.migrateCountryServiceRegistryToV2 = onCall(async (request) => {
         return;
       }
       result = await writeCountryRegistryV2(tx, db, normalized.registry, actorUid, auditRef,
-        "country_service_registry_migrated_v2");
+        "country_service_registry_migrated_v2", () => FieldValue.serverTimestamp());
       result.migrated = true;
     });
   } catch (error) {
@@ -1355,7 +1355,7 @@ exports.saveCountryServiceRegistry = onCall(async (request) => {
   try {
     await db.runTransaction(async (tx) => {
       result = await writeCountryRegistryV2(tx, db, normalized.registry, actorUid, auditRef,
-        "country_service_registry_saved_v2");
+        "country_service_registry_saved_v2", () => FieldValue.serverTimestamp());
     });
   } catch (error) {
     if (error.message && error.message.startsWith("country_shard_too_large_")) {
