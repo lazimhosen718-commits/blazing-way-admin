@@ -1288,6 +1288,40 @@ function requireSuperAdmin(request) {
  * Only Super Admin can write it. This callable validates and audits configuration;
  * it does not deploy Rules or activate any country by itself.
  */
+/**
+ * Super Admin-only, read-only preflight for the v1 -> v2 registry migration.
+ * This callable never writes, activates, or changes registry data.
+ */
+exports.dryRunCountryServiceRegistryMigration = onCall(async (request) => {
+  requireSuperAdmin(request);
+  const snap = await db.collection("platformConfig").doc("countryServiceRegistry").get();
+  if (!snap.exists) {
+    return { success: true, exists: false, countryCount: 0, countries: [], totalBytes: 0 };
+  }
+  const raw = snap.data() || {};
+  const normalized = normalizeCountryServiceRegistry({ countries: raw.countries || {} });
+  if (!normalized.valid) {
+    throw new HttpsError("failed-precondition", "Registry migration preflight failed: " + normalized.reason);
+  }
+  const countries = Object.entries(normalized.registry.countries).map(([countryCode, country]) => {
+    const bytes = Buffer.byteLength(JSON.stringify(country), "utf8");
+    const areaCount = country.serviceAreas.length;
+    const polygonPointCount = country.serviceAreas.reduce((sum, area) =>
+      sum + (Array.isArray(area.boundaryPolygon) ? area.boundaryPolygon.length : 0), 0);
+    return { countryCode, bytes, areaCount, polygonPointCount };
+  });
+  return {
+    success: true,
+    exists: true,
+    schemaVersion: Number(raw.schemaVersion || 1),
+    countryCount: countries.length,
+    countries,
+    totalBytes: countries.reduce((sum, country) => sum + country.bytes, 0),
+    writePerformed: false,
+    activationPerformed: false
+  };
+});
+
 exports.getCountryServiceRegistry = onCall(async (request) => {
   requireSuperAdmin(request);
   const snap = await db.collection("platformConfig").doc("countryServiceRegistry").get();
