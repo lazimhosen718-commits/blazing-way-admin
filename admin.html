@@ -380,6 +380,46 @@ let stopCommissionSettings=null;
 let stopRideOperationsSettings=null;
 let currentAdminRoles=[];
 let currentIsSuperAdmin=false;
+let currentAdminAccessScope=null;
+
+// Service Admin order listeners are split into exact market tuples. Never load a whole order collection.
+function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, onError){
+ if(currentIsSuperAdmin){
+  return onSnapshot(collection(db,collectionName),snap=>onDocs(snap.docs),onError);
+ }
+ const scope=currentAdminAccessScope;
+ if(!scope||!Array.isArray(scope.countryCodes)||!Array.isArray(scope.serviceKeys)||!scope.serviceAreas){
+  onError(new Error("Admin Access Scope সেট করা নেই। Super Admin-এর কাছে Country/Service/Area Scope নির্ধারণ করুন।"));
+  return ()=>{};
+ }
+ const serviceKeys=scope.serviceKeys.filter(key=>allowedServiceKeys.includes(key));
+ const stops=[],docsById=new Map();
+ let ready=0,failed=false;
+ const tuples=[];
+ for(const countryCode of scope.countryCodes){
+  const areas=scope.serviceAreas[countryCode];
+  if(!Array.isArray(areas))continue;
+  for(const serviceKey of serviceKeys){
+   for(const serviceAreaId of areas)tuples.push({countryCode,serviceKey,serviceAreaId});
+  }
+ }
+ if(!tuples.length){onError(new Error("এই Admin-এর জন্য কোনো বৈধ Country/Service/Area Scope নেই।"));return ()=>{};}
+ for(const tuple of tuples){
+  const q=query(collection(db,collectionName),
+   where("marketMetadataVersion","==",1),
+   where("marketMetadataSource","==","server_registry"),
+   where("countryCode","==",tuple.countryCode),
+   where("serviceKey","==",tuple.serviceKey),
+   where("serviceAreaId","==",tuple.serviceAreaId));
+  stops.push(onSnapshot(q,snap=>{
+   for(const [id,item] of docsById)if(item.ref.parent.id===collectionName)docsById.delete(id);
+   snap.docs.forEach(item=>docsById.set(item.id,item));
+   ready++;
+   if(ready>=tuples.length)onDocs([...docsById.values()]);
+  },error=>{if(!failed){failed=true;onError(error);}}));
+ }
+ return ()=>stops.forEach(stop=>stop());
+}
 
 let availableDrivers=[];
 let latestBookingDocs=[];
@@ -684,6 +724,7 @@ onAuthStateChanged(auth,async user=>{
  try{
   currentIsSuperAdmin=user.uid===SUPER_ADMIN_UID;
   currentAdminRoles=[];
+  currentAdminAccessScope=null;
   if(!currentIsSuperAdmin){
    const adminSnap=await getDoc(doc(db,"adminAccounts",user.uid));
    if(adminSnap.exists()){
@@ -692,6 +733,7 @@ onAuthStateChanged(auth,async user=>{
      // This panel assigns exactly one primary role per Service Admin.
      // Prefer the canonical role field so stale/extra roles cannot widen access.
      currentAdminRoles=adminData.role?[adminData.role]:(Array.isArray(adminData.roles)?adminData.roles:[]);
+     currentAdminAccessScope=adminData.accessScope||null;
     }
    }
   }
@@ -779,8 +821,8 @@ function loadParcelRiderApplications(){
    card.append(select,assign);box.append(card);
   });
  }
- stopParcelOrders=onSnapshot(collection(db,"parcelOrders"),s=>{parcelDocs=s.docs;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Parcel order load error: "+e.code;});
- stopBusinessOrders=onSnapshot(collection(db,"businessDeliveryOrders"),s=>{businessDocs=s.docs;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Business order load error: "+e.code;});
+ stopParcelOrders=subscribeAdminMarketOrders("parcelOrders",["parcel"],s=>{parcelDocs=s;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Parcel order load error: "+(e.code||e.message);});
+ stopBusinessOrders=subscribeAdminMarketOrders("businessDeliveryOrders",["business_delivery"],s=>{businessDocs=s;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Business order load error: "+(e.code||e.message);});
 }
 
 
@@ -1027,15 +1069,13 @@ function loadRideBookings(){
 
  $("rideBookings").textContent="বুকিং লোড হচ্ছে...";
 
- stopBookings=onSnapshot(collection(db,"rideBookings"),snapshot=>{
-
-  latestBookingDocs=snapshot.docs;
+ stopBookings=subscribeAdminMarketOrders("rideBookings",["bike_ride","car_ride"],docs=>{
+  latestBookingDocs=docs;
   renderRideBookings(latestBookingDocs);
   renderPaymentManagement();
-
  },error=>{
   console.error(error);
-  $("rideBookings").textContent="বুকিং লোড হয়নি। Rules পরীক্ষা করুন।";
+  $("rideBookings").textContent="বুকিং লোড হয়নি: "+(error.code||error.message);
  });
 }
 
@@ -2027,10 +2067,13 @@ function loadFoodDeliveryAdmin({food=false,foodRider=false,finance=false}={}){
   },e=>{$("foodRiders").textContent="Food Rider data load হয়নি: "+e.code;});
  }
  if(food||foodRider){
-  stopFoodOrders=onSnapshot(collection(db,"foodOrders"),s=>{
-   latestFoodOrderDocs=s.docs;const pending=s.docs.filter(x=>["pending","accepted","ready","rider_assigned","picked_up"].includes(x.data().status)).length;
-   $("foodOrderCount").textContent="মোট: "+s.size+" | চলমান: "+pending;renderFoodOrders();
-  },e=>{$("foodOrders").textContent="Food Order load হয়নি: "+e.code;});
+  const foodServices=[];
+  if(currentIsSuperAdmin||food)foodServices.push("food");
+  if(currentIsSuperAdmin||foodRider)foodServices.push("food_delivery");
+  stopFoodOrders=subscribeAdminMarketOrders("foodOrders",foodServices,s=>{
+   latestFoodOrderDocs=s;const pending=s.filter(x=>["pending","accepted","ready","rider_assigned","picked_up"].includes(x.data().status)).length;
+   $("foodOrderCount").textContent="মোট: "+s.length+" | চলমান: "+pending;renderFoodOrders();
+  },e=>{$("foodOrders").textContent="Food Order load হয়নি: "+(e.code||e.message);});
  }
  if(finance){
   stopMerchantWallets=onSnapshot(collection(db,"merchantWallets"),s=>{
