@@ -18,12 +18,9 @@ The audit workflow generated ephemeral lockfiles in GitHub Actions; no lockfiles
 - Low: 0.
 - Before the CLI upgrade, the root audit reported 30 advisories (1 Critical, 11 High, 18 Moderate). The CLI upgrade plus patched overrides removed all Critical and High findings from the root tooling tree.
 
-Packages reported by the current audit run include:
-- No Critical or High packages remain in the latest root audit. Remaining Moderate findings are in the Firebase CLI / development-tool dependency tree, including `@opentelemetry/core`, `archiver`, `archiver-utils`, `exegesis`, `firebase-tools`, `gaxios`, `gcp-metadata`, `glob`, `google-gax`, `googleapis-common`, `minimatch`, `re2`, `rimraf`, and `zip-stream`.
-- High: `@firebase/firestore`, `@firebase/firestore-compat`, `@firebase/rules-unit-testing`, `@grpc/grpc-js`, `basic-ftp`, `firebase`, `firebase-tools`, `get-uri`, `pac-proxy-agent`, `proxy-agent`, `zod`.
-- Moderate: `@google-cloud/pubsub`, `@opentelemetry/core`, `archiver`, `archiver-utils`, `csv-parse`, `exegesis`, `gaxios`, `gcp-metadata`, `glob`, `google-gax`, `googleapis-common`, `minimatch`, `re2`, `rimraf`, `stream-json`, `universal-analytics`, `uuid`, `zip-stream`.
+The latest root audit contains only Moderate findings in the Firebase CLI / development-tool dependency tree. The Critical `tar` and all High findings were removed by the CLI update and targeted overrides. Remaining Moderate advisories include `@opentelemetry/core`, `archiver`, `archiver-utils`, `exegesis`, `firebase-tools`, `gaxios`, `gcp-metadata`, `glob`, `google-gax`, `googleapis-common`, `minimatch`, `re2`, `rimraf`, and `zip-stream`.
 
-The audit metadata proposes major-version changes for some top-level tooling packages (including `firebase-tools`, `firebase`, and `@firebase/rules-unit-testing`). Do not apply `npm audit fix --force` blindly. These are development/test dependencies, but the Critical `tar` advisory must still be remediated before a release build or CI environment is treated as secure.
+The audit metadata proposes major-version changes for some top-level tooling packages. Do not apply `npm audit fix --force` blindly. These remaining findings are in development/test tooling, not the Cloud Functions runtime dependency audit; still review them before treating the CI toolchain as fully clean.
 
 ### Cloud Functions runtime dependencies
 
@@ -36,7 +33,7 @@ The audit metadata proposes major-version changes for some top-level tooling pac
 
 Direct dependencies reported: `firebase-admin` and `firebase-functions`; transitive packages include `@google-cloud/firestore`, `@google-cloud/storage`, `gaxios`, `google-gax`, `retry-request`, `teeny-request`, and `uuid`.
 
-The audit output's suggested fixes for direct Firebase packages involve major-version changes or version suggestions that do not line up cleanly with the declared dependency ranges. The current Functions audit also flags `uuid <11.1.1` through the Google Cloud dependency chain. Before changing production runtime packages, inspect the full advisory URLs, affected ranges, installed versions, Node 20 support, Firebase Functions compatibility, and emulator/unit tests. Do not downgrade a package simply because npm prints a fix candidate.
+The Functions audit is now clean with the `uuid ^11.1.1` override. Keep the override covered by the unit and callable integration tests; before changing production runtime packages, inspect Node 20 support and Firebase Functions compatibility.
 
 ## Safe remediation plan
 
