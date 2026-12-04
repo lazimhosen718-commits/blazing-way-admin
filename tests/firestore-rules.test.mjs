@@ -1,0 +1,98 @@
+import { readFile } from "node:fs/promises";
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
+import { doc, getDoc, setDoc, collection, getDocs, query, where } from "firebase/firestore";
+
+const PROJECT_ID = "blazing-way-rules-test";
+let env;
+let dbByRole = {};
+
+before(async () => {
+  const rules = await readFile(new URL("../firestore.rules", import.meta.url), "utf8");
+  env = await initializeTestEnvironment({ projectId: PROJECT_ID, firestore: { rules } });
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    const admins = [
+      ["ride-user", "ride"], ["food-user", "food"],
+      ["food-rider-user", "food_rider"], ["parcel-user", "parcel"],
+      ["support-user", "support"], ["system-user", "system"]
+    ];
+    for (const [uid, role] of admins) {
+      await setDoc(doc(db, "adminAccounts", uid), { uid, role, status: "active" });
+    }
+    await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved" });
+    await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
+    await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
+    await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
+    await setDoc(doc(db, "foodOrders", "food-order-1"), { customerId: "customer-1", merchantId: "merchant-1", status: "pending" });
+    await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
+    await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
+    await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
+    await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    await setDoc(doc(db, "customerInbox", "customer-1", "messages", "customer-message"), { senderUid: "customer-1", senderRole: "customer", body: "Help", read: false });
+    await setDoc(doc(db, "platformSettings", "rideCommission"), { bike: 5, car: 5 });
+    await setDoc(doc(db, "platformSettings", "rideOperations"), { gpsEnabled: true });
+    await setDoc(doc(db, "platformOffers", "offer-1"), { active: true, title: "Offer" });
+    await setDoc(doc(db, "adminAuditLogs", "log-1"), { actorUid: "super-admin" });
+  });
+  for (const [role, uid] of [
+    ["ride", "ride-user"], ["food", "food-user"], ["food_rider", "food-rider-user"],
+    ["parcel", "parcel-user"], ["support", "support-user"], ["system", "system-user"]
+  ]) dbByRole[role] = env.authenticatedContext(uid).firestore();
+});
+
+after(async () => { if (env) await env.cleanup(); });
+
+const path = (db, collectionName, id) => doc(db, collectionName, id);
+const checks = [
+  ["Ride Admin reads Ride application", "ride", "driverApplications", "driver-1", true],
+  ["Ride Admin cannot read Food customer", "ride", "foodCustomerProfiles", "food-customer-1", false],
+  ["Food Admin reads Food customer", "food", "foodCustomerProfiles", "food-customer-1", true],
+  ["Food Admin cannot read Ride application", "food", "driverApplications", "driver-1", false],
+  ["Food Rider Admin reads Food Rider profile", "food_rider", "foodRiderProfiles", "food-rider-1", true],
+  ["Food Rider Admin reads Food order", "food_rider", "foodOrders", "food-order-1", true],
+  ["Food Rider Admin cannot read Food wallet", "food_rider", "merchantWallets", "merchant-1", false],
+  ["Food Admin reads Food wallet ledger", "food", "foodWalletTransactions", "fee-1", true],
+  ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
+  ["Parcel Admin cannot read Ride application", "parcel", "driverApplications", "driver-1", false],
+  ["Support Admin reads customer Inbox message", "support", "customerInbox/customer-1/messages", "customer-message", true],
+  ["Support Admin cannot read Ride application", "support", "driverApplications", "driver-1", false],
+  ["System Admin has no operational customer data access", "system", "foodCustomerProfiles", "food-customer-1", false],
+  ["System Admin has no Ride data access", "system", "driverApplications", "driver-1", false]
+];
+
+for (const [name, role, collectionName, id, allowed] of checks) {
+  test(name, async () => {
+    const ref = collectionName.includes("/") ? doc(dbByRole[role], ...collectionName.split("/"), id) : path(dbByRole[role], collectionName, id);
+    if (allowed) await assertSucceeds(getDoc(ref));
+    else await assertFails(getDoc(ref));
+  });
+}
+
+test("Service Admin cannot create or change another Admin account", async () => {
+  await assertFails(setDoc(doc(dbByRole.ride, "adminAccounts", "new-admin"), { role: "food", status: "active" }));
+});
+test("Service Admin cannot read private Ride commission settings", async () => {
+  await assertFails(getDoc(doc(dbByRole.ride, "platformSettings", "rideCommission")));
+});
+test("Service Admin cannot publish offers", async () => {
+  await assertFails(setDoc(doc(dbByRole.support, "platformOffers", "new-offer"), { active: true }));
+});
+test("Only Super Admin can read all Admin accounts", async () => {
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(getDocs(collection(superDb, "adminAccounts")));
+  await assertFails(getDocs(collection(dbByRole.ride, "adminAccounts")));
+});
+test("Only Super Admin can read Admin audit logs", async () => {
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(getDoc(doc(superDb, "adminAuditLogs", "log-1")));
+  await assertFails(getDoc(doc(dbByRole.support, "adminAuditLogs", "log-1")));
+});
+test("Super Admin can read cross-division operational collections", async () => {
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(getDoc(doc(superDb, "driverApplications", "driver-1")));
+  await assertSucceeds(getDoc(doc(superDb, "foodCustomerProfiles", "food-customer-1")));
+  await assertSucceeds(getDoc(doc(superDb, "parcelOrders", "parcel-order-1")));
+});
