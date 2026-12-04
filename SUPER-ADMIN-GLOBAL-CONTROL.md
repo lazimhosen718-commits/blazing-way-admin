@@ -7,7 +7,7 @@ The immutable Super Admin identity is defined by the trusted UID in:
 - `functions/admin-auth.js` (`SUPER_ADMIN_UID`)
 
 Super Admin is not an ordinary Service Admin. The Super Admin is global across every country, service, area, and division:
-- Firestore order reads bypass Service Admin country/service/area tuple filters for this identity.
+- Firestore reads bypass Service Admin country/service/area tuple filters for this identity. A recursive read-only Super Admin rule also grants visibility into new/future collections, so a new feature cannot silently hide its data from the platform owner.
 - Admin dashboard listeners use the full-view path for this identity.
 - Only this identity can create/change Service Admin accounts, save the Country/Service Registry, change global Ride settings, change commission rates, publish platform offers, and change Global Operations controls.
 - The Super Admin does not need an `accessScope` document and cannot be narrowed by a Service Admin scope.
@@ -36,6 +36,7 @@ The server checks these switches in:
 - `dispatchRideRequest`
 - `placeFoodOrder`
 - `createScopedDeliveryOrder` (Parcel and Business Delivery)
+- `assignFoodRider` and `acceptFoodDeliveryAssignment` (Food Delivery intake/assignment)
 
 If the control document does not yet exist, the pre-existing operating state is preserved. Once configured, an explicit false or Emergency Stop blocks the matching new intake/dispatch.
 
