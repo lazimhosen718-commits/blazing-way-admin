@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, collection, getDocs, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, collection, getDocs, query, where, serverTimestamp } from "firebase/firestore";
 
 const PROJECT_ID = "blazing-way-rules-test";
 let env;
@@ -19,19 +19,25 @@ before(async () => {
       ["support-user", "support", "active"], ["system-user", "system", "active"],
       ["inactive-ride-user", "ride", "disabled"]
     ];
+    const scopeByRole = {
+      ride: { countryCodes: ["BD"], serviceKeys: ["bike_ride", "car_ride"], serviceAreas: { BD: ["dhaka-core"] } },
+      food: { countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: { BD: ["dhaka-core"] } },
+      food_rider: { countryCodes: ["BD"], serviceKeys: ["food_delivery"], serviceAreas: { BD: ["dhaka-core"] } },
+      parcel: { countryCodes: ["BD"], serviceKeys: ["parcel", "business_delivery"], serviceAreas: { BD: ["dhaka-core"] } }
+    };
     for (const [uid, role, status = "active"] of admins) {
-      await setDoc(doc(db, "adminAccounts", uid), { uid, role, status });
+      await setDoc(doc(db, "adminAccounts", uid), { uid, role, status, ...(scopeByRole[role] ? { accessScope: scopeByRole[role] } : {}) });
     }
     await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved" });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
     await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
     await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
-    await setDoc(doc(db, "foodOrders", "food-order-1"), { customerId: "customer-1", merchantId: "merchant-1", status: "pending" });
+    await setDoc(doc(db, "foodOrders", "food-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "food", customerId: "customer-1", merchantId: "merchant-1", status: "pending" });
     await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
     await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
-    await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
-    await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "parcel", customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "business_delivery", customerId: "customer-1", assignedRiderId: null, status: "pending" });
     await setDoc(doc(db, "customerInbox", "customer-1", "messages", "customer-message"), { senderUid: "customer-1", senderRole: "customer", body: "Help", read: false });
     await setDoc(doc(db, "platformSettings", "rideCommission"), { bike: 5, car: 5 });
     await setDoc(doc(db, "platformSettings", "rideOperations"), { gpsEnabled: true });
@@ -71,6 +77,32 @@ for (const [name, role, collectionName, id, allowed] of checks) {
     else await assertFails(getDoc(ref));
   });
 }
+
+test("Parcel Admin must use explicit market filters; unscoped collection reads are denied", async () => {
+  const scoped = query(
+    collection(dbByRole.parcel, "parcelOrders"),
+    where("countryCode", "==", "BD"),
+    where("serviceKey", "==", "parcel"),
+    where("serviceAreaId", "==", "dhaka-core")
+  );
+  await assertSucceeds(getDocs(scoped));
+  await assertFails(getDocs(collection(dbByRole.parcel, "parcelOrders")));
+});
+
+test("Service Admin cannot read an order outside its assigned service area", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "parcelOrders", "outside-area"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "parcel", serviceAreaId: "chattogram", customerId: "customer-2",
+      assignedRiderId: null, status: "pending"
+    });
+  });
+  await assertFails(getDoc(doc(dbByRole.parcel, "parcelOrders", "outside-area")));
+});
+
+test("Food Admin and Food Rider Admin are restricted to their distinct service keys", async () => {
+  await assertSucceeds(getDoc(doc(dbByRole.food, "foodOrders", "food-order-1")));
+  await assertFails(getDoc(doc(dbByRole.food_rider, "foodOrders", "food-order-1")));
+});
 
 test("Service Admin cannot create or change another Admin account", async () => {
   await assertFails(setDoc(doc(dbByRole.ride, "adminAccounts", "new-admin"), { role: "food", status: "active" }));
