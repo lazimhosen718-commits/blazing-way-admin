@@ -1196,52 +1196,38 @@ bookingBtn.addEventListener("click",async()=>{
   await buildRideRoute();
   result=calculateFare();
   let pickupGps = currentRoute?.pickup || currentGps;
-  if (!pickupGps && navigator.geolocation && window.confirm("বর্তমান GPS-কে Pickup হিসেবে ব্যবহার করতে চান? OK চাপুন।")) {
-   try {
-    pickupGps = await new Promise((resolve, reject) => {
-     navigator.geolocation.getCurrentPosition(
-      pos => resolve({lat:pos.coords.latitude,lng:pos.coords.longitude}),
-      reject,
-      {enableHighAccuracy:true,maximumAge:30000,timeout:10000}
-     );
-    });
-    currentGps=pickupGps;
-   } catch (gpsError) {
-    console.warn("Pickup GPS unavailable; dispatch will use fallback mode.",gpsError);
-   }
+  if (!pickupGps) {
+   if (!navigator.geolocation) throw new Error("এই ডিভাইসে GPS পাওয়া যাচ্ছে না। Ride বুক করতে Pickup GPS প্রয়োজন।");
+   pickupGps = await new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+     pos => resolve({lat:pos.coords.latitude,lng:pos.coords.longitude}),
+     () => reject(new Error("Pickup GPS পাওয়া যায়নি। Location Permission চালু করে আবার চেষ্টা করুন।")),
+     {enableHighAccuracy:true,maximumAge:15000,timeout:15000}
+    );
+   });
+   currentGps=pickupGps;
   }
 
-  const bookingData={
-   passengerId:auth.currentUser.uid,
-   pickup:pickup,
-   destination:destination,
-   vehicleType:result.vehicle,
-   distanceKm:result.distance,
-   estimatedFare:result.total,
-   ...(pickupGps ? {pickupLat:pickupGps.lat,pickupLng:pickupGps.lng} : {}),
-   ...(currentRoute?.destination ? {destinationLat:currentRoute.destination.lat,destinationLng:currentRoute.destination.lng} : {}),
-   routeDistanceKm:result.distance,
-   status:"pending",
-   createdAt:serverTimestamp()
-  };
-
-  const bookingRef=await addDoc(
-   collection(db,"rideBookings"),
-   bookingData
-  );
+  const createRide=httpsCallable(functions,"createRideBooking");
+  const created=await createRide({
+   pickup, destination, vehicleType:result.vehicle, distanceKm:result.distance,
+   estimatedFare:result.total, pickupLat:pickupGps.lat, pickupLng:pickupGps.lng,
+   ...(currentRoute?.destination ? {destinationLat:currentRoute.destination.lat,destinationLng:currentRoute.destination.lng} : {})
+  });
+  const bookingId=created.data.rideId;
 
   bookingMessage.style.color="#8a5a00";
   bookingMessage.textContent="Ride Request কাছাকাছি Online Driver-দের কাছে পাঠানো হচ্ছে...";
   try{
-   const dispatch=await httpsCallable(functions,"dispatchRideRequest")({rideId:bookingRef.id});
+   const dispatch=await httpsCallable(functions,"dispatchRideRequest")({rideId:bookingId});
    bookingMessage.style.color="green";
    bookingMessage.textContent=dispatch.data.offersSent>0
-    ? (dispatch.data.dispatchMode==="nearest_gps" ? "নিকটতম "+dispatch.data.offersSent+" জন উপযুক্ত Driver-এর কাছে Request পাঠানো হয়েছে। প্রথম Accept করা Driver Ride পাবেন। Booking: " : "Pickup GPS না থাকায় উপযুক্ত Online Driver-দের কাছে Request পাঠানো হয়েছে। Booking: ")+bookingRef.id
-    : "Booking হয়েছে, কিন্তু এখন কোনো উপযুক্ত Online Driver পাওয়া যায়নি। পরে আবার চেষ্টা করুন। Booking: "+bookingRef.id;
+    ? (dispatch.data.dispatchMode==="nearest_gps" ? "নিকটতম "+dispatch.data.offersSent+" জন উপযুক্ত Driver-এর কাছে Request পাঠানো হয়েছে। প্রথম Accept করা Driver Ride পাবেন। Booking: " : "Pickup GPS না থাকায় উপযুক্ত Online Driver-দের কাছে Request পাঠানো হয়েছে। Booking: ")+bookingId
+    : "Booking হয়েছে, কিন্তু এখন কোনো উপযুক্ত Online Driver পাওয়া যায়নি। পরে আবার চেষ্টা করুন। Booking: "+bookingId;
   }catch(dispatchError){
    console.error("Ride dispatch failed:",dispatchError);
    bookingMessage.style.color="#b42318";
-   bookingMessage.textContent="Booking হয়েছে, কিন্তু Driver Request পাঠানো যায়নি। Support-এ Booking ID দিন: "+bookingRef.id;
+   bookingMessage.textContent="Booking হয়েছে, কিন্তু Driver Request পাঠানো যায়নি। Support-এ Booking ID দিন: "+bookingId;
   }
 
   document.getElementById("pickup").value="";
