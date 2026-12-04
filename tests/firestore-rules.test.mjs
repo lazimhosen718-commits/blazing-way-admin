@@ -275,3 +275,23 @@ test("Approved driver can read only their own ride offers", async () => {
   await assertSucceeds(getDoc(doc(db, "rideOffers", "offer-driver-1")));
   await assertFails(getDoc(doc(db, "rideOffers", "offer-driver-2")));
 });
+
+test("Customer cannot create Parcel orders directly; callable must stamp trusted market metadata", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  await assertFails(setDoc(doc(db, "parcelOrders", "client-forged-parcel"), {
+    customerId: "customer-1", customerName: "Customer", customerPhone: "01700000000",
+    pickupAddress: "Pickup Road", deliveryAddress: "Drop Road", receiverName: "Receiver",
+    receiverPhone: "01700000000", parcelDescription: "Documents", status: "pending",
+    assignedRiderId: null, createdAt: new Date()
+  }));
+});
+
+test("Customer cannot create Business Delivery orders directly; callable must stamp trusted market metadata", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  await assertFails(setDoc(doc(db, "businessDeliveryOrders", "client-forged-business"), {
+    customerId: "customer-1", businessName: "Shop", contactName: "Owner",
+    contactPhone: "01700000000", pickupAddress: "Pickup Road",
+    deliveryAddress: "Drop Road", productDescription: "Goods",
+    status: "pending", assignedRiderId: null, createdAt: new Date()
+  }));
+});
