@@ -254,10 +254,10 @@ test("an active area must explicitly allow the requested service", () => {
     getCountryServiceDecision(activeRegistry, "BD", "bike_ride", "dhaka-core", "BDT").allowed,
     true
   );
-  const carEnabled = structuredClone(activeRegistry);
-  carEnabled.countries.BD.services.car_ride = { enabled: true, status: "active" };
+  const parcelEnabled = structuredClone(activeRegistry);
+  parcelEnabled.countries.BD.services.parcel = { enabled: true, status: "active" };
   assert.equal(
-    getCountryServiceDecision(carEnabled, "BD", "car_ride", "dhaka-core", "BDT").reason,
+    getCountryServiceDecision(parcelEnabled, "BD", "parcel", "dhaka-core", "BDT").reason,
     "service_not_enabled_in_area"
   );
 });
