@@ -1312,20 +1312,27 @@ exports.migrateCountryServiceRegistryToV2 = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const auditRef = db.collection("adminAuditLogs").doc();
   let result;
-  await db.runTransaction(async (tx) => {
-    const loaded = await readCountryRegistry(tx, db);
-    if (!loaded.exists) throw new HttpsError("failed-precondition", "Country Registry পাওয়া যায়নি।");
-    if (loaded.valid === false) throw new HttpsError("failed-precondition", "Country Registry shard validation failed: " + loaded.reason);
-    const normalized = normalizeCountryServiceRegistry({ countries: loaded.registry.countries });
-    if (!normalized.valid) throw new HttpsError("failed-precondition", "Country Registry validation failed: " + normalized.reason);
-    if (loaded.schemaVersion === 2) {
-      result = { migrated: false, alreadyV2: true, countryCodes: loaded.countryCodes };
-      return;
+  try {
+    await db.runTransaction(async (tx) => {
+      const loaded = await readCountryRegistry(tx, db);
+      if (!loaded.exists) throw new HttpsError("failed-precondition", "Country Registry পাওয়া যায়নি।");
+      if (loaded.valid === false) throw new HttpsError("failed-precondition", "Country Registry shard validation failed: " + loaded.reason);
+      const normalized = normalizeCountryServiceRegistry({ countries: loaded.registry.countries });
+      if (!normalized.valid) throw new HttpsError("failed-precondition", "Country Registry validation failed: " + normalized.reason);
+      if (loaded.schemaVersion === 2) {
+        result = { migrated: false, alreadyV2: true, countryCodes: loaded.countryCodes };
+        return;
+      }
+      result = await writeCountryRegistryV2(tx, db, normalized.registry, actorUid, auditRef,
+        "country_service_registry_migrated_v2");
+      result.migrated = true;
+    });
+  } catch (error) {
+    if (error.message && error.message.startsWith("country_shard_too_large_")) {
+      throw new HttpsError("failed-precondition", "একটি দেশের Registry shard 700 KiB নিরাপদ সীমা অতিক্রম করেছে; migration বন্ধ রাখা হয়েছে।");
     }
-    result = await writeCountryRegistryV2(tx, db, normalized.registry, actorUid, auditRef,
-      "country_service_registry_migrated_v2");
-    result.migrated = true;
-  });
+    throw error;
+  }
   return { success: true, ...result, writePerformed: result.migrated === true, activationPerformed: false };
 });
 
