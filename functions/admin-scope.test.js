@@ -53,7 +53,7 @@ test("each division role has a hard service boundary", () => {
   assert.equal(getAdminScopeDecision(parcelAdmin, "BD", "food", "dhaka").reason, "service_outside_admin_role");
 });
 
-const { normalizeAdminAccessScope } = require("./admin-scope");
+const { normalizeAdminAccessScope, validateAdminScopeAgainstRegistry } = require("./admin-scope");
 
 test("normalizes explicit scope for a division role", () => {
   const result = normalizeAdminAccessScope("food", {
@@ -97,4 +97,25 @@ test("rejects scopes that would create excessive live query listeners", () => {
   });
   assert.equal(result.valid, false);
   assert.equal(result.reason, "scope_query_limit_exceeded");
+});
+
+
+test("Admin scope must match active country, service and area in server registry", () => {
+  const scope = {
+    countryCodes: ["BD"], serviceKeys: ["food"],
+    serviceAreas: { BD: ["dhaka-core"] }
+  };
+  const registry = { countries: { BD: {
+    countryCode: "BD", status: "active",
+    services: { food: { enabled: true, status: "active" } },
+    serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["food"] }]
+  } } };
+  assert.deepEqual(validateAdminScopeAgainstRegistry(scope, registry), { valid: true });
+  const paused = structuredClone(registry);
+  paused.countries.BD.services.food.status = "paused";
+  assert.equal(validateAdminScopeAgainstRegistry(scope, paused).valid, false);
+  const wrongArea = structuredClone(registry);
+  wrongArea.countries.BD.serviceAreas[0].areaId = "not-dhaka";
+  assert.equal(validateAdminScopeAgainstRegistry(scope, wrongArea).valid, false);
+  assert.equal(validateAdminScopeAgainstRegistry(scope, null).reason, "registry_unavailable");
 });
