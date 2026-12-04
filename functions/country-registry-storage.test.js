@@ -81,7 +81,7 @@ test("reads all v2 country shards from the root index and fails closed on a miss
 test("migrates legacy registry by writing country shards and root pointer atomically", async () => {
   const legacy = registry();
   const { db, tx, store } = fakeDb({ "platformConfig/countryServiceRegistry": { schemaVersion: 1, countries: legacy.countries } });
-  const result = await writeCountryRegistryV2(tx, db, legacy, "super-admin", null, "test_migration");
+  const result = await writeCountryRegistryV2(tx, db, legacy, "super-admin", null, "test_migration", () => "server-time");
   assert.deepEqual(result.countryCodes, Object.keys(legacy.countries));
   const root = store.get("platformConfig/countryServiceRegistry");
   assert.equal(root.schemaVersion, 2);
