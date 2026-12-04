@@ -133,7 +133,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <h2>🌐 Super Admin — Global Control Center</h2>
  <p class="small">শুধু নির্ধারিত Super Admin সব দেশ ও সব Service-এর Global Control পরিবর্তন করতে পারবেন। জরুরি বিরতি নতুন Booking ও Dispatch বন্ধ করবে; চলমান Ride/Delivery নিরাপদে শেষ করা এবং জরুরি সহায়তা চালু থাকবে।</p>
  <div class="grid">
-  <label><input id="globalPlatformEnabled" type="checkbox" checked> BLAZING-WAY Platform চালু</label>
+  <label><input id="globalPlatformEnabled" type="checkbox" checked> নতুন Service Booking/Order চালু</label>
   <label><input id="globalEmergencyStop" type="checkbox"> 🚨 Emergency Stop — সব নতুন Booking/Dispatch বন্ধ</label>
  </div>
  <h3>দেশ-নিরপেক্ষ Global Service Switches</h3>
@@ -548,7 +548,7 @@ function loadGlobalOperationsControl(){
 }
 $("saveGlobalOperations").onclick=async()=>{
  const button=$("saveGlobalOperations");
- if(!confirm("আপনি কি Global Platform Control পরিবর্তন করতে চান? Emergency Stop চালু করলে সব নতুন Booking/Dispatch বন্ধ হবে।"))return;
+ if(!confirm("আপনি কি Global Platform Control পরিবর্তন করতে চান? Emergency Stop চালু করলে সব নতুন Booking/Dispatch বন্ধ হবে; চলমান কাজ নিরাপদে শেষ করার জন্য থাকবে।"))return;
  const serviceEnabled={
   bike_ride:$("globalBikeRide").checked,car_ride:$("globalCarRide").checked,
   food:$("globalFood").checked,food_delivery:$("globalFoodDelivery").checked,
