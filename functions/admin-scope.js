@@ -80,6 +80,10 @@ function normalizeAdminAccessScope(role, input) {
   if (Object.keys(areasByCountry).some((country) => !countries.includes(country))) {
     return deny("unexpected_country_area_mapping");
   }
+  const queryTupleCount = countries.reduce(
+    (total, country) => total + services.length * normalizedAreas[country].length, 0
+  );
+  if (queryTupleCount > 50) return deny("scope_query_limit_exceeded");
   return {
     valid: true,
     accessScope: {
