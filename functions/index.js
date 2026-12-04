@@ -7,7 +7,7 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const crypto = require("node:crypto");
 const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
-const { normalizeAdminAccessScope } = require("./admin-scope");
+const { normalizeAdminAccessScope, validateAdminScopeAgainstRegistry } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { buildRegistryDryRunReport } = require("./country-registry-shard-preflight");
 const { readCountryRegistry, writeCountryRegistryV2 } = require("./country-registry-storage");
@@ -1469,6 +1469,18 @@ exports.setServiceAdminAccessScope = onCall(async (request) => {
   const normalized = normalizeAdminAccessScope(admin.role, request.data?.accessScope);
   if (!normalized.valid) {
     throw new HttpsError("invalid-argument", "Access Scope সঠিক নয়: " + normalized.reason);
+  }
+
+  // A valid-looking Area ID is not sufficient. Every scope tuple must exist
+  // as an active country, enabled service and active service area in the
+  // server-managed registry. Missing/invalid registry fails closed.
+  const loadedRegistry = await db.runTransaction(async (tx) => readCountryRegistry(tx, db));
+  if (!loadedRegistry.exists || loadedRegistry.valid === false) {
+    throw new HttpsError("failed-precondition", "Country Registry অনুপস্থিত বা অবৈধ; Admin Scope দেওয়া যাবে না।");
+  }
+  const registryDecision = validateAdminScopeAgainstRegistry(normalized.accessScope, loadedRegistry.registry);
+  if (!registryDecision.valid) {
+    throw new HttpsError("failed-precondition", "Registry-তে সক্রিয় Country/Service/Area পাওয়া যায়নি: " + registryDecision.reason);
   }
 
   await adminRef.update({
