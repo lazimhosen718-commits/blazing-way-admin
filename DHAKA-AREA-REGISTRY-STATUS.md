@@ -51,9 +51,10 @@ Keep all Dhaka ward entries in planned/draft state until the matching polygon so
 5. The trusted server resolves country, service, and area from coordinates and the server-managed registry. Client-supplied area IDs are never trusted.
 6. The order creation path writes server-verified market metadata before a Service Admin can read that order.
 
-Known order-path work still required before enforcement can be enabled:
-- Ride booking currently has a direct client-write path.
-- Parcel and Business Delivery currently have direct client-write paths.
-- Food ordering already uses a callable Cloud Function, but must receive and validate trusted coordinates/market scope before it stamps metadata.
+Order-path migration status:
+- Food ordering now requires delivery GPS coordinates, resolves them against the server-managed Country Registry inside the Firestore transaction, and stamps country/service/area/currency plus server-only metadata. The customer page obtains coordinates through the browser geolocation permission flow. This path remains unusable for an area until its registry polygon and launch gates are valid and active.
+- Ride booking still has a direct client-write path and needs a trusted callable creation path before Admin scope enforcement can cover new rides.
+- Parcel and Business Delivery still have direct client-write paths and need trusted callable creation paths before Admin scope enforcement can cover new orders.
+- The Food callable change has not been deployed to Firebase; verify the updated callable contract in the customer UI and run the CI/emulator suite before considering it ready.
 
 Do not merge this draft into production or deploy Firestore rules/Functions until those paths and their emulator tests are complete.
