@@ -149,6 +149,9 @@ test("enabled services require active status and an active service area", () => 
     phoneVerification: true, payments: true, providerOnboarding: true,
     compliance: true, support: true, localization: true
   };
+  noArea.countries.BD.serviceAreas[0].status = "active";
+  noArea.countries.BD.serviceAreas[0].boundaryPolygon = [[90, 23], [91, 23], [91, 24]];
+  noArea.countries.BD.serviceAreas[0].serviceKeys = ["parcel"];
   assert.equal(normalizeCountryServiceRegistry(noArea).reason, "enabled_service_without_active_area");
 });
 
@@ -251,8 +254,10 @@ test("an active area must explicitly allow the requested service", () => {
     getCountryServiceDecision(activeRegistry, "BD", "bike_ride", "dhaka-core", "BDT").allowed,
     true
   );
+  const carEnabled = structuredClone(activeRegistry);
+  carEnabled.countries.BD.services.car_ride = { enabled: true, status: "active" };
   assert.equal(
-    getCountryServiceDecision(activeRegistry, "BD", "car_ride", "dhaka-core", "BDT").reason,
+    getCountryServiceDecision(carEnabled, "BD", "car_ride", "dhaka-core", "BDT").reason,
     "service_not_enabled_in_area"
   );
 });
