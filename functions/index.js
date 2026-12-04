@@ -9,6 +9,7 @@ const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
+const { resolveOrderMarketForPoint } = require("./order-market-scope");
 
 initializeApp();
 const db = getFirestore();
@@ -894,9 +895,13 @@ exports.placeFoodOrder = onCall(async (request) => {
   const deliveryAddress = String(request.data?.deliveryAddress || "").trim();
   const customerPhone = String(request.data?.customerPhone || "").trim();
   const rawItems = request.data?.items;
+  const deliveryLat = Number(request.data?.deliveryLat);
+  const deliveryLng = Number(request.data?.deliveryLng);
 
   if (!merchantId || merchantId.includes("/") || !deliveryAddress || deliveryAddress.length > 500
-      || !/^01[3-9][0-9]{8}$/.test(customerPhone) || !Array.isArray(rawItems)
+      || !/^01[3-9][0-9]{8}$/.test(customerPhone) || !Number.isFinite(deliveryLat)
+      || deliveryLat < -90 || deliveryLat > 90 || !Number.isFinite(deliveryLng)
+      || deliveryLng < -180 || deliveryLng > 180 || !Array.isArray(rawItems)
       || rawItems.length < 1 || rawItems.length > 20) {
     throw new HttpsError("invalid-argument", "ডেলিভারি ঠিকানা, ফোন নম্বর ও খাবারের তালিকা সঠিকভাবে দিন।");
   }
@@ -916,12 +921,13 @@ exports.placeFoodOrder = onCall(async (request) => {
   const customerRef = db.collection("foodCustomerProfiles").doc(uid);
   const merchantRef = db.collection("merchantProfiles").doc(merchantId);
   const orderRef = db.collection("foodOrders").doc();
+  const registryRef = db.collection("platformConfig").doc("countryServiceRegistry");
   let orderTotal = 0;
   let merchantName = "";
   const lineItems = [];
 
   await db.runTransaction(async (tx) => {
-    const [customerSnap, merchantSnap] = await Promise.all([tx.get(customerRef), tx.get(merchantRef)]);
+    const [customerSnap, merchantSnap, registrySnap] = await Promise.all([\n      tx.get(customerRef), tx.get(merchantRef), tx.get(registryRef)\n    ]);\n    if (!registrySnap.exists) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");\n    market = resolveOrderMarketForPoint(registrySnap.data(), "food", deliveryLat, deliveryLng);\n    if (!market.allowed) throw new HttpsError("failed-precondition", "এই Delivery Location-এ Food Service চালু নেই (" + market.reason + ")।");
     if (!customerSnap.exists || customerSnap.data().role !== "food_customer") {
       throw new HttpsError("permission-denied", "Food Customer অ্যাকাউন্ট প্রয়োজন।");
     }
@@ -976,7 +982,7 @@ exports.placeFoodOrder = onCall(async (request) => {
     });
   });
 
-  return { success: true, orderId: orderRef.id, subtotal: orderTotal, status: "pending" };
+  return { success: true, orderId: orderRef.id, subtotal: orderTotal, status: "pending",\n    countryCode: market.countryCode, serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode };
 });
 
 /**
