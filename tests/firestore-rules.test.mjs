@@ -16,10 +16,11 @@ before(async () => {
     const admins = [
       ["ride-user", "ride"], ["food-user", "food"],
       ["food-rider-user", "food_rider"], ["parcel-user", "parcel"],
-      ["support-user", "support"], ["system-user", "system"]
+      ["support-user", "support", "active"], ["system-user", "system", "active"],
+      ["inactive-ride-user", "ride", "disabled"]
     ];
-    for (const [uid, role] of admins) {
-      await setDoc(doc(db, "adminAccounts", uid), { uid, role, status: "active" });
+    for (const [uid, role, status = "active"] of admins) {
+      await setDoc(doc(db, "adminAccounts", uid), { uid, role, status });
     }
     await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved" });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
@@ -95,4 +96,38 @@ test("Super Admin can read cross-division operational collections", async () => 
   await assertSucceeds(getDoc(doc(superDb, "driverApplications", "driver-1")));
   await assertSucceeds(getDoc(doc(superDb, "foodCustomerProfiles", "food-customer-1")));
   await assertSucceeds(getDoc(doc(superDb, "parcelOrders", "parcel-order-1")));
+});
+
+
+// Additional negative-path checks: disabled accounts, identity boundaries,
+// customer inbox privacy, and approved-rider assignment boundaries.
+test("Disabled Ride Admin cannot read Ride applications", async () => {
+  const db = env.authenticatedContext("inactive-ride-user").firestore();
+  await assertFails(getDoc(doc(db, "driverApplications", "driver-1")));
+});
+
+test("A user cannot grant themselves an Admin role", async () => {
+  const db = env.authenticatedContext("ordinary-user").firestore();
+  await assertFails(setDoc(doc(db, "adminAccounts", "ordinary-user"), {
+    uid: "ordinary-user", role: "ride", status: "active"
+  }));
+});
+
+test("Customer can read own Inbox message", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  await assertSucceeds(getDoc(doc(db, "customerInbox", "customer-1", "messages", "customer-message")));
+});
+
+test("Customer cannot read another customer's Inbox message", async () => {
+  const db = env.authenticatedContext("other-customer").firestore();
+  await assertFails(getDoc(doc(db, "customerInbox", "customer-1", "messages", "customer-message")));
+});
+
+test("Unassigned Parcel Rider cannot read a pending Parcel order", async () => {
+  const db = env.authenticatedContext("parcel-rider-1").firestore();
+  await assertFails(getDoc(doc(db, "parcelOrders", "parcel-order-1")));
+});
+
+test("Parcel Admin cannot read Food wallet ledger", async () => {
+  await assertFails(getDoc(doc(dbByRole.parcel, "foodWalletTransactions", "fee-1")));
 });
