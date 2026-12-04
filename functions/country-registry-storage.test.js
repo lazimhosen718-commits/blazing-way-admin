@@ -87,6 +87,6 @@ test("migrates legacy registry by writing country shards and root pointer atomic
   assert.equal(root.schemaVersion, 2);
   assert.deepEqual(root.countryCodes, Object.keys(legacy.countries).sort());
   assert.deepEqual(store.get("platformConfig/countryServiceRegistryCountries/items/A0").country, legacy.countries.A0);
-  assert.equal(store.get("platformConfig/countryServiceRegistryBackups/items/v1-migration-1").backupSchemaVersion, 1);
+  assert.equal(store.get("platformConfig/countryServiceRegistryBackups/items/v1-migration-1").schemaVersion, 1);
   assert.deepEqual(store.get("platformConfig/countryServiceRegistryBackups/items/v1-migration-1").countries, legacy.countries);
 });
