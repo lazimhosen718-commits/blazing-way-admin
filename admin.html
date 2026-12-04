@@ -538,7 +538,7 @@ function loadGlobalOperationsControl(){
   const c=snapshot.exists()?snapshot.data():{};
   $("globalPlatformEnabled").checked=c.platformEnabled!==false;
   $("globalEmergencyStop").checked=c.emergencyStop===true;
-  const keys={globalBikeRide:"bike_ride",globalCarRide:"car_ride",globalFood:"food",globalFoodDelivery:"food_delivery",globalParcel:"parcel",globalBusinessDelivery:"business_delivery",globalEmergencyMedicine:"emergency_medicine",globalEmergencyGrocery:"emergency_grocery",globalEmergencyProducts:"emergency_products"};
+  const keys={globalBikeRide:"bike_ride",globalCarRide:"car_ride",globalFood:"food",globalFoodDelivery:"food_delivery",globalParcel:"parcel",globalBusinessDelivery:"business_delivery"};
   Object.entries(keys).forEach(([id,key])=>{$(id).checked=!(c.serviceEnabled&&c.serviceEnabled[key]===false);});
   $("globalOperationsMessage").textContent="Global Control-এর বর্তমান অবস্থা Firebase থেকে লোড হয়েছে।";
  },error=>{$("globalOperationsMessage").textContent="Global Control পড়া যায়নি: "+(error.message||error.code);});
