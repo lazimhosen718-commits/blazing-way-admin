@@ -10,7 +10,7 @@ Static review of the Super Admin dashboard, Firestore Rules, Admin scope callabl
 2. **Parcel/Business Delivery assignment:** Parcel Admin assignment now requires a matching server-stamped 'parcel' or 'business_delivery' market tuple. Rider self-service state transitions remain separate.
 3. **Unscoped personal and financial records:** Role-only access to driver applications/presence, passenger profiles/wallets, deposit and payout records, Food customer/merchant/rider profiles, Food wallets/ledger/events, and Parcel Rider profiles has been closed to Service Admins. Super Admin retains full access; customers/providers retain their own-record access where applicable.
 4. **Support Inbox:** Support Admin collection-wide access has been closed while conversations lack trusted country/service/area metadata. Customer self-access and Super Admin access remain. A scoped support workflow must be added before Support Admins receive inbox access.
-5. **Admin scope assignment:** setServiceAdminAccessScope now checks the normalized scope against the server-managed Country Registry. Every assigned country, service, and area must exist and be active; missing, invalid, planned, paused, or service-incompatible entries fail closed. Scope changes remain Super Admin-only and audited.
+5. **Admin scope assignment:** setServiceAdminAccessScope now checks the normalized scope against the server-managed Country Registry. Every assigned country, service, and area must exist and be active; missing, invalid, planned, paused, or service-incompatible entries fail closed. Scope changes remain Super Admin-only; account/scope validation, registry snapshot reads, scope update and append-only audit record now commit in one Firestore transaction.
 
 ## Important operational consequence
 
@@ -35,7 +35,7 @@ Current country/area draft records are not active launch areas. Do not assign a 
 - Admin Dashboard JavaScript syntax: **passed** (GitHub Actions run 47392034382).
 - Cloud Functions dependency audit: **0 advisories** (GitHub Actions run 47392034367).
 - Root dependency audit: **15 Moderate, 0 High, 0 Critical**; job remains failed (same run).
-- Add callable-level Firebase Emulator tests for scope assignment, registry migration, audit atomicity, concurrent changes, and rollback.
+- Add callable-level Firebase Emulator tests for scope assignment, registry migration, audit atomicity, concurrent changes, and rollback. The scope grant + audit write is now transactionally atomic in code, but still needs callable-level Emulator coverage.
 - Add server-stamped market metadata and scoped queries for driver applications/presence, passenger and provider profiles, wallets, payments, deposits, Food profiles/ledger, Parcel Rider profiles, and Support conversations.
 - Add scoped support-inbox read/reply callable or trusted metadata and corresponding Rules.
 - Complete browser end-to-end tests and verify deployed Firebase Rules/Functions versions.
