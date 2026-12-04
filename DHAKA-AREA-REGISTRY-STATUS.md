@@ -12,11 +12,13 @@ The draft market plan covers both Dhaka North City Corporation (DNCC) and Dhaka 
 
 - A Bangladesh Gazette notice dated 21 July 2026 records the division of DNCC Ward 15 into Ward 15 and Ward 55 (reference: 46.00.0000.070.22.265.12(অংশ-1)-672).
 - DNCC's official notice dated 4 November 2026 describes a *preliminary proposal* to split Ward 2 and create proposed Ward 56. It invited objections or suggestions through 15 November 2026. This notice alone does not establish that Ward 56 is finally approved or operational.
+- DNCC's follow-up public notice dated 8 November 2026 (memo 46.10.0000.020.55.001.26-133) publishes a *preliminary boundary schedule* for the proposed Ward 2 and proposed Ward 56, including mouza/block lists and descriptive north/south/east/west limits. It states that objections/suggestions were due by 15 November 2026. The published schedule and attached 1:8500 base map are useful for administrative review, but the notice is still explicitly preliminary; a final Government/DNCC order and authoritative GIS polygon package have not been verified.
 - Therefore, use Ward 55 as a gazetted administrative change, but keep Ward 56 in proposed/draft status until the final order and boundary schedule are verified.
 - DNCC's older administrative map lists 54 wards and 10 zones. It predates the 2026 changes and must not be treated as a complete current ward register.
 
 Sources:
 - DNCC notice, 4 Nov 2026: https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dncc/2026/10/942f2b00-1625-4bc2-8667-473c3c3a2a82.pdf
+- DNCC notice and preliminary Ward 2 / Ward 56 boundary schedule, 8 Nov 2026, same official PDF, page 2: https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dncc/2026/10/942f2b00-1625-4bc2-8667-473c3c3a2a82.pdf#page=2
 - DNCC older administrative map: https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dncc/2024/12/bbb660576ab842a3a47475713bedfe69.pdf
 - Gazette reference for Ward 55 is indexed by the Local Government Division record: https://www.bdpolicylab.com/twin/o/Body/51
 
