@@ -925,9 +925,15 @@ exports.placeFoodOrder = onCall(async (request) => {
   let orderTotal = 0;
   let merchantName = "";
   const lineItems = [];
+  let market;
 
   await db.runTransaction(async (tx) => {
-    const [customerSnap, merchantSnap, registrySnap] = await Promise.all([\n      tx.get(customerRef), tx.get(merchantRef), tx.get(registryRef)\n    ]);\n    if (!registrySnap.exists) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");\n    market = resolveOrderMarketForPoint(registrySnap.data(), "food", deliveryLat, deliveryLng);\n    if (!market.allowed) throw new HttpsError("failed-precondition", "এই Delivery Location-এ Food Service চালু নেই (" + market.reason + ")।");
+    const [customerSnap, merchantSnap, registrySnap] = await Promise.all([
+      tx.get(customerRef), tx.get(merchantRef), tx.get(registryRef)
+    ]);
+    if (!registrySnap.exists) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
+    market = resolveOrderMarketForPoint(registrySnap.data(), "food", deliveryLat, deliveryLng);
+    if (!market.allowed) throw new HttpsError("failed-precondition", "এই Delivery Location-এ Food Service চালু নেই (" + market.reason + ")।");
     if (!customerSnap.exists || customerSnap.data().role !== "food_customer") {
       throw new HttpsError("permission-denied", "Food Customer অ্যাকাউন্ট প্রয়োজন।");
     }
