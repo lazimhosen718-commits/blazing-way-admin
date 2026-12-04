@@ -54,7 +54,7 @@ keytool -list -v \
 ## ৩) Base64 Secret তৈরি করুন
 
 ```bash
-base64 -i blazing-way-customer-release.p12 | tr -d '\n' > keystore.base64.txt
+base64 blazing-way-customer-release.p12 | tr -d '\n' > keystore.base64.txt
 ```
 
 `keystore.base64.txt`-এর সম্পূর্ণ লেখা কপি করুন। এটি গোপন signing material—কোনো chat, email, issue, commit বা repository file-এ দেবেন না।
