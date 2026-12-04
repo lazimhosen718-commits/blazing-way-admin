@@ -2,8 +2,7 @@
 
 const VALID_SERVICE_KEYS = Object.freeze([
   "bike_ride", "car_ride", "food", "food_delivery", "parcel",
-  "business_delivery", "emergency_medicine", "emergency_grocery",
-  "emergency_products", "customer_support", "system"
+  "business_delivery", "customer_support", "system"
 ]);
 
 function getPlatformServiceDecision(control, serviceKey) {
