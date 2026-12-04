@@ -177,3 +177,44 @@ Then wait until the `messages / senderRole / Collection group / Ascending` index
 - Added upper bounds of 500 total service areas and 20,000 polygon vertices across the registry to reduce Firestore document-size risk.
 - Country registry document write and its Admin audit record now occur in a single Firestore transaction.
 - Added regression tests for normalized launch gates and service-specific area coverage. These are committed; execution in GitHub Actions has still not been confirmed.
+
+
+## Admin Dashboard query and Firestore role-boundary audit (2026-12-04)
+
+Reviewed the current `main` versions of `admin.html`, `firestore.rules`, and `functions/order-market-scope.js`. This is a static source audit only; it is not a Firebase Emulator test and does not prove the currently published Firebase Rules match GitHub.
+
+### Dashboard query inventory
+
+- Ride Admin / Super Admin: reads `driverApplications`, online `driverPresence`, `rideBookings`, `driverPayments`, `depositRequests`, `platformSettings/rideCommission`, and completed/approved Ride records used for payment calculations.
+- Food Admin / Super Admin: reads `foodCustomerProfiles`, `merchantProfiles`, `foodOrders`, `merchantWallets`, `foodRiderWallets`, and `foodWalletTransactions`.
+- Food Rider Admin / Super Admin: reads `foodRiderProfiles` and `foodOrders`.
+- Parcel Admin / Super Admin: reads `parcelRiderProfiles`, `parcelOrders`, and `businessDeliveryOrders`.
+- Support Admin / Super Admin: reads the customer-authored `messages` collection-group query and replies under the individual customer's `customerInbox/{uid}/messages` path.
+- Super Admin only: reads `adminAccounts`, `platformOffers`, and private Ride commission / Ride operations settings; publishes and edits offers.
+
+### Positive source-level findings
+
+- Dashboard role visibility and loader invocation are gated by the active Admin's single primary role; Super Admin is separately recognized by the fixed UID.
+- Firestore Rules use active `adminAccounts/{uid}` role checks and a default-deny catch-all.
+- Ride, Food, Food Rider, Parcel, and Support collection rules are separated by role. Food Rider Admin is intentionally allowed to read Food Orders and manage Food Rider profiles; Food Wallet ledgers remain Food Admin-only.
+- Parcel order reads and assignment updates are limited to Super Admin / Parcel Admin, the owning customer, and the assigned approved Parcel Rider as appropriate.
+- Customer Support collection-group reads are restricted to Super Admin / Support Admin and customer-authored messages.
+- No direct cross-division Admin read permission was identified in the inspected explicit collection matches. This is a static review, not proof from execution.
+
+### Launch-blocking findings
+
+1. **Country / Service / Area scope is not enforced.** Dashboard order listeners still query entire collections without country/service/area equality constraints. `buildAdminOrderQueryScopes` and `getOrderAdminScopeDecision` exist but are not wired into the Admin UI, trusted order creation, or Firestore Rules. The scope editor itself warns that saved scope is storage-only. Do not treat assigned scope as an access-control boundary.
+2. **Legacy order metadata is absent.** Existing Parcel and Business Delivery client writes, and the current Food order schema, do not carry trusted server-stamped market metadata. Existing records must not be assigned country/service/area values by guessing from address text or user preferences.
+3. **System Admin has no dedicated dashboard loader/panel in the current role visibility map.** The role can pass the generic Admin login gate, but no System-specific section is shown or loaded. Define its exact responsibilities before treating that role as operational.
+4. **Support Inbox availability depends on the collection-group index being enabled in the live Firebase project.** The repository index declaration alone does not prove live readiness.
+5. **Rules and Functions deployment state remains unverified.** The inspected source is in GitHub. Do not infer that it is published to Firebase.
+
+### Safe next implementation sequence
+
+- Keep existing production query paths unchanged until a trusted market-metadata migration and server-side order creation path are ready.
+- Add role-by-role Firebase Emulator tests for read/write denial across Ride, Food, Food Rider, Parcel, Support, System, and Super Admin.
+- Define System Admin scope explicitly; until then, do not grant it operational data access.
+- Implement server-stamped market metadata and constrained query paths as one coordinated migration; reject legacy/unverified records from scoped Service Admin access without disrupting the Super Admin's controlled legacy-review path.
+- Only after emulator/staging tests and explicit owner approval, publish Firestore Rules or deploy Functions.
+
+**Audit conclusion:** The current source has meaningful division-level role separation, but country/service/area restrictions are not live enforcement, System Admin's dashboard role is incomplete, and no emulator/staging proof or live Firebase deployment confirmation is available. The platform is not cleared for final launch.
