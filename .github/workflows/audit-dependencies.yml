@@ -50,7 +50,21 @@ jobs:
           const counts = report.metadata?.vulnerabilities || {};
           console.log('npm audit severity summary:', JSON.stringify(counts));
           for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
-            console.log(`- ${name}: severity=${item.severity}; direct=${item.isDirect}; fixAvailable=${JSON.stringify(item.fixAvailable)}`);
+            const installed = Object.entries(report.packages || {})
+              .filter(([path]) => path.endsWith(`node_modules/${name}`))
+              .map(([path, pkg]) => ({ path, version: pkg.version }));
+            const advisories = (item.via || []).map(entry => typeof entry === 'string'
+              ? { dependency: entry }
+              : { title: entry.title, url: entry.url, range: entry.range, severity: entry.severity, cwe: entry.cwe, cvss: entry.cvss?.score });
+            console.log(JSON.stringify({
+              package: name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              installed,
+              advisories,
+              fixAvailable: item.fixAvailable
+            }));
           }
           NODE
           if [ "$audit_exit" -ne 0 ]; then
