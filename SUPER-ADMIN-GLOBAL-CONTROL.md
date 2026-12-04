@@ -52,3 +52,7 @@ This global role does not disable authentication, immutable identity checks, ser
 ## Deployment state
 
 These changes are in draft PR #4 only. They have not been deployed to production Firebase. Do not merge or deploy until the latest Cloud Functions and Firestore Rules Emulator workflows pass, followed by end-to-end tests of global stop, per-service stop, restart, customer booking, dispatch, and safe handling of already-active work.
+
+## Current worldwide registry capacity limitation
+
+The current registry is still stored as one Firestore document at `platformConfig/countryServiceRegistry`. Its validator currently caps the registry at 100 countries, 500 total service areas, and 200 areas per country. This is a validation/storage ceiling, not a Super Admin access-scope restriction. It is not yet sufficient evidence of production readiness for all countries and all city wards worldwide. Before global rollout, migrate to a sharded country registry with a compact, trusted geographic country index, and test Firestore document-size limits and per-booking lookup cost. Do not bypass these limits by putting an oversized registry document into Firestore.
