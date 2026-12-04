@@ -193,58 +193,8 @@ service cloud.firestore {
         || (signedIn() && resource.data.passengerId == request.auth.uid)
         || (signedIn() && resource.data.driverId == request.auth.uid && isApprovedDriver(request.auth.uid));
 
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll([
-          'passengerId', 'pickup', 'destination', 'vehicleType',
-          'distanceKm', 'estimatedFare', 'status', 'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'passengerId', 'pickup', 'destination', 'vehicleType',
-          'distanceKm', 'estimatedFare', 'pickupLat', 'pickupLng',
-          'destinationLat', 'destinationLng', 'routeDistanceKm', 'status', 'createdAt'
-        ])
-        && (
-          (!('pickupLat' in request.resource.data) && !('pickupLng' in request.resource.data))
-          || (
-            request.resource.data.pickupLat is number
-            && request.resource.data.pickupLat >= -90
-            && request.resource.data.pickupLat <= 90
-            && request.resource.data.pickupLng is number
-            && request.resource.data.pickupLng >= -180
-            && request.resource.data.pickupLng <= 180
-          )
-        )
-        && (
-          (!('destinationLat' in request.resource.data) && !('destinationLng' in request.resource.data))
-          || (
-            request.resource.data.destinationLat is number
-            && request.resource.data.destinationLat >= -90
-            && request.resource.data.destinationLat <= 90
-            && request.resource.data.destinationLng is number
-            && request.resource.data.destinationLng >= -180
-            && request.resource.data.destinationLng <= 180
-          )
-        )
-        && (!('routeDistanceKm' in request.resource.data)
-          || (request.resource.data.routeDistanceKm is number
-            && request.resource.data.routeDistanceKm > 0
-            && request.resource.data.routeDistanceKm <= 200))
-        && request.resource.data.passengerId == request.auth.uid
-        && request.resource.data.pickup is string
-        && request.resource.data.pickup.size() >= 2
-        && request.resource.data.pickup.size() <= 300
-        && request.resource.data.destination is string
-        && request.resource.data.destination.size() >= 2
-        && request.resource.data.destination.size() <= 300
-        && request.resource.data.vehicleType in ['bike', 'car']
-        && request.resource.data.distanceKm is number
-        && request.resource.data.distanceKm > 0
-        && request.resource.data.distanceKm <= 200
-        && request.resource.data.estimatedFare is number
-        && request.resource.data.estimatedFare > 0
-        && request.resource.data.estimatedFare <= 50000
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
+      // Ride creation must use createRideBooking so pickup GPS and market metadata are server-verified.
+      allow create: if false;
 
       allow update: if isRideAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
