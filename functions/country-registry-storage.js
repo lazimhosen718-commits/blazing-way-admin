@@ -89,7 +89,7 @@ function validateShardSizes(registry) {
  * all reads in the transaction have completed. Root pointer is the commit
  * marker; removed countries are deleted in the same transaction.
  */
-async function writeCountryRegistryV2(tx, db, registry, actorUid, auditRef, action) {
+async function writeCountryRegistryV2(tx, db, registry, actorUid, auditRef, action, timestampFactory) {
   const loaded = await readCountryRegistry(tx, db);
   if (loaded.valid === false) throw new Error(loaded.reason);
   const sizeCheck = validateShardSizes(registry);
@@ -111,7 +111,7 @@ async function writeCountryRegistryV2(tx, db, registry, actorUid, auditRef, acti
     schemaVersion: 2,
     countryCodes: nextCodes,
     updatedBy: actorUid,
-    updatedAt: require("firebase-admin/firestore").FieldValue.serverTimestamp()
+    updatedAt: timestampFactory()
   });
   if (auditRef) {
     tx.create(auditRef, {
@@ -120,7 +120,7 @@ async function writeCountryRegistryV2(tx, db, registry, actorUid, auditRef, acti
       previousCountryCodes: previousCodes,
       countryCodes: nextCodes,
       schemaVersion: 2,
-      createdAt: require("firebase-admin/firestore").FieldValue.serverTimestamp()
+      createdAt: timestampFactory()
     });
   }
   return { previousCountryCodes: previousCodes, countryCodes: nextCodes, shardCount: nextCodes.length };
