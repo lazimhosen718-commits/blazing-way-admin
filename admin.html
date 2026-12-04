@@ -144,9 +144,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
   <label><input id="globalFoodDelivery" type="checkbox" checked> Food Delivery</label>
   <label><input id="globalParcel" type="checkbox" checked> Parcel</label>
   <label><input id="globalBusinessDelivery" type="checkbox" checked> Business Delivery</label>
-  <label><input id="globalEmergencyMedicine" type="checkbox" checked> Emergency Medicine</label>
-  <label><input id="globalEmergencyGrocery" type="checkbox" checked> Emergency Grocery</label>
-  <label><input id="globalEmergencyProducts" type="checkbox" checked> Emergency Products</label>
  </div>
  <button id="saveGlobalOperations" class="approveBtn">Global Control সংরক্ষণ করুন</button>
  <p id="globalOperationsMessage" class="small">Firebase থেকে Global Control লোড হচ্ছে...</p>
@@ -553,9 +550,6 @@ $("saveGlobalOperations").onclick=async()=>{
   bike_ride:$("globalBikeRide").checked,car_ride:$("globalCarRide").checked,
   food:$("globalFood").checked,food_delivery:$("globalFoodDelivery").checked,
   parcel:$("globalParcel").checked,business_delivery:$("globalBusinessDelivery").checked,
-  emergency_medicine:$("globalEmergencyMedicine").checked,
-  emergency_grocery:$("globalEmergencyGrocery").checked,
-  emergency_products:$("globalEmergencyProducts").checked
  };
  button.disabled=true;$("globalOperationsMessage").textContent="Global Control সংরক্ষণ হচ্ছে...";
  try{
