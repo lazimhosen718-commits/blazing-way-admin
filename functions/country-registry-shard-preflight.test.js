@@ -36,7 +36,7 @@ test("reports per-country size and counts without changing registry", () => {
 test("fails closed for malformed registry and invalid country records", () => {
   assert.equal(buildRegistryDryRunReport(null).reason, "registry_invalid");
   const bad = structuredClone(draft);
-  bad.countries.BD.currencyCode = "BAD";
+  bad.countries.BD.currencyCode = "BD";
   assert.equal(buildRegistryDryRunReport(bad).reason, "currency_invalid");
 });
 
