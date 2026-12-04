@@ -108,7 +108,7 @@ service cloud.firestore {
     // ---------------------------------------------------------
 
     match /driverApplications/{driverId} {
-      allow read: if isRideAdmin() || (signedIn() && request.auth.uid == driverId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == driverId);
 
       allow create: if signedIn()
         && request.auth.uid == driverId
@@ -128,7 +128,7 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.submittedAt == request.time;
 
-      allow update: if isRideAdmin()
+      allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
         && request.resource.data.status in ['approved', 'rejected']
         && request.resource.data.reviewedBy == request.auth.uid
@@ -166,7 +166,7 @@ service cloud.firestore {
     }
 
     match /passengerProfiles/{passengerId} {
-      allow read: if isRideAdmin() || (signedIn() && request.auth.uid == passengerId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == passengerId);
 
       allow create: if signedIn()
         && request.auth.uid == passengerId
@@ -196,7 +196,10 @@ service cloud.firestore {
       // Ride creation must use createRideBooking so pickup GPS and market metadata are server-verified.
       allow create: if false;
 
-      allow update: if isRideAdmin()
+      allow update: if (isSuperAdmin() || (isRideAdmin() && (
+          (resource.data.vehicleType == 'bike' && hasAdminOrderMarketScope('bike_ride'))
+          || (resource.data.vehicleType == 'car' && hasAdminOrderMarketScope('car_ride'))
+        )))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'driverId', 'assignedAt', 'driverName', 'driverPhone'
         ])
@@ -239,9 +242,9 @@ service cloud.firestore {
     }
 
     match /driverPayments/{paymentId} {
-      allow read: if isRideAdmin() || (signedIn() && resource.data.driverId == request.auth.uid);
+      allow read: if isSuperAdmin() || (signedIn() && resource.data.driverId == request.auth.uid);
 
-      allow create: if isRideAdmin()
+      allow create: if isSuperAdmin()
         && request.resource.data.keys().hasAll([
           'driverId', 'driverName', 'amount', 'method', 'reference',
           'paidAt', 'recordedBy', 'createdAt'
@@ -268,13 +271,13 @@ service cloud.firestore {
     match /passengerWallets/{passengerId} {
       allow read: if isRideAdmin() || (signedIn() && request.auth.uid == passengerId);
 
-      allow create: if isRideAdmin()
+      allow create: if isSuperAdmin()
         && request.resource.data.keys().hasOnly(['balance', 'updatedAt'])
         && request.resource.data.balance is number
         && request.resource.data.balance >= 0
         && request.resource.data.updatedAt == request.time;
 
-      allow update: if isRideAdmin()
+      allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance', 'updatedAt'])
         && request.resource.data.balance is number
         && request.resource.data.balance >= 0
@@ -284,7 +287,7 @@ service cloud.firestore {
     }
 
     match /depositRequests/{requestId} {
-      allow read: if isRideAdmin() || (signedIn() && resource.data.passengerId == request.auth.uid);
+      allow read: if isSuperAdmin() || (signedIn() && resource.data.passengerId == request.auth.uid);
 
       allow create: if signedIn()
         && request.resource.data.keys().hasAll([
@@ -305,7 +308,7 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
 
-      allow update: if isRideAdmin()
+      allow update: if isSuperAdmin()
         && resource.data.status == 'pending'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
         && request.resource.data.status in ['approved', 'rejected']
@@ -316,7 +319,7 @@ service cloud.firestore {
     }
 
     match /walletTransactions/{transactionId} {
-      allow read: if isRideAdmin()
+      allow read: if isSuperAdmin()
         || (signedIn() && (
           resource.data.userId == request.auth.uid
           || resource.data.passengerId == request.auth.uid
@@ -350,12 +353,12 @@ service cloud.firestore {
     }
 
     match /withdrawalRequests/{requestId} {
-      allow read: if isRideAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow read: if isSuperAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
       allow create, update, delete: if false;
     }
 
     match /driverPayoutPreferences/{driverId} {
-      allow read: if isRideAdmin() || (signedIn() && request.auth.uid == driverId && isApprovedDriver(driverId));
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == driverId && isApprovedDriver(driverId));
       // Preferences are written only by the authenticated callable so account
       // destination changes are validated and timestamped server-side.
       allow create, update, delete: if false;
@@ -410,7 +413,7 @@ service cloud.firestore {
     // ---------------------------------------------------------
 
     match /foodCustomerProfiles/{customerId} {
-      allow read: if isFoodAdmin() || (signedIn() && request.auth.uid == customerId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == customerId);
 
       allow create: if signedIn()
         && request.auth.uid == customerId
@@ -429,7 +432,7 @@ service cloud.firestore {
     }
 
     match /merchantProfiles/{merchantId} {
-      allow read: if isFoodAdmin() || (signedIn() && request.auth.uid == merchantId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == merchantId);
 
       allow create: if signedIn()
         && request.auth.uid == merchantId
@@ -451,7 +454,7 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
 
-      allow update: if isFoodAdmin()
+      allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'reviewedBy', 'reviewedAt', 'adminNote'
         ])
@@ -463,7 +466,7 @@ service cloud.firestore {
     }
 
     match /foodRiderProfiles/{riderId} {
-      allow read: if isFoodAdmin() || isFoodRiderAdmin() || (signedIn() && request.auth.uid == riderId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == riderId);
 
       allow create: if signedIn()
         && request.auth.uid == riderId
@@ -483,7 +486,7 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
 
-      allow update: if (isFoodAdmin() || isFoodRiderAdmin())
+      allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'reviewedBy', 'reviewedAt', 'adminNote'
         ])
@@ -502,15 +505,15 @@ service cloud.firestore {
     // ---------------------------------------------------------
 
     match /merchantWallets/{merchantId} {
-      allow read: if isFoodAdmin() || (signedIn() && request.auth.uid == merchantId && isApprovedMerchant(merchantId));
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == merchantId && isApprovedMerchant(merchantId));
 
-      allow create: if isFoodAdmin()
+      allow create: if isSuperAdmin()
         && request.resource.data.keys().hasOnly(['balance', 'updatedAt'])
         && request.resource.data.balance is number
         && request.resource.data.balance >= 0
         && request.resource.data.updatedAt == request.time;
 
-      allow update: if isFoodAdmin()
+      allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance', 'updatedAt'])
         && request.resource.data.balance is number
         && request.resource.data.balance >= 0
@@ -520,7 +523,7 @@ service cloud.firestore {
     }
 
     match /foodRiderWallets/{riderId} {
-      allow read: if isFoodAdmin() || (signedIn() && request.auth.uid == riderId && isApprovedFoodRider(riderId));
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == riderId && isApprovedFoodRider(riderId));
 
       allow create: if isFoodAdmin()
         && request.resource.data.keys().hasOnly(['balance', 'updatedAt'])
@@ -562,14 +565,14 @@ service cloud.firestore {
     // Food wallet ledger is private to its owner and Admin.
     // Only trusted server code should create immutable fee/credit entries.
     match /foodWalletTransactions/{entryId} {
-      allow read: if isFoodAdmin()
+      allow read: if isSuperAdmin()
         || (signedIn() && resource.data.ownerId == request.auth.uid);
 
       allow create, update, delete: if false;
     }
 
     match /foodOrderEvents/{eventId} {
-      allow read: if (isFoodAdmin() || isFoodRiderAdmin())
+      allow read: if isSuperAdmin()
         || (signedIn() && resource.data.actorUid == request.auth.uid);
       allow create, update, delete: if false;
     }
@@ -578,7 +581,7 @@ service cloud.firestore {
 
     // PARCEL & BUSINESS DELIVERY — isolated from Ride and Food collections.
     match /parcelRiderProfiles/{riderId} {
-      allow read: if isSuperAdmin() || isParcelAdmin() || (signedIn() && request.auth.uid == riderId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == riderId);
       allow create: if signedIn() && request.auth.uid == riderId
         && request.resource.data.keys().hasAll(['uid','fullName','email','phone','role','status','createdAt'])
         && request.resource.data.keys().hasOnly(['uid','fullName','email','phone','role','status','createdAt'])
@@ -589,7 +592,7 @@ service cloud.firestore {
         && request.resource.data.role == 'parcel_rider'
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
-      allow update: if (isSuperAdmin() || isParcelAdmin())
+      allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedBy','reviewedAt','adminNote'])
         && request.resource.data.status in ['approved','rejected','suspended']
         && request.resource.data.reviewedBy == request.auth.uid
@@ -607,7 +610,7 @@ service cloud.firestore {
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
       allow update: if (
-          (isSuperAdmin() || isParcelAdmin())
+          (isSuperAdmin() || (isParcelAdmin() && hasAdminOrderMarketScope('parcel')))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
           && request.resource.data.assignedRiderId is string
@@ -639,7 +642,7 @@ service cloud.firestore {
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
       allow update: if (
-          (isSuperAdmin() || isParcelAdmin())
+          (isSuperAdmin() || (isParcelAdmin() && hasAdminOrderMarketScope('business_delivery')))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
           && request.resource.data.assignedRiderId is string
@@ -695,10 +698,10 @@ service cloud.firestore {
     // CUSTOMER INBOX: each customer can read only their own conversation.
     // Customers can send messages; Super Admin can send replies/announcements.
     match /customerInbox/{customerId}/messages/{messageId} {
-      allow read: if isSuperAdmin() || isSupportAdmin() || (signedIn() && request.auth.uid == customerId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == customerId);
 
       allow create: if (
-          (isSuperAdmin() || isSupportAdmin())
+          isSuperAdmin()
           && request.resource.data.senderUid == request.auth.uid
           && request.resource.data.senderRole == 'admin'
           && request.resource.data.keys().hasOnly(['senderUid', 'senderRole', 'body', 'read', 'createdAt'])
@@ -735,7 +738,7 @@ service cloud.firestore {
     // Firestore collectionGroup("messages") rules must match the collection ID.
     // Only authorized admins can read customer-authored messages through this query.
     match /{path=**}/messages/{messageId} {
-      allow read: if (isSuperAdmin() || isSupportAdmin()) && resource.data.senderRole == 'customer';
+      allow read: if isSuperAdmin() && resource.data.senderRole == 'customer';
     }
 
     // PRIVATE LOCALIZATION PREFERENCES: separate Customer and Rider settings.
