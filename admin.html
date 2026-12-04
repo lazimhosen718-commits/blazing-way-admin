@@ -768,9 +768,11 @@ onAuthStateChanged(auth,async user=>{
  if(stopFinanceApplications)stopFinanceApplications();
  if(stopFinanceBookings)stopFinanceBookings();
  if(stopRideOperationsSettings)stopRideOperationsSettings();
+ if(stopGlobalOperations)stopGlobalOperations();
  stopAdminAccounts=null;
  stopFinanceApplications=stopFinanceBookings=null;
  stopRideOperationsSettings=null;
+ stopGlobalOperations=null;
 
  availableDrivers=[];
  latestBookingDocs=[];
