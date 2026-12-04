@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, collection, getDocs, query, where, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, collection, getDocs, query, where, serverTimestamp, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "blazing-way-rules-test";
 let env;
@@ -37,6 +37,7 @@ before(async () => {
     await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
     await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
+    await setDoc(doc(db, "rideBookings", "ride-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core", serviceKey: "bike_ride", passengerId: "customer-1", vehicleType: "bike", driverId: null, status: "pending" });
     await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "parcel", customerId: "customer-1", assignedRiderId: null, status: "pending" });
     await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "business_delivery", customerId: "customer-1", assignedRiderId: null, status: "pending" });
     await setDoc(doc(db, "customerInbox", "customer-1", "messages", "customer-message"), { senderUid: "customer-1", senderRole: "customer", body: "Help", read: false });
@@ -55,17 +56,17 @@ after(async () => { if (env) await env.cleanup(); });
 
 const path = (db, collectionName, id) => doc(db, collectionName, id);
 const checks = [
-  ["Ride Admin reads Ride application", "ride", "driverApplications", "driver-1", true],
+  ["Ride Admin cannot read unscoped Ride application", "ride", "driverApplications", "driver-1", false],
   ["Ride Admin cannot read Food customer", "ride", "foodCustomerProfiles", "food-customer-1", false],
-  ["Food Admin reads Food customer", "food", "foodCustomerProfiles", "food-customer-1", true],
+  ["Food Admin cannot read unscoped Food customer profile", "food", "foodCustomerProfiles", "food-customer-1", false],
   ["Food Admin cannot read Ride application", "food", "driverApplications", "driver-1", false],
-  ["Food Rider Admin reads Food Rider profile", "food_rider", "foodRiderProfiles", "food-rider-1", true],
+  ["Food Rider Admin cannot read unscoped Food Rider profile", "food_rider", "foodRiderProfiles", "food-rider-1", false],
   ["Food Rider Admin reads Food order", "food_rider", "foodOrders", "food-rider-order-1", true],
   ["Food Rider Admin cannot read Food wallet", "food_rider", "merchantWallets", "merchant-1", false],
-  ["Food Admin reads Food wallet ledger", "food", "foodWalletTransactions", "fee-1", true],
+  ["Food Admin cannot read unscoped Food wallet ledger", "food", "foodWalletTransactions", "fee-1", false],
   ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
   ["Parcel Admin cannot read Ride application", "parcel", "driverApplications", "driver-1", false],
-  ["Support Admin reads customer Inbox message", "support", "customerInbox/customer-1/messages", "customer-message", true],
+  ["Support Admin cannot read unscoped customer Inbox message", "support", "customerInbox/customer-1/messages", "customer-message", false],
   ["Support Admin cannot read Ride application", "support", "driverApplications", "driver-1", false],
   ["System Admin has no operational customer data access", "system", "foodCustomerProfiles", "food-customer-1", false],
   ["System Admin has no Ride data access", "system", "driverApplications", "driver-1", false]
@@ -328,4 +329,50 @@ test("Super Admin can read a future collection without any country or service sc
   const result = await assertSucceeds(getDoc(doc(superDb, "futurePrivateCollection", "secret-record")));
   assert.equal(result.data().value, "visible-to-super-admin");
   await assertFails(getDoc(doc(serviceDb, "futurePrivateCollection", "secret-record")));
+});
+
+
+test("Ride Admin can update only a Ride booking inside its explicit server-stamped scope", async () => {
+  const ref = doc(dbByRole.ride, "rideBookings", "ride-order-1");
+  await assertSucceeds(updateDoc(ref, { status: "cancelled" }));
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideBookings", "legacy-ride"), {
+      passengerId: "customer-2", vehicleType: "bike", status: "pending"
+    });
+  });
+  await assertFails(updateDoc(doc(dbByRole.ride, "rideBookings", "legacy-ride"), { status: "cancelled" }));
+});
+
+test("Parcel Admin may assign only an order within its assigned market scope", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "parcelRiderProfiles", "approved-parcel-rider"), {
+      role: "parcel_rider", status: "approved"
+    });
+  });
+  await assertSucceeds(updateDoc(doc(dbByRole.parcel, "parcelOrders", "parcel-order-1"), {
+    status: "assigned", assignedRiderId: "approved-parcel-rider", assignedAt: serverTimestamp()
+  }));
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "parcelOrders", "outside-assignment"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
+      countryCode: "BD", currencyCode: "BDT", serviceAreaId: "chattogram", serviceKey: "parcel",
+      customerId: "customer-2", assignedRiderId: null, status: "pending"
+    });
+  });
+  await assertFails(updateDoc(doc(dbByRole.parcel, "parcelOrders", "outside-assignment"), {
+    status: "assigned", assignedRiderId: "approved-parcel-rider", assignedAt: serverTimestamp()
+  }));
+});
+
+test("Only Super Admin can read unscoped driver, passenger, wallet, merchant and support records", async () => {
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  for (const [db, collectionName, id] of [
+    [dbByRole.ride, "driverPresence", "driver-1"],
+    [dbByRole.ride, "passengerWallets", "customer-1"],
+    [dbByRole.food, "merchantWallets", "merchant-1"],
+    [dbByRole.food_rider, "foodRiderWallets", "food-rider-1"]
+  ]) {
+    await assertFails(getDoc(doc(db, collectionName, id)));
+    await assertSucceeds(getDoc(doc(superDb, collectionName, id)));
+  }
 });
