@@ -201,7 +201,9 @@ function normalizeCountryServiceRegistry(input) {
       if (gate.enabled && REQUIRED_LAUNCH_GATES.some((required) => launchGates[required] !== true)) {
         return deny("service_launch_gates_incomplete");
       }
-      if (gate.enabled && !serviceAreas.some((area) => area.status === "active")) {
+      if (gate.enabled && !serviceAreas.some((area) =>
+        area.status === "active" && Array.isArray(area.serviceKeys) && area.serviceKeys.includes(key)
+      )) {
         return deny("enabled_service_without_active_area");
       }
       services[key] = { enabled: gate.enabled, status: gate.status };
