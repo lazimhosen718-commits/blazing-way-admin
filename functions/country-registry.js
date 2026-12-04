@@ -146,7 +146,7 @@ function normalizeCountryServiceRegistry(input) {
     if (raw.status === "active" && REQUIRED_LAUNCH_GATES.some((gate) => launchGates[gate] !== true)) {
       return deny("country_launch_gates_incomplete");
     }
-    if (!Array.isArray(raw.serviceAreas) || raw.serviceAreas.length > 100) {
+    if (!Array.isArray(raw.serviceAreas) || raw.serviceAreas.length > 200) {
       return deny("service_areas_invalid");
     }
     totalServiceAreas += raw.serviceAreas.length;
