@@ -120,6 +120,15 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </div>
 
 
+
+<div class="card" id="countryRegistryControl">
+ <h2>🌍 Super Admin — Country & Service Registry</h2>
+ <p class="small">এখানে Super Admin যেকোনো Country, Service ও Area-এর planned/testing/active/paused অবস্থা নিয়ন্ত্রণ করতে পারবেন। Active Area-এর জন্য সঠিক সরকারি/যাচাইকৃত Polygon এবং সব Launch Gate পূরণ থাকা বাধ্যতামূলক। শুধু নাম লিখে কোনো এলাকা চালু করা যাবে না।</p>
+ <button id="loadCountryRegistry" class="approveBtn">বর্তমান Country Registry লোড করুন</button>
+ <textarea id="countryRegistryJson" rows="16" spellcheck="false" placeholder='{"countries":{}}' style="width:100%;margin-top:10px;font-family:monospace"></textarea>
+ <button id="saveCountryRegistry" class="approveBtn">Registry যাচাই করে সংরক্ষণ করুন</button>
+ <p id="countryRegistryMessage" class="small">Registry লোড করুন, তারপর প্রয়োজনীয় পরিবর্তন করুন।</p>
+</div>
 <div class="card" id="globalOperationsControl">
  <h2>🌐 Super Admin — Global Control Center</h2>
  <p class="small">শুধু নির্ধারিত Super Admin সব দেশ ও সব Service-এর Global Control পরিবর্তন করতে পারবেন। জরুরি বিরতি নতুন Booking ও Dispatch বন্ধ করবে; চলমান Ride/Delivery নিরাপদে শেষ করা এবং জরুরি সহায়তা চালু থাকবে।</p>
@@ -497,6 +506,35 @@ function loadRideCommissionSettings(){
 }
 
 
+
+async function loadCountryRegistryEditor(){
+ const status=$("countryRegistryMessage");
+ status.textContent="Country Registry লোড হচ্ছে...";
+ try{
+  const result=await httpsCallable(functions,"getCountryServiceRegistry")({});
+  $("countryRegistryJson").value=JSON.stringify(result.data.registry||{countries:{}},null,2);
+  status.textContent=result.data.exists?"বর্তমান Registry লোড হয়েছে। পরিবর্তনের আগে Backup কপি রাখুন।":"এখনো Registry নেই। যাচাইকৃত Country data ছাড়া Active করবেন না।";
+ }catch(error){status.textContent="Registry লোড হয়নি: "+(error.message||error.code);}
+}
+$("loadCountryRegistry").onclick=loadCountryRegistryEditor;
+$("saveCountryRegistry").onclick=async()=>{
+ const button=$("saveCountryRegistry"),status=$("countryRegistryMessage");
+ let registry;
+ try{registry=JSON.parse($("countryRegistryJson").value);}
+ catch(error){status.textContent="JSON ভুল: "+error.message;return;}
+ if(!registry||typeof registry!=="object"||!registry.countries||typeof registry.countries!=="object"){
+  status.textContent='Registry-তে "countries" object থাকতে হবে।';return;
+ }
+ if(!confirm("Country/Service Registry সার্ভারে যাচাই করে সংরক্ষণ করবেন? Active করার আগে Polygon, Payment, OTP ও Launch Gate যাচাই করুন।"))return;
+ button.disabled=true;status.textContent="Registry server-side validation চলছে...";
+ try{
+  const result=await httpsCallable(functions,"saveCountryServiceRegistry")(registry);
+  status.textContent="Registry সংরক্ষিত। Country: "+result.data.countryCodes.length+" | Audit Log তৈরি হয়েছে।";
+  await loadCountryRegistryEditor();
+ }catch(error){status.textContent="সংরক্ষণ হয়নি: "+(error.message||error.code);}
+ finally{button.disabled=false;}
+};
+
 function loadGlobalOperationsControl(){
  if(stopGlobalOperations)stopGlobalOperations();
  stopGlobalOperations=onSnapshot(doc(db,"platformSettings","globalOperations"),snapshot=>{
@@ -724,7 +762,7 @@ function applyAdminRoleVisibility(){
  const foodFinance=currentIsSuperAdmin||currentAdminRoles.includes("food");
 
  ["driverApplicationsSummary","passengerManagementSummary","rideMonitoringSummary","onlineDriversCard","driverApplicationsCard","rideBookingsCard"].forEach(id=>setCardVisible(id,ride));
- ["commissionSettings","rideOperationsSettings","globalOperationsControl","adminAccountManagement"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
+ ["commissionSettings","rideOperationsSettings","globalOperationsControl","countryRegistryControl","adminAccountManagement"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
  setCardVisible("driverPaymentManagement",rideFinance);
  setCardVisible("passengerDepositApproval",rideFinance);
  setCardVisible("foodDeliverySummary",currentIsSuperAdmin||food||foodRider);
@@ -823,7 +861,7 @@ onAuthStateChanged(auth,async user=>{
     });
    }
    if(currentIsSuperAdmin){
-    loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();loadGlobalOperationsControl();
+    loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();loadGlobalOperationsControl();loadCountryRegistryEditor();
     $("customerCommunicationAdmin").style.display="block";
     loadCustomerCommunicationAdmin();
     loadCustomerSupportInbox();
