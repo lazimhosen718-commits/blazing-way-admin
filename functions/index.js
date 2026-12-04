@@ -10,6 +10,7 @@ const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { resolveOrderMarketForPoint } = require("./order-market-scope");
+const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
 
 initializeApp();
 const db = getFirestore();
@@ -30,12 +31,14 @@ function requireUser(request) {
 async function assertPlatformServiceEnabled(serviceKey) {
   const snap = await db.collection("platformSettings").doc("globalOperations").get();
   if (!snap.exists) return;
-  const control = snap.data() || {};
-  if (control.platformEnabled === false || control.emergencyStop === true) {
-    throw new HttpsError("unavailable", "BLAZING-WAY-এ জরুরি বিরতি চালু আছে। নতুন Order/Dispatch সাময়িক বন্ধ।");
-  }
-  if (control.serviceEnabled && control.serviceEnabled[serviceKey] === false) {
-    throw new HttpsError("unavailable", "এই Service Super Admin সাময়িক বন্ধ রেখেছেন।");
+  const decision = getPlatformServiceDecision(snap.data() || {}, serviceKey);
+  if (!decision.allowed) {
+    const message = decision.reason === "global_emergency_stop"
+      ? "BLAZING-WAY-এ জরুরি বিরতি চালু আছে। নতুন Order/Dispatch সাময়িক বন্ধ।"
+      : decision.reason === "service_disabled"
+        ? "এই Service Super Admin সাময়িক বন্ধ রেখেছেন।"
+        : "Service identifier সঠিক নয়।";
+    throw new HttpsError("unavailable", message);
   }
 }
 
@@ -63,8 +66,7 @@ exports.updateGlobalPlatformControl = onCall(async (request) => {
   if (typeof input.platformEnabled !== "boolean" || typeof input.emergencyStop !== "boolean") {
     throw new HttpsError("invalid-argument", "Platform ও Emergency Stop-এর অবস্থা নির্বাচন করুন।");
   }
-  const allowed = ["bike_ride","car_ride","food","food_delivery","parcel","business_delivery",
-    "emergency_medicine","emergency_grocery","emergency_products","customer_support","system"];
+  const allowed = VALID_SERVICE_KEYS;
   const supplied = input.serviceEnabled || {};
   if (!supplied || typeof supplied !== "object" || Array.isArray(supplied) ||
       Object.keys(supplied).some(key => !allowed.includes(key) || typeof supplied[key] !== "boolean")) {
