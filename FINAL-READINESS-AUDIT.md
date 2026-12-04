@@ -241,3 +241,14 @@ Reviewed the current `main` versions of `admin.html`, `firestore.rules`, and `fu
 - GitHub Pages deployment run [47372049664](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47372049664) completed successfully. This confirms the repository's Pages workflow deployed the current `main` artifact; it does not prove Firebase Rules or Cloud Functions were deployed.
 - This remains a representative emulator suite, not exhaustive coverage of every collection/query/callable or country/service/area scope. The Admin market-scope enforcement blockers above remain open.
 - No Firebase production Rules publication, Cloud Functions deployment, data migration, or billing-plan change was performed.
+
+## Firestore Emulator expanded regression verification and Pages deployment (2026-12-04)
+
+- Expanded `tests/firestore-rules.test.mjs` with 10 additional negative/positive authorization cases covering customer wallet and wallet-transaction writes, Food wallet-ledger immutability, Food Rider Admin order-write denial, Parcel Rider self-assignment and invalid state skipping, active/inactive offers, own-user preferences, and driver-specific ride-offer reads.
+- GitHub Actions Firestore Security workflow run #5 completed successfully for commit `d123d3d421ddfcbfdd99b9ab2ebc6fc9ee5b3e00`: **36 tests passed, 0 failed** (Firestore Emulator; Node test runner).
+- GitHub Pages deployment workflow run #371 also completed successfully for that same commit.
+- Workflow links:
+  - Firestore Emulator tests: https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47373304619
+  - Pages deployment: https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47373304675
+- These checks validate the committed repository rules in the emulator and the Pages deployment workflow only. They do not prove that Firestore Rules or Cloud Functions are deployed to the live Firebase project, nor do they replace real-account/device tests.
+- No Firebase Rules publication, Functions deployment, billing-plan change, or production data mutation was performed.
