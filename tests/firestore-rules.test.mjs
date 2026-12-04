@@ -295,3 +295,12 @@ test("Customer cannot create Business Delivery orders directly; callable must st
     status: "pending", assignedRiderId: null, createdAt: new Date()
   }));
 });
+
+test("Customer cannot create Ride bookings directly; callable must stamp trusted market metadata", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  await assertFails(setDoc(doc(db, "rideBookings", "client-forged-ride"), {
+    passengerId: "customer-1", pickup: "Malibagh", destination: "Airport",
+    vehicleType: "bike", distanceKm: 12, estimatedFare: 180,
+    pickupLat: 23.75, pickupLng: 90.41, status: "pending", createdAt: new Date()
+  }));
+});
