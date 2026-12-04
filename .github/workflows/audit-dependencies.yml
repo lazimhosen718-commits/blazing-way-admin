@@ -1,0 +1,59 @@
+name: Audit BLAZING-WAY dependencies
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - 'functions/package.json'
+      - '.github/workflows/audit-dependencies.yml'
+  push:
+    branches: [main, security/market-scope-enforcement]
+    paths:
+      - 'package.json'
+      - 'functions/package.json'
+      - '.github/workflows/audit-dependencies.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: npm audit (root and Cloud Functions)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        working-directory: ['.', 'functions']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Generate ephemeral lockfile
+        working-directory: ${{ matrix.working-directory }}
+        run: npm install --package-lock-only --ignore-scripts --no-audit
+      - name: Run dependency audit and summarize findings
+        working-directory: ${{ matrix.working-directory }}
+        shell: bash
+        run: |
+          set +e
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json"
+          audit_exit=$?
+          set -e
+          node --input-type=module - "$RUNNER_TEMP/npm-audit.json" <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const counts = report.metadata?.vulnerabilities || {};
+          console.log('npm audit severity summary:', JSON.stringify(counts));
+          for (const [name, item] of Object.entries(report.vulnerabilities || {})) {
+            console.log(`- ${name}: severity=${item.severity}; direct=${item.isDirect}; fixAvailable=${JSON.stringify(item.fixAvailable)}`);
+          }
+          NODE
+          if [ "$audit_exit" -ne 0 ]; then
+            echo "::error::npm audit reported vulnerabilities; inspect the severity summary and package paths above."
+            exit "$audit_exit"
+          fi
