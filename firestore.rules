@@ -30,6 +30,27 @@ service cloud.firestore {
     function isFoodRiderAdmin() { return hasAdminRole('food_rider'); }
     function isParcelAdmin() { return hasAdminRole('parcel'); }
     function isSupportAdmin() { return hasAdminRole('support'); }
+    function hasAdminOrderMarketScope(serviceKey) {
+      let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
+      let account = get(adminPath).data;
+      return signedIn()
+        && exists(adminPath)
+        && account.status == 'active'
+        && account.accessScope is map
+        && account.accessScope.countryCodes is list
+        && account.accessScope.serviceKeys is list
+        && account.accessScope.serviceAreas is map
+        && request.resource == null
+        && resource.data.marketMetadataVersion == 1
+        && resource.data.marketMetadataSource == 'server_registry'
+        && resource.data.marketMetadataResolvedAt is timestamp
+        && resource.data.countryCode is string
+        && resource.data.countryCode in account.accessScope.countryCodes
+        && serviceKey in account.accessScope.serviceKeys
+        && resource.data.serviceKey == serviceKey
+        && resource.data.serviceAreaId is string
+        && resource.data.serviceAreaId in account.accessScope.serviceAreas[resource.data.countryCode];
+    }
     function isApprovedParcelRider(riderId) {
       return signedIn() && request.auth.uid == riderId
         && exists(/databases/$(database)/documents/parcelRiderProfiles/$(riderId))
@@ -166,7 +187,11 @@ service cloud.firestore {
     }
 
     match /rideBookings/{bookingId} {
-      allow read: if isRideAdmin()
+      allow read: if isSuperAdmin()
+        || (isRideAdmin() && (
+          (resource.data.vehicleType == 'bike' && hasAdminOrderMarketScope('bike_ride'))
+          || (resource.data.vehicleType == 'car' && hasAdminOrderMarketScope('car_ride'))
+        ))
         || (signedIn() && resource.data.passengerId == request.auth.uid)
         || (signedIn() && resource.data.driverId == request.auth.uid && isApprovedDriver(request.auth.uid));
 
@@ -575,7 +600,9 @@ service cloud.firestore {
     // assigned approved rider, and Admin. Writes are intentionally closed
     // until the production order schema and server-side fee transaction exist.
     match /foodOrders/{orderId} {
-      allow read: if (isFoodAdmin() || isFoodRiderAdmin())
+      allow read: if isSuperAdmin()
+        || (isFoodAdmin() && hasAdminOrderMarketScope('food'))
+        || (isFoodRiderAdmin() && hasAdminOrderMarketScope('food_delivery'))
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.merchantId == request.auth.uid && isApprovedMerchant(request.auth.uid))
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedFoodRider(request.auth.uid))
@@ -635,7 +662,8 @@ service cloud.firestore {
         && request.resource.data.parcelDescription is string && request.resource.data.parcelDescription.size() >= 2
         && request.resource.data.status == 'pending' && request.resource.data.assignedRiderId == null
         && request.resource.data.createdAt == request.time;
-      allow read: if isSuperAdmin() || isParcelAdmin()
+      allow read: if isSuperAdmin()
+        || (isParcelAdmin() && hasAdminOrderMarketScope('parcel'))
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
       // Admins may only assign/reassign an order to an approved Parcel Rider.
@@ -676,7 +704,8 @@ service cloud.firestore {
         && request.resource.data.productDescription is string && request.resource.data.productDescription.size() >= 2
         && request.resource.data.status == 'pending' && request.resource.data.assignedRiderId == null
         && request.resource.data.createdAt == request.time;
-      allow read: if isSuperAdmin() || isParcelAdmin()
+      allow read: if isSuperAdmin()
+        || (isParcelAdmin() && hasAdminOrderMarketScope('business_delivery'))
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
       // Admins may only assign/reassign an order to an approved Parcel Rider.
