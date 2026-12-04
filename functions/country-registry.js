@@ -21,11 +21,58 @@ const REQUIRED_LAUNCH_GATES = ["phoneVerification", "payments", "providerOnboard
 
 function validPolygon(polygon) {
   if (!Array.isArray(polygon) || polygon.length < 3 || polygon.length > 500) return false;
-  return polygon.every((point) =>
+  if (!polygon.every((point) =>
     Array.isArray(point) && point.length === 2 &&
     Number.isFinite(point[0]) && point[0] >= -180 && point[0] <= 180 &&
     Number.isFinite(point[1]) && point[1] >= -90 && point[1] <= 90
-  );
+  )) return false;
+
+  // Accept either an open ring or a GeoJSON-style ring whose last point
+  // repeats the first. Remove that closing duplicate for topology checks.
+  const points = polygon.slice();
+  const first = points[0], last = points[points.length - 1];
+  if (first[0] === last[0] && first[1] === last[1]) points.pop();
+  if (points.length < 3) return false;
+
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+  if (new Set(points.map((p) => p[0] + "," + p[1])).size < 3) return false;
+  for (let i = 0; i < points.length; i++) {
+    if (same(points[i], points[(i + 1) % points.length])) return false;
+  }
+
+  const cross = (a, b, c) =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const onSegment = (p, a, b) =>
+    Math.abs(cross(a, b, p)) <= 1e-10 &&
+    p[0] >= Math.min(a[0], b[0]) - 1e-10 && p[0] <= Math.max(a[0], b[0]) + 1e-10 &&
+    p[1] >= Math.min(a[1], b[1]) - 1e-10 && p[1] <= Math.max(a[1], b[1]) + 1e-10;
+  const intersects = (a, b, c, d) => {
+    const abC = cross(a, b, c), abD = cross(a, b, d);
+    const cdA = cross(c, d, a), cdB = cross(c, d, b);
+    if (((abC > 1e-10 && abD < -1e-10) || (abC < -1e-10 && abD > 1e-10)) &&
+        ((cdA > 1e-10 && cdB < -1e-10) || (cdA < -1e-10 && cdB > 1e-10))) return true;
+    return onSegment(c, a, b) || onSegment(d, a, b) ||
+      onSegment(a, c, d) || onSegment(b, c, d);
+  };
+
+  // Reject zero-area rings and intersections between non-adjacent edges.
+  let twiceArea = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    twiceArea += a[0] * b[1] - b[0] * a[1];
+  }
+  if (Math.abs(twiceArea) <= 1e-12) return false;
+
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    for (let j = i + 1; j < points.length; j++) {
+      // Adjacent edges share one legitimate endpoint.
+      if (j === i || j === (i + 1) % points.length || (j + 1) % points.length === i) continue;
+      const c = points[j], d = points[(j + 1) % points.length];
+      if (intersects(a, b, c, d)) return false;
+    }
+  }
+  return true;
 }
 
 /** Polygon points are [longitude, latitude]. Boundary points count as inside. */
