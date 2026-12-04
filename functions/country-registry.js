@@ -209,6 +209,16 @@ function normalizeCountryServiceRegistry(input) {
       services[key] = { enabled: gate.enabled, status: gate.status };
     }
 
+    // Final cross-record invariant: every enabled service must be covered by
+    // at least one active area. Keep this check after all records are normalized.
+    for (const [serviceKey, gate] of Object.entries(services)) {
+      if (gate.enabled && !serviceAreas.some((area) =>
+        area.status === "active" && area.serviceKeys.includes(serviceKey)
+      )) {
+        return deny("enabled_service_without_active_area");
+      }
+    }
+
     countries[code] = {
       countryCode: code,
       status: raw.status,
