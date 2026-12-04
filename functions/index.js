@@ -1459,44 +1459,51 @@ exports.setServiceAdminAccessScope = onCall(async (request) => {
   }
 
   const adminRef = db.collection("adminAccounts").doc(uid);
-  const adminSnap = await adminRef.get();
-  if (!adminSnap.exists) throw new HttpsError("not-found", "Admin account পাওয়া যায়নি।");
-  const admin = adminSnap.data();
-  if (admin.status !== "active" || !ADMIN_ROLES.includes(admin.role)) {
-    throw new HttpsError("failed-precondition", "শুধু সক্রিয় Service Admin-এর Scope নির্ধারণ করা যাবে।");
-  }
+  const auditRef = db.collection("adminAuditLogs").doc();
+  const proposedScope = request.data?.accessScope;
 
-  const normalized = normalizeAdminAccessScope(admin.role, request.data?.accessScope);
-  if (!normalized.valid) {
-    throw new HttpsError("invalid-argument", "Access Scope সঠিক নয়: " + normalized.reason);
-  }
+  // Read target account and the full registry snapshot, validate and write
+  // both the scope and its audit record in one transaction. A failed audit
+  // write can never leave an unaudited scope grant behind.
+  const result = await db.runTransaction(async (tx) => {
+    const adminSnap = await tx.get(adminRef);
+    if (!adminSnap.exists) throw new HttpsError("not-found", "Admin account পাওয়া যায়নি।");
+    const admin = adminSnap.data();
+    if (admin.status !== "active" || !ADMIN_ROLES.includes(admin.role)) {
+      throw new HttpsError("failed-precondition", "শুধু সক্রিয় Service Admin-এর Scope নির্ধারণ করা যাবে।");
+    }
 
-  // A valid-looking Area ID is not sufficient. Every scope tuple must exist
-  // as an active country, enabled service and active service area in the
-  // server-managed registry. Missing/invalid registry fails closed.
-  const loadedRegistry = await db.runTransaction(async (tx) => readCountryRegistry(tx, db));
-  if (!loadedRegistry.exists || loadedRegistry.valid === false) {
-    throw new HttpsError("failed-precondition", "Country Registry অনুপস্থিত বা অবৈধ; Admin Scope দেওয়া যাবে না।");
-  }
-  const registryDecision = validateAdminScopeAgainstRegistry(normalized.accessScope, loadedRegistry.registry);
-  if (!registryDecision.valid) {
-    throw new HttpsError("failed-precondition", "Registry-তে সক্রিয় Country/Service/Area পাওয়া যায়নি: " + registryDecision.reason);
-  }
+    const normalized = normalizeAdminAccessScope(admin.role, proposedScope);
+    if (!normalized.valid) {
+      throw new HttpsError("invalid-argument", "Access Scope সঠিক নয়: " + normalized.reason);
+    }
 
-  await adminRef.update({
-    accessScope: normalized.accessScope,
-    scopeUpdatedBy: actorUid,
-    scopeUpdatedAt: FieldValue.serverTimestamp()
+    const loadedRegistry = await readCountryRegistry(tx, db);
+    if (!loadedRegistry.exists || loadedRegistry.valid === false) {
+      throw new HttpsError("failed-precondition", "Country Registry অনুপস্থিত বা অবৈধ; Admin Scope দেওয়া যাবে না।");
+    }
+    const registryDecision = validateAdminScopeAgainstRegistry(normalized.accessScope, loadedRegistry.registry);
+    if (!registryDecision.valid) {
+      throw new HttpsError("failed-precondition", "Registry-তে সক্রিয় Country/Service/Area পাওয়া যায়নি: " + registryDecision.reason);
+    }
+
+    tx.update(adminRef, {
+      accessScope: normalized.accessScope,
+      scopeUpdatedBy: actorUid,
+      scopeUpdatedAt: FieldValue.serverTimestamp()
+    });
+    tx.create(auditRef, {
+      actorUid,
+      targetUid: uid,
+      action: "admin_access_scope_updated",
+      role: admin.role,
+      accessScope: normalized.accessScope,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    return { uid, role: admin.role, accessScope: normalized.accessScope };
   });
-  await db.collection("adminAuditLogs").add({
-    actorUid,
-    targetUid: uid,
-    action: "admin_access_scope_updated",
-    role: admin.role,
-    accessScope: normalized.accessScope,
-    createdAt: FieldValue.serverTimestamp()
-  });
-  return { success: true, uid, role: admin.role, accessScope: normalized.accessScope,
+
+  return { success: true, ...result,
     enforcementStatus: "read_scope_enforced_metadata_stamping_pending" };
 });
 
