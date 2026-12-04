@@ -218,3 +218,18 @@ Reviewed the current `main` versions of `admin.html`, `firestore.rules`, and `fu
 - Only after emulator/staging tests and explicit owner approval, publish Firestore Rules or deploy Functions.
 
 **Audit conclusion:** The current source has meaningful division-level role separation, but country/service/area restrictions are not live enforcement, System Admin's dashboard role is incomplete, and no emulator/staging proof or live Firebase deployment confirmation is available. The platform is not cleared for final launch.
+
+
+## System Admin boundary and Firestore Emulator test harness (2026-12-04)
+
+- Added a dedicated System Admin information panel to `admin.html`. It defines a restricted read-only future remit: technical health/diagnostics only, with no access to customer, driver, order, support, wallet, payment, commission, country/service activation, Admin management, or security-rule changes. The panel explicitly says live monitoring is not connected yet. It does not grant any new Firestore access.
+- Added root `package.json` with test-only dependencies and a `test:firestore-rules` command using Firebase Emulator Suite.
+- Configured Firestore Emulator port 8080 in `firebase.json`.
+- Added `tests/firestore-rules.test.mjs` with seeded role fixtures and allow/deny tests for Ride, Food, Food Rider, Parcel, Support, System, and Super Admin boundaries; also tests Admin account management, private commission settings, offer publishing, and audit log access.
+- Added `.github/workflows/validate-firestore-rules.yml` to run the suite on relevant pull requests and pushes to main.
+
+### Verification status
+- Test harness and workflow are committed to GitHub.
+- The emulator suite has **not yet been run in this environment**; no pass/fail result is claimed until GitHub Actions reports one.
+- The tests cover selected representative document reads and writes, not every collection, query shape, callable Function, or market-scope scenario. Additional coverage is still needed before launch.
+- No Firebase production Rules publication, Cloud Functions deployment, live data migration, or billing-plan change was performed.
