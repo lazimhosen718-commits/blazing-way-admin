@@ -3,9 +3,10 @@
 /**
  * Pure, fail-closed country/service eligibility checks.
  *
- * This module is intentionally not wired into existing order flows yet.
- * Existing Bangladesh records and direct-client order paths must be inventoried
- * and covered by regression tests before enforcement is enabled.
+ * This module is used by trusted Cloud Functions when creating Ride, Food,
+ * Parcel, and Business Delivery orders. Client-supplied market identifiers
+ * are never trusted; GPS resolution fails closed until an exact active area
+ * polygon and all country launch gates have been validated.
  */
 
 const COUNTRY_CODE = /^[A-Z]{2}$/;
