@@ -534,7 +534,6 @@ $("saveGlobalOperations").onclick=async()=>{
 
 function loadRideOperationsSettings(){
  if(stopRideOperationsSettings)stopRideOperationsSettings();
-  if(stopGlobalOperations)stopGlobalOperations();
  stopRideOperationsSettings=onSnapshot(doc(db,"platformSettings","rideOperations"),snapshot=>{
   const s=snapshot.exists()?snapshot.data():{};
   $("rideBikeBaseFare").value=s.bikeBaseFare??0;
