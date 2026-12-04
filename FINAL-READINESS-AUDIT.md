@@ -252,3 +252,18 @@ Reviewed the current `main` versions of `admin.html`, `firestore.rules`, and `fu
   - Pages deployment: https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47373304675
 - These checks validate the committed repository rules in the emulator and the Pages deployment workflow only. They do not prove that Firestore Rules or Cloud Functions are deployed to the live Firebase project, nor do they replace real-account/device tests.
 - No Firebase Rules publication, Functions deployment, billing-plan change, or production data mutation was performed.
+
+
+## Country / Service / Area validator regression fix (2026-12-04)
+
+- Corrected the Country Registry validation regression: every enabled service must be explicitly covered by at least one active Service Area; the affected fixture now uses a correctly configured service.
+- Implementation commit: `6a86c6506808133b91516faa5edf44dba94dd22e`.
+- Test fixture commit: `777dc6935a2780b79b814fb386279c71ae6ba497`.
+- Cloud Functions validation run #63 completed successfully: **50 tests passed, 0 failed, 0 skipped**. The run includes the formerly failing service-area validation cases and the Admin order-scope tests.
+- Pages deployment run #377 completed successfully for the test-fixture commit.
+- Links:
+  - Cloud Functions tests: https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47375148945
+  - Pages deployment: https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47375148931
+- This validates the repository's Node.js unit tests and static Pages artifact only. It does **not** connect scope helpers to live Admin dashboard queries, migrate order creation to trusted market metadata, test live Firestore Rules, or prove Firebase deployment.
+- The next launch blocker remains Admin market-scope enforcement. Existing Service Admin scope assignment is storage-only, and whole-collection Admin listeners must not be represented as safely scoped. A coordinated order-metadata + constrained-query + emulator/rules migration is still required.
+- No Firebase Rules publication, Cloud Functions deployment, live registry write, production data migration, or billing-plan change was performed.
