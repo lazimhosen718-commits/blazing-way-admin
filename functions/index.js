@@ -20,6 +20,25 @@ function requireUser(request) {
   if (!request.auth) throw new HttpsError("unauthenticated", "লগইন করুন।");
   return request.auth.uid;
 }
+
+/**
+ * Server-enforced global platform and per-service emergency controls.
+ * Missing config preserves the existing operating state; explicit false or
+ * emergencyStop=true blocks new intake/dispatch. Existing active jobs remain
+ * available for safe completion and emergency handling.
+ */
+async function assertPlatformServiceEnabled(serviceKey) {
+  const snap = await db.collection("platformSettings").doc("globalOperations").get();
+  if (!snap.exists) return;
+  const control = snap.data() || {};
+  if (control.platformEnabled === false || control.emergencyStop === true) {
+    throw new HttpsError("unavailable", "BLAZING-WAY-এ জরুরি বিরতি চালু আছে। নতুন Order/Dispatch সাময়িক বন্ধ।");
+  }
+  if (control.serviceEnabled && control.serviceEnabled[serviceKey] === false) {
+    throw new HttpsError("unavailable", "এই Service Super Admin সাময়িক বন্ধ রেখেছেন।");
+  }
+}
+
 function hashOtp(otp) {
   return crypto.createHash("sha256").update(String(otp)).digest("hex");
 }
@@ -33,6 +52,53 @@ function money(value) {
  * RIDE COMMISSION SETTINGS: only Super Admin can change the Bike and Car rates.
  * Rates are stored as fractions (1% = 0.01); the server reads them at settlement.
  */
+
+/**
+ * Global Super Admin kill switch and service controls.
+ * Only the immutable Super Admin UID can change these settings.
+ */
+exports.updateGlobalPlatformControl = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const input = request.data || {};
+  if (typeof input.platformEnabled !== "boolean" || typeof input.emergencyStop !== "boolean") {
+    throw new HttpsError("invalid-argument", "Platform ও Emergency Stop-এর অবস্থা নির্বাচন করুন।");
+  }
+  const allowed = ["bike_ride","car_ride","food","food_delivery","parcel","business_delivery",
+    "emergency_medicine","emergency_grocery","emergency_products","customer_support","system"];
+  const supplied = input.serviceEnabled || {};
+  if (!supplied || typeof supplied !== "object" || Array.isArray(supplied) ||
+      Object.keys(supplied).some(key => !allowed.includes(key) || typeof supplied[key] !== "boolean")) {
+    throw new HttpsError("invalid-argument", "Service Control-এর তথ্য সঠিক নয়।");
+  }
+  const ref = db.collection("platformSettings").doc("globalOperations");
+  const auditRef = db.collection("adminAuditLogs").doc();
+  const before = await ref.get();
+  const previous = before.exists ? before.data() : {};
+  const next = {
+    platformEnabled: input.platformEnabled,
+    emergencyStop: input.emergencyStop,
+    serviceEnabled: Object.fromEntries(allowed.map(key => [key,
+      Object.prototype.hasOwnProperty.call(supplied,key) ? supplied[key] :
+      (previous.serviceEnabled && typeof previous.serviceEnabled[key] === "boolean" ? previous.serviceEnabled[key] : true)
+    ])),
+    updatedBy: actorUid,
+    updatedAt: FieldValue.serverTimestamp()
+  };
+  await db.runTransaction(async tx => {
+    tx.set(ref, next);
+    tx.create(auditRef, {
+      actorUid, action: "global_platform_control_updated",
+      previous: { platformEnabled: previous.platformEnabled ?? true, emergencyStop: previous.emergencyStop ?? false,
+        serviceEnabled: previous.serviceEnabled || {} },
+      values: { platformEnabled: next.platformEnabled, emergencyStop: next.emergencyStop,
+        serviceEnabled: next.serviceEnabled },
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, control: { platformEnabled: next.platformEnabled,
+    emergencyStop: next.emergencyStop, serviceEnabled: next.serviceEnabled } };
+});
+
 exports.updateRideCommissionRates = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const bike = Number(request.data?.bike);
@@ -128,6 +194,7 @@ function rideDistanceKm(aLat,aLng,bLat,bLng) {
  */
 exports.createRideBooking = onCall(async (request) => {
   const uid = requireUser(request);
+  await assertPlatformServiceEnabled("bike_ride");
   const p = request.data || {};
   const pickup = String(p.pickup || "").trim();
   const destination = String(p.destination || "").trim();
@@ -171,6 +238,7 @@ exports.createRideBooking = onCall(async (request) => {
 
 exports.dispatchRideRequest = onCall(async (request) => {
   const passengerId = requireUser(request);
+  await assertPlatformServiceEnabled("bike_ride");
   const rideId = String(request.data?.rideId || "").trim();
   if (!rideId) throw new HttpsError("invalid-argument", "Ride ID প্রয়োজন।");
   const rideRef = db.collection("rideBookings").doc(rideId);
@@ -640,6 +708,7 @@ exports.requestWalletWithdrawal = onCall(async (request) => {
  * Client-supplied country/service/area identifiers are deliberately ignored.
  */
 async function createScopedDeliveryOrder(uid, serviceKey, collectionName, payload) {
+  await assertPlatformServiceEnabled(serviceKey);
   const latitude = Number(payload.pickupLat);
   const longitude = Number(payload.pickupLng);
   if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
@@ -1032,6 +1101,7 @@ exports.saveFoodMenuItem = onCall(async (request) => {
  */
 exports.placeFoodOrder = onCall(async (request) => {
   const uid = requireUser(request);
+  await assertPlatformServiceEnabled("food");
   const merchantId = String(request.data?.merchantId || "").trim();
   const deliveryAddress = String(request.data?.deliveryAddress || "").trim();
   const customerPhone = String(request.data?.customerPhone || "").trim();
