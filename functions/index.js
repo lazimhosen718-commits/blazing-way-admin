@@ -975,6 +975,15 @@ exports.placeFoodOrder = onCall(async (request) => {
       serviceChargePaid: false,
       serviceCharge: 0,
       deliveryAddress,
+      deliveryLat,
+      deliveryLng,
+      countryCode: market.countryCode,
+      serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId,
+      currencyCode: market.currencyCode,
+      marketMetadataVersion: market.marketMetadataVersion,
+      marketMetadataSource: market.marketMetadataSource,
+      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
       status: "pending",
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
@@ -988,7 +997,15 @@ exports.placeFoodOrder = onCall(async (request) => {
     });
   });
 
-  return { success: true, orderId: orderRef.id, subtotal: orderTotal, status: "pending",\n    countryCode: market.countryCode, serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode };
+  return {
+    success: true,
+    orderId: orderRef.id,
+    subtotal: orderTotal,
+    status: "pending",
+    countryCode: market.countryCode,
+    serviceAreaId: market.serviceAreaId,
+    currencyCode: market.currencyCode
+  };
 });
 
 /**
