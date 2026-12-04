@@ -752,25 +752,26 @@ function applyAdminRoleVisibility(){
  const food=currentIsSuperAdmin||currentAdminRoles.includes("food");
  const foodRider=currentIsSuperAdmin||currentAdminRoles.includes("food_rider");
  const parcel=currentIsSuperAdmin||currentAdminRoles.includes("parcel");
- const rideFinance=currentIsSuperAdmin||currentAdminRoles.includes("ride");
- const foodFinance=currentIsSuperAdmin||currentAdminRoles.includes("food");
 
- ["driverApplicationsSummary","passengerManagementSummary","rideMonitoringSummary","onlineDriversCard","driverApplicationsCard","rideBookingsCard"].forEach(id=>setCardVisible(id,ride));
+ // Until trusted market metadata exists on profiles, wallets, applications,
+ // deposits and support conversations, only Super Admin may open those panels.
+ ["driverApplicationsSummary","passengerManagementSummary","onlineDriversCard","driverApplicationsCard",
+  "driverPaymentManagement","passengerDepositApproval"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
+ setCardVisible("rideMonitoringSummary",ride);
+ setCardVisible("rideBookingsCard",ride);
  ["commissionSettings","rideOperationsSettings","globalOperationsControl","countryRegistryControl","adminAccountManagement"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
- setCardVisible("driverPaymentManagement",rideFinance);
- setCardVisible("passengerDepositApproval",rideFinance);
- setCardVisible("foodDeliverySummary",currentIsSuperAdmin||food||foodRider);
- setCardVisible("foodCustomerSummary",food);
- setCardVisible("merchantSummary",food);
- setCardVisible("foodRiderSummary",foodRider);
- setCardVisible("foodOrderSummary",food||foodRider);
- setCardVisible("foodCustomerManagement",food);
- setCardVisible("merchantManagement",food);
- setCardVisible("foodRiderManagement",foodRider);
- setCardVisible("foodOrderMonitoring",food||foodRider);
- setCardVisible("foodWalletReport",foodFinance);
- setCardVisible("parcelRiderManagement",parcel);
- setCardVisible("customerSupportInboxCard",currentIsSuperAdmin||currentAdminRoles.includes("support"));
+ setCardVisible("foodDeliverySummary",currentIsSuperAdmin);
+ setCardVisible("foodCustomerSummary",currentIsSuperAdmin);
+ setCardVisible("merchantSummary",currentIsSuperAdmin);
+ setCardVisible("foodRiderSummary",currentIsSuperAdmin);
+ setCardVisible("foodOrderSummary",currentIsSuperAdmin);
+ setCardVisible("foodCustomerManagement",currentIsSuperAdmin);
+ setCardVisible("merchantManagement",currentIsSuperAdmin);
+ setCardVisible("foodRiderManagement",currentIsSuperAdmin);
+ setCardVisible("foodOrderMonitoring",currentIsSuperAdmin||food||foodRider);
+ setCardVisible("foodWalletReport",currentIsSuperAdmin);
+ setCardVisible("parcelRiderManagement",currentIsSuperAdmin);
+ setCardVisible("customerSupportInboxCard",currentIsSuperAdmin);
  setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
  const welcome=document.querySelector("#dashboard > .card h2");
