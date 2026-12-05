@@ -9,7 +9,7 @@ Static review of the Super Admin dashboard, Firestore Rules, Admin scope callabl
 1. **Unscoped Ride writes:** Ride Admin previously had a role-only path to update any Ride booking. Admin updates now require either the immutable Super Admin identity or a Ride Admin with a matching server-stamped country/service/area tuple for the booking's vehicle type.
 2. **Parcel/Business Delivery assignment:** Parcel Admin assignment now requires a matching server-stamped 'parcel' or 'business_delivery' market tuple. Rider self-service state transitions remain separate.
 3. **Unscoped personal and financial records:** Role-only access to driver applications/presence, passenger profiles/wallets, deposit and payout records, Food customer/merchant/rider profiles, Food wallets/ledger/events, and Parcel Rider profiles has been closed to Service Admins. Super Admin retains full access; customers/providers retain their own-record access where applicable.
-4. **Support Inbox:** Support Admin collection-wide access has been closed while conversations lack trusted country/service/area metadata. Customer self-access and Super Admin access remain. A scoped support workflow must be added before Support Admins receive inbox access.
+4. **Support Tickets:** Legacy customer Inbox remains Super Admin-only. A separate Support Ticket workflow now stamps trusted market metadata from the verified order, limits Support Admin reads/replies to exact country/service/area scope, keeps customer access to their own tickets, and permits Super Admin global oversight. Ticket writes and replies go through server callables; direct client writes are denied.
 5. **Admin scope assignment:** setServiceAdminAccessScope now checks the normalized scope against the server-managed Country Registry. Every assigned country, service, and area must exist and be active; missing, invalid, planned, paused, or service-incompatible entries fail closed. Scope changes remain Super Admin-only; account/scope validation, registry snapshot reads, scope update and append-only audit record now commit in one Firestore transaction.
 
 ## Important operational consequence
@@ -30,15 +30,11 @@ Current country/area draft records are not active launch areas. Do not assign a 
 
 ## Still required before production
 
-- Updated Firestore Rules Emulator suite: **49/49 passed** (GitHub Actions run 47392034500).
-- Updated Cloud Functions test/syntax suite: **71/71 passed** (GitHub Actions run 47392034392).
-- Admin Dashboard JavaScript syntax: **passed** (GitHub Actions run 47392034382).
-- Cloud Functions dependency audit: **0 advisories** (GitHub Actions run 47392034367).
-- Root dependency audit: **15 Moderate, 0 High, 0 Critical**; job remains failed (same run).
+- Latest PR head `807a5147e1b21d5a161f7b73cd747312d36965e1`: Cloud Functions + Callable Admin Scope Emulator **PASS** (run 47556160900); Firestore Rules Emulator **PASS** (run 47556160930); Admin Dashboard JavaScript syntax **PASS** (run 47556160882); root and Functions dependency audits **PASS, 0 vulnerabilities** (run 47556160880).
 - Add callable-level Firebase Emulator tests for scope assignment, registry migration, audit atomicity, concurrent changes, and rollback. The scope grant + audit write is now transactionally atomic in code, but still needs callable-level Emulator coverage.
 - Add server-stamped market metadata and scoped queries for driver applications/presence, passenger and provider profiles, wallets, payments, deposits, Food profiles/ledger, Parcel Rider profiles, and Support conversations.
-- Add scoped support-inbox read/reply callable or trusted metadata and corresponding Rules.
+- Complete live browser end-to-end tests for Super Admin and scoped Support Admin login, ticket listing, reply, and out-of-scope denial. The callable and Rules emulator coverage now passes, but this is not a substitute for browser testing.
 - Complete browser end-to-end tests and verify deployed Firebase Rules/Functions versions.
-- Resolve the outstanding root dependency audit advisories.
+- Keep dependency audit clean and re-run it whenever package overrides or runtime dependencies change.
 
-**Deployment status:** No Firebase Rules publication, Cloud Functions deployment, production scope assignment, or Country Registry migration was performed as part of this review. PR remains Draft and unmerged.
+**Browser / deployment status:** Browser end-to-end login tests and verification of deployed Firebase Rules/Functions versions remain outstanding. No Firebase Rules publication, Cloud Functions deployment, production scope assignment, or Country Registry migration was performed. PR #4 remains Draft and unmerged.
