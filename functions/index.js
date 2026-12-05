@@ -1456,7 +1456,7 @@ exports.setServiceAdminAccessScope = onCall(async (request) => {
   const { assignServiceAdminAccessScope } = require("./admin-scope-assignment");
   return assignServiceAdminAccessScope({
     actorUid,
-    uid: String(request.data?.uid || "").trim(),
+    uid: request.data?.uid,
     proposedScope: request.data?.accessScope,
     db,
     FieldValue,
