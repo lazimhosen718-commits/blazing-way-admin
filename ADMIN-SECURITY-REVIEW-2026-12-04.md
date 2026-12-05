@@ -69,3 +69,19 @@ This addendum supersedes older test counts and outstanding-test notes above wher
 The newly tested sensitive collections remain intentionally fail-closed for Service Admins. No trusted market metadata migration or scoped financial/profile dashboard access was introduced in this commit. The Firestore Rules test proves direct document denial for seeded fixtures; it does not prove every possible query path or deployed project state.
 
 **Operational status remains unchanged:** PR #4 is Draft and unmerged. No Firebase deploy, production migration, scope assignment, or live backup restore was performed.
+
+## Validation addendum — 2026-12-06 (Wallet owner privacy)
+
+Commit `4c5ffe5677b9dc65d6d6f9a9b590d0b7ba1dcfdb` adds a wallet/payment access regression test using seeded emulator records. It verifies that the matching customer, driver, merchant, or Food Rider can read the corresponding own financial records; unrelated customer/driver identities are denied; all six Service Admin roles remain denied; and the immutable Super Admin retains access.
+
+All CI workflows for this exact commit completed successfully:
+
+- Firestore Rules Emulator: **PASS, 58/58 tests** — [run 47559627606](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559627606).
+- Cloud Functions syntax, ride settlement tests, and Callable Admin Scope Emulator: **PASS** — [run 47559627611](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559627611).
+- Admin Dashboard JavaScript validation: **PASS** — [run 47559627592](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559627592).
+- Root and Functions dependency audits: **PASS, 0 reported vulnerabilities in each audit** — [run 47559627591](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559627591).
+- Emulator-backed Playwright Browser E2E: **PASS, 10/10 tests** — [run 47559627597](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559627597).
+
+This commit adds test coverage only; it does not introduce trusted market metadata, new Service Admin financial access, a wallet migration, or new production callable endpoints. The owner-access checks exercise direct document reads with emulator fixtures; they do not certify all query shapes, payment workflows, provider ownership edge cases, or deployed Firebase configuration. Keep all financial records closed to Service Admins until a trusted server-side source, schema migration plan, exact scoped query design, callable authorization, audit events, and complete regression coverage are implemented.
+
+**Operational status:** PR #4 remains Draft and unmerged. No Firebase deploy, production migration, scope assignment, or live financial data change was performed.
