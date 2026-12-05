@@ -320,6 +320,56 @@ async function main() {
     .where("action", "==", "country_service_registry_saved_v2").get();
   assert.equal(saveAuditsAfterOversized.size, 2);
 
+  // Passenger deposit approval is Super Admin-only and atomically credits
+  // the wallet, records an immutable ledger entry, and writes an audit event.
+  await db.collection("passengerWallets").doc(CUSTOMER_UID).set({ balance: 50 });
+  await db.collection("depositRequests").doc("deposit-review-1").set({
+    passengerId: CUSTOMER_UID, amount: 100, method: "bKash",
+    transactionId: "EMULATOR-DEP-123", status: "pending",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  const deniedDepositReview = await call("reviewPassengerDeposit", otherToken, {
+    requestId: "deposit-review-1", status: "approved"
+  });
+  assert.equal(deniedDepositReview.status, 403);
+  assert.equal(deniedDepositReview.body.error?.status, "PERMISSION_DENIED");
+  const approvedDeposit = await call("reviewPassengerDeposit", superToken, {
+    requestId: "deposit-review-1", status: "approved"
+  });
+  assert.equal(approvedDeposit.status, 200, JSON.stringify(approvedDeposit.body));
+  assert.equal(approvedDeposit.body.result?.balance, 150);
+  const approvedWallet = await db.collection("passengerWallets").doc(CUSTOMER_UID).get();
+  assert.equal(approvedWallet.data().balance, 150);
+  const depositLedger = await db.collection("walletTransactions").doc("deposit-review-1").get();
+  assert.equal(depositLedger.exists, true);
+  assert.equal(depositLedger.data().amount, 100);
+  assert.equal(depositLedger.data().depositRequestId, "deposit-review-1");
+  const depositAudits = await db.collection("adminAuditLogs")
+    .where("action", "==", "passenger_deposit_reviewed")
+    .where("targetId", "==", "deposit-review-1").get();
+  assert.equal(depositAudits.size, 1);
+  const duplicateDepositReview = await call("reviewPassengerDeposit", superToken, {
+    requestId: "deposit-review-1", status: "approved"
+  });
+  assert.equal(duplicateDepositReview.status, 400);
+  assert.equal(duplicateDepositReview.body.error?.status, "FAILED_PRECONDITION");
+  const unchangedWallet = await db.collection("passengerWallets").doc(CUSTOMER_UID).get();
+  assert.equal(unchangedWallet.data().balance, 150);
+
+  await db.collection("depositRequests").doc("deposit-review-reject").set({
+    passengerId: CUSTOMER_UID, amount: 200, method: "Nagad",
+    transactionId: "EMULATOR-DEP-456", status: "pending",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  const rejectedDeposit = await call("reviewPassengerDeposit", superToken, {
+    requestId: "deposit-review-reject", status: "rejected"
+  });
+  assert.equal(rejectedDeposit.status, 200, JSON.stringify(rejectedDeposit.body));
+  assert.equal((await db.collection("passengerWallets").doc(CUSTOMER_UID).get()).data().balance, 150);
+  assert.equal((await db.collection("walletTransactions").doc("deposit-review-reject").get()).exists, false);
+  const rejectedDepositDoc = await db.collection("depositRequests").doc("deposit-review-reject").get();
+  assert.equal(rejectedDepositDoc.data().status, "rejected");
+
   // Backup-restore recovery drill: restore the exact pre-migration v1 payload
   // from the immutable backup in one emulator transaction. This is test-only
   // recovery validation; no public restore callable or production write is made.
