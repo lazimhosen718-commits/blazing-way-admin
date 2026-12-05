@@ -17,6 +17,7 @@ const SUPER_ADMIN_UID = "fINwRzYnqVUy6to1ZBvHzvACyqm1";
 const TARGET_UID = "food-admin-emulator";
 const OTHER_UID = "other-admin-emulator";
 const CUSTOMER_UID = "support-customer-emulator";
+const OUTSIDER_UID = "support-outsider-emulator";
 const PASSWORD = "EmulatorPass123!";
 
 if (!getApps().length) initializeApp({ projectId: PROJECT_ID });
@@ -35,6 +36,7 @@ async function seed() {
   await resetAuthUser(TARGET_UID, "food-admin@emulator.test");
   await resetAuthUser(OTHER_UID, "other-admin@emulator.test");
   await resetAuthUser(CUSTOMER_UID, "support-customer@emulator.test");
+  await resetAuthUser(OUTSIDER_UID, "support-outsider@emulator.test");
   await db.collection("adminAccounts").doc(TARGET_UID).set({
     uid: TARGET_UID, email: "food-admin@emulator.test", displayName: "Food Admin",
     role: "food", status: "active"
@@ -82,6 +84,7 @@ async function main() {
   const superToken = await idTokenFor("super-admin@emulator.test");
   const otherToken = await idTokenFor("other-admin@emulator.test");
   const customerToken = await idTokenFor("support-customer@emulator.test");
+  const outsiderToken = await idTokenFor("support-outsider@emulator.test");
   const validScope = { countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: { BD: ["dhaka-core"] } };
 
   const success = await call("setServiceAdminAccessScope", superToken, { uid: TARGET_UID, accessScope: validScope });
@@ -157,6 +160,34 @@ async function main() {
   assert.equal(ticketMessages.size, 4);
   const supportAudits = await db.collection("adminAuditLogs").where("action", "==", "support_ticket_reply").where("targetId", "==", ticketId).get();
   assert.equal(supportAudits.size, 2);
+
+  // A different customer cannot open a ticket on another customer's order or reply to it.
+  const outsiderCreate = await call("createSupportTicket", outsiderToken, {
+    orderCollection: "rideBookings", orderId: "support-order-1", body: "This is not my order"
+  });
+  assert.equal(outsiderCreate.status, 403);
+  assert.equal(outsiderCreate.body.error?.status, "PERMISSION_DENIED");
+  const outsiderReply = await call("sendSupportTicketMessage", outsiderToken, {
+    ticketId, body: "I am not the ticket owner"
+  });
+  assert.equal(outsiderReply.status, 403);
+  assert.equal(outsiderReply.body.error?.status, "PERMISSION_DENIED");
+
+  // A disabled Support Admin loses access immediately.
+  await db.collection("adminAccounts").doc(TARGET_UID).update({ status: "disabled" });
+  const disabledSupportReply = await call("sendSupportTicketMessage", scopedSupportToken, {
+    ticketId, body: "Disabled account attempt"
+  });
+  assert.equal(disabledSupportReply.status, 403);
+  assert.equal(disabledSupportReply.body.error?.status, "PERMISSION_DENIED");
+  await db.collection("adminAccounts").doc(TARGET_UID).update({ status: "active" });
+
+  // Closed tickets cannot receive new messages from any role.
+  await db.collection("supportTickets").doc(ticketId).update({ status: "closed" });
+  const closedReply = await call("sendSupportTicketMessage", superToken, {
+    ticketId, body: "Reply after close"
+  });
+  assert.equal(closedReply.body.error?.status, "FAILED_PRECONDITION");
 
   console.log("Callable Admin Scope Emulator: PASS");
 }
