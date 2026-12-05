@@ -16,6 +16,7 @@ process.env.FIRESTORE_EMULATOR_HOST = process.env.FIRESTORE_EMULATOR_HOST || "12
 const SUPER_ADMIN_UID = "fINwRzYnqVUy6to1ZBvHzvACyqm1";
 const TARGET_UID = "food-admin-emulator";
 const OTHER_UID = "other-admin-emulator";
+const CUSTOMER_UID = "support-customer-emulator";
 const PASSWORD = "EmulatorPass123!";
 
 if (!getApps().length) initializeApp({ projectId: PROJECT_ID });
@@ -33,6 +34,7 @@ async function seed() {
   await resetAuthUser(SUPER_ADMIN_UID, "super-admin@emulator.test");
   await resetAuthUser(TARGET_UID, "food-admin@emulator.test");
   await resetAuthUser(OTHER_UID, "other-admin@emulator.test");
+  await resetAuthUser(CUSTOMER_UID, "support-customer@emulator.test");
   await db.collection("adminAccounts").doc(TARGET_UID).set({
     uid: TARGET_UID, email: "food-admin@emulator.test", displayName: "Food Admin",
     role: "food", status: "active"
@@ -49,8 +51,8 @@ async function seed() {
     countryCode: "BD", schemaVersion: 2, updatedBy: SUPER_ADMIN_UID,
     country: {
       countryCode: "BD", status: "active", currencyCode: "BDT",
-      services: { food: { enabled: true, status: "active" } },
-      serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["food"] }]
+      services: { food: { enabled: true, status: "active" }, bike_ride: { enabled: true, status: "active" } },
+      serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["food", "bike_ride"] }]
     }
   });
 }
@@ -79,6 +81,7 @@ async function main() {
   await seed();
   const superToken = await idTokenFor("super-admin@emulator.test");
   const otherToken = await idTokenFor("other-admin@emulator.test");
+  const customerToken = await idTokenFor("support-customer@emulator.test");
   const validScope = { countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: { BD: ["dhaka-core"] } };
 
   const success = await call("setServiceAdminAccessScope", superToken, { uid: TARGET_UID, accessScope: validScope });
@@ -114,6 +117,45 @@ async function main() {
   });
   assert.equal(badArea.status, 400);
   assert.equal(badArea.body.error?.status, "FAILED_PRECONDITION");
+
+
+  // Exercise the scoped Support ticket create/reply callables against real emulators.
+  await db.collection("adminAccounts").doc(TARGET_UID).update({ role: "support" });
+  const supportScope = { countryCodes: ["BD"], serviceKeys: ["bike_ride"], serviceAreas: { BD: ["dhaka-core"] } };
+  const supportScopeResult = await call("setServiceAdminAccessScope", superToken, { uid: TARGET_UID, accessScope: supportScope });
+  assert.equal(supportScopeResult.status, 200, JSON.stringify(supportScopeResult.body));
+  await db.collection("adminAccounts").doc(OTHER_UID).set({
+    uid: OTHER_UID, role: "support", status: "active",
+    accessScope: { countryCodes: ["BD"], serviceKeys: ["bike_ride"], serviceAreas: { BD: ["outside-area"] } }
+  });
+  await db.collection("rideBookings").doc("support-order-1").set({
+    passengerId: CUSTOMER_UID, serviceKey: "bike_ride",
+    countryCode: "BD", serviceAreaId: "dhaka-core",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+    marketMetadataResolvedAt: FieldValue.serverTimestamp()
+  });
+  const createdTicket = await call("createSupportTicket", customerToken, {
+    orderCollection: "rideBookings", orderId: "support-order-1", body: "Please help me"
+  });
+  assert.equal(createdTicket.status, 200, JSON.stringify(createdTicket.body));
+  const ticketId = createdTicket.body.result?.ticketId;
+  assert.ok(ticketId);
+  const deniedReply = await call("sendSupportTicketMessage", otherToken, { ticketId, body: "Out of scope reply" });
+  assert.equal(deniedReply.status, 403);
+  assert.equal(deniedReply.body.error?.status, "PERMISSION_DENIED");
+  const customerReply = await call("sendSupportTicketMessage", customerToken, { ticketId, body: "More details" });
+  assert.equal(customerReply.status, 200, JSON.stringify(customerReply.body));
+  assert.equal(customerReply.body.result?.senderRole, "customer");
+  const supportReply = await call("sendSupportTicketMessage", superToken, { ticketId, body: "We are checking" });
+  assert.equal(supportReply.status, 403, "Super Admin UID must not be treated as a scoped Support Admin");
+  const scopedSupportToken = await idTokenFor("food-admin@emulator.test");
+  const scopedSupportReply = await call("sendSupportTicketMessage", scopedSupportToken, { ticketId, body: "We are checking" });
+  assert.equal(scopedSupportReply.status, 200, JSON.stringify(scopedSupportReply.body));
+  assert.equal(scopedSupportReply.body.result?.senderRole, "support");
+  const ticketMessages = await db.collection("supportTickets").doc(ticketId).collection("messages").get();
+  assert.equal(ticketMessages.size, 3);
+  const supportAudits = await db.collection("adminAuditLogs").where("action", "==", "support_ticket_reply").where("targetId", "==", ticketId).get();
+  assert.equal(supportAudits.size, 1);
 
   console.log("Callable Admin Scope Emulator: PASS");
 }
