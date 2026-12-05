@@ -1952,22 +1952,14 @@ $("savePaymentBtn").onclick=async()=>{
 
  try{
 
-  await addDoc(collection(db,"driverPayments"),{
-
-   driverId:driver.id,
-   driverName:driver.name,
-   amount:amount,
-   method:method,
-   reference:reference,
-   paidAt:serverTimestamp(),
-   recordedBy:auth.currentUser.uid,
-   createdAt:serverTimestamp()
-
+  const idempotencyKey=crypto.randomUUID();
+  const result=await httpsCallable(functions,"recordDriverPayment")({
+   driverId:driver.id,amount,method,reference,idempotencyKey
   });
 
   $("paymentAmount").value="";
   $("paymentReference").value="";
-  message.textContent="Payment সফলভাবে সংরক্ষিত হয়েছে।";
+  message.textContent="Payment সফলভাবে সংরক্ষিত হয়েছে। বাকি: ৳"+money(result.data.remainingDue);
 
   alert("Payment History-তে Payment যুক্ত হয়েছে।");
 
