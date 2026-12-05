@@ -53,3 +53,19 @@ The browser tests use test-only Auth, Firestore, and Functions emulator fixtures
 - Verify deployed Firebase Rules and Cloud Functions versions and run a separately approved staging validation. The emulator tests do not prove the live Firebase project is running this PR's code.
 
 **Deployment status:** No Firebase Rules publication, Cloud Functions deployment, production scope assignment, Country Registry migration, or PR merge was performed. PR #4 remains Draft and unmerged.
+
+## Validation addendum — 2026-12-06
+
+This addendum supersedes older test counts and outstanding-test notes above where they conflict.
+
+- Commit `8364a31b7db5a4bc318a509b7527bcb3d3177098` added an emulator-only Country Registry backup-restore recovery drill and an audit-create failure-injection unit test. The restore drill restores only emulator fixture data and creates a test audit event; it is not a production restore endpoint.
+- Commit `011e8ce8a8b4e8b0ec2a5b8ac98dd092f6aa1851` adds a Firestore Rules regression test that seeds 18 sensitive identity/financial collections and verifies all six Service Admin roles are denied access while the immutable Super Admin retains access.
+- Firestore Rules Emulator on commit `011e8ce8a8b4e8b0ec2a5b8ac98dd092f6aa1851`: **PASS, 57/57 tests** — [run 47559380387](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559380387).
+- Admin Dashboard JavaScript validation: **PASS** — [run 47559380471](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559380471).
+- Root and Functions dependency audit: **PASS, 0 reported vulnerabilities** — [run 47559380410](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559380410).
+- Cloud Functions syntax/unit validation completed successfully; the Callable Admin Scope Emulator job is still running at the time of this addendum — [run 47559380380](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559380380).
+- Browser E2E is still running — [run 47559380388](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559380388).
+
+The newly tested sensitive collections remain intentionally fail-closed for Service Admins. No trusted market metadata migration or scoped financial/profile dashboard access was introduced in this commit. The Firestore Rules test proves direct document denial for seeded fixtures; it does not prove every possible query path or deployed project state.
+
+**Operational status remains unchanged:** PR #4 is Draft and unmerged. No Firebase deploy, production migration, scope assignment, or live backup restore was performed.
