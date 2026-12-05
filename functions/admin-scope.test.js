@@ -82,6 +82,17 @@ test("rejects wildcard, out-of-role, duplicate and incomplete scopes", () => {
 
 const { COUNTRY_SERVICE_KEYS, ROLE_SERVICE_KEYS } = require("./service-catalog");
 
+test("Support Admin can be scoped to the service categories whose tickets they handle", () => {
+  const supportScope = normalizeAdminAccessScope("support", {
+    countryCodes: ["BD"], serviceKeys: ["bike_ride", "food", "parcel"],
+    serviceAreas: { BD: ["dhaka-core"] }
+  });
+  assert.equal(supportScope.valid, true);
+  assert.equal(normalizeAdminAccessScope("support", {
+    countryCodes: ["BD"], serviceKeys: ["system"], serviceAreas: { BD: ["dhaka-core"] }
+  }).valid, false);
+});
+
 test("every Admin role service uses a canonical Country Registry key", () => {
   for (const services of Object.values(ROLE_SERVICE_KEYS)) {
     for (const service of services) assert.equal(COUNTRY_SERVICE_KEYS.includes(service), true, service);
