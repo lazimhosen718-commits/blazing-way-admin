@@ -98,8 +98,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </div>
 
 <div class="card" id="customerSupportInboxCard" style="display:none">
- <h2>📩 Customer Support Inbox</h2>
- <div id="adminCustomerMessages">বার্তা লোড হচ্ছে...</div>
+ <h2>📩 Customer Support</h2>
+ <div id="adminCustomerMessages">Scoped Support Ticket Dashboard সংযোগ যাচাইাধীন। নিরাপত্তার কারণে পুরোনো Inbox access বন্ধ থাকবে।</div>
 </div>
 
 <div class="grid">
@@ -771,7 +771,10 @@ function applyAdminRoleVisibility(){
  setCardVisible("foodOrderMonitoring",currentIsSuperAdmin||food||foodRider);
  setCardVisible("foodWalletReport",currentIsSuperAdmin);
  setCardVisible("parcelRiderManagement",currentIsSuperAdmin);
- setCardVisible("customerSupportInboxCard",currentIsSuperAdmin);
+ setCardVisible("customerSupportInboxCard",currentIsSuperAdmin||currentAdminRoles.includes("support"));
+  if(!currentIsSuperAdmin&&currentAdminRoles.includes("support")){
+   $("adminCustomerMessages").textContent="নিরাপত্তার কারণে পুরোনো Customer Inbox বন্ধ। Scoped Support Ticket API-এর Dashboard integration ও Emulator validation শেষ হলে এখানে শুধু অনুমোদিত Country/Service/Area-এর Ticket দেখানো হবে।";
+  }
  setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
  const welcome=document.querySelector("#dashboard > .card h2");
@@ -862,7 +865,7 @@ onAuthStateChanged(auth,async user=>{
     loadCustomerSupportInbox();
    }else{
     $("customerCommunicationAdmin").style.display="none";
-    if(currentAdminRoles.includes("support")) loadCustomerSupportInbox();
+    // Support Admin uses only the scoped ticket API; legacy collectionGroup Inbox remains blocked.
    }
   }else{
    await signOut(auth);
