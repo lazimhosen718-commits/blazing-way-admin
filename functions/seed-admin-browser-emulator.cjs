@@ -24,6 +24,7 @@ async function main() {
   await resetUser("support-in-scope-e2e", "support.in.scope@blazing-way.test", "TestOnly-Password-123!");
   await resetUser("support-out-scope-e2e", "support.out.scope@blazing-way.test", "TestOnly-Password-123!");
   await resetUser("support-disabled-e2e", "support.disabled@blazing-way.test", "TestOnly-Password-123!");
+  await resetUser("ride-admin-e2e", "ride.admin@blazing-way.test", "TestOnly-Password-123!");
 
   const activeScope = {
     countryCodes: ["BD"],
@@ -39,6 +40,9 @@ async function main() {
   });
   await db.collection("adminAccounts").doc("support-disabled-e2e").set({
     uid: "support-disabled-e2e", role: "support", status: "disabled", accessScope: activeScope
+  });
+  await db.collection("adminAccounts").doc("ride-admin-e2e").set({
+    uid: "ride-admin-e2e", role: "ride", status: "active", accessScope: activeScope
   });
 
   const updatedAt = Timestamp.fromDate(new Date("2026-12-05T12:00:00.000Z"));
