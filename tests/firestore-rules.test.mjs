@@ -521,6 +521,31 @@ test("All Service Admin roles are denied unscoped identity and financial records
   }
 });
 
+test("Passenger financial mutations are server-only, including for Super Admin clients", async () => {
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  const customer = env.authenticatedContext("customer-1").firestore();
+
+  await assertFails(setDoc(doc(superDb, "passengerWallets", "customer-1"), {
+    balance: 9999, updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(superDb, "passengerWallets", "customer-1"), {
+    balance: 9999, updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(superDb, "depositRequests", "deposit-1"), {
+    status: "approved", reviewedBy: "fINwRzYnqVUy6to1ZBvHzvACyqm1", reviewedAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(superDb, "walletTransactions", "forged-superadmin-credit"), {
+    userId: "customer-1", passengerId: "customer-1", type: "deposit", amount: 9999,
+    method: "bKash", transactionId: "FAKE-12345", depositRequestId: "deposit-1",
+    createdAt: serverTimestamp()
+  }));
+
+  await assertSucceeds(setDoc(doc(customer, "depositRequests", "customer-new-deposit"), {
+    passengerId: "customer-1", amount: 100, method: "bKash",
+    transactionId: "REAL-12345", status: "pending", createdAt: serverTimestamp()
+  }));
+});
+
 test("Wallet and payment records remain readable only by their owner or Super Admin", async () => {
   const customer = env.authenticatedContext("customer-1").firestore();
   const otherCustomer = env.authenticatedContext("customer-2").firestore();
