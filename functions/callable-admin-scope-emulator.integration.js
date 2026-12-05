@@ -345,7 +345,7 @@ async function main() {
       actorUid: SUPER_ADMIN_UID,
       action: "country_service_registry_backup_restore_drill",
       sourceBackupPath: backupRef.path,
-      createdAt: admin.firestore.FieldValue.serverTimestamp()
+      createdAt: FieldValue.serverTimestamp()
     });
   });
   const restoredRoot = await currentRootRef.get();
