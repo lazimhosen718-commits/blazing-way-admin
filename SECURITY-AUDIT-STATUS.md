@@ -1,49 +1,29 @@
 # Dependency Security Audit Status
 
-Updated: 2026-12-04
+Updated: 2026-12-05
 Branch: `security/market-scope-enforcement`
-Latest audit with patched overrides: https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47386646552
-Earlier audit after CLI upgrade: https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47386066844
+Latest clean audit: https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47556160880
 
 ## Latest observed results
 
 The audit workflow generated ephemeral lockfiles in GitHub Actions; no lockfiles were committed to the repository.
 
-### Root / Admin + Emulator tooling
+- Root / Admin + Emulator tooling: **0 vulnerabilities** (0 Critical, 0 High, 0 Moderate, 0 Low).
+- Cloud Functions runtime dependencies: **0 vulnerabilities** (0 Critical, 0 High, 0 Moderate, 0 Low).
+- Both audit matrix jobs passed on commit `807a5147e1b21d5a161f7b73cd747312d36965e1`.
 
-- With Firebase CLI `^15.38.1` and root overrides for `@grpc/grpc-js ^1.13.6`, `tar ^8.0.2`, and `uuid ^11.1.1`: total 15 advisories.
-- Critical: 0.
-- High: 0.
-- Moderate: 15.
-- Low: 0.
-- Before the CLI upgrade, the root audit reported 30 advisories (1 Critical, 11 High, 18 Moderate). The CLI upgrade plus patched overrides removed all Critical and High findings from the root tooling tree.
+The root audit uses the Firebase CLI `^15.38.1` with compatible overrides for `glob ^14.0.6`, `minimatch ^11.0.8`, and `@opentelemetry/core ^2.8.0`. The audit workflow uses Node.js 22 for compatibility with the current dependency tree.
 
-The latest root audit contains only Moderate findings in the Firebase CLI / development-tool dependency tree. The Critical `tar` and all High findings were removed by the CLI update and targeted overrides. Remaining Moderate advisories include `@opentelemetry/core`, `archiver`, `archiver-utils`, `exegesis`, `firebase-tools`, `gaxios`, `gcp-metadata`, `glob`, `google-gax`, `googleapis-common`, `minimatch`, `re2`, `rimraf`, and `zip-stream`.
+## Safe maintenance plan
 
-The audit metadata proposes major-version changes for some top-level tooling packages. Do not apply `npm audit fix --force` blindly. These remaining findings are in development/test tooling, not the Cloud Functions runtime dependency audit; still review them before treating the CI toolchain as fully clean.
-
-### Cloud Functions runtime dependencies
-
-- After adding the `uuid ^11.1.1` override: **0 advisories**.
-- Critical: 0.
-- High: 0.
-- Moderate: 0.
-- Low: 0.
-- The Functions audit job passed on workflow `47386646552`.
-
-Direct dependencies reported: `firebase-admin` and `firebase-functions`; transitive packages include `@google-cloud/firestore`, `@google-cloud/storage`, `gaxios`, `google-gax`, `retry-request`, `teeny-request`, and `uuid`.
-
-The Functions audit is now clean with the `uuid ^11.1.1` override. Keep the override covered by the unit and callable integration tests; before changing production runtime packages, inspect Node 20 support and Firebase Functions compatibility.
-
-## Safe remediation plan
-
-1. Update the audit workflow to print advisory titles, URLs, affected ranges, installed package versions, and suggested fixes so maintainers can make an evidence-based choice.
-2. The root Firebase CLI upgrade and three compatible transitive overrides have removed all Critical and High root findings. Remaining Moderate development-tool advisories need a compatibility-tested cleanup; avoid blindly pinning every transitive package.
-3. Update root Firebase SDK and Rules Unit Testing packages only in a separate tested change; preserve API compatibility with the existing Rules tests.
-4. Review Cloud Functions direct dependency advisories and select supported patched versions for Node.js 20. Run all 61 Functions tests, syntax checks, callable integration tests, and emulator tests after any upgrade.
-5. Re-run audit after each small change. Do not merge if any Critical/High issue remains unexplained; record accepted Moderate findings with rationale and expiry.
-6. Keep this PR draft until the audit is resolved or formally risk-accepted, and never deploy production functions solely because syntax tests pass.
+1. Keep the audit workflow enabled for dependency and workflow changes.
+2. Re-run both root and Functions audits after every dependency or override change.
+3. Avoid `npm audit fix --force` or unreviewed major-version downgrades.
+4. Run Cloud Functions unit, syntax, callable emulator, Firestore Rules emulator, and Admin Dashboard checks after dependency changes.
+5. Treat a clean dependency audit as one security signal only; it does not prove application correctness or deployed Firebase configuration.
 
 ## Important interpretation
 
-The audit is a security signal, not proof of an exploitable vulnerability in every runtime path. Conversely, passing syntax/unit tests does not remove known dependency advisories. Validation after the dependency overrides: Cloud Functions audit reports zero vulnerabilities. Root tooling audit reports 15 Moderate, zero High, and zero Critical. The Rules Emulator, Functions unit/syntax checks, and Admin Dashboard syntax check are being rerun on the latest dependency head. The repo is improved but not fully audit-clean.
+A zero-vulnerability audit does not prove that every runtime path is secure, nor does it replace code review, emulator tests, browser end-to-end tests, or verification of deployed Firebase Rules and Functions. The current result applies to the dependency manifests and lockfiles generated by the audited PR commit.
+
+**Deployment status:** No Firebase Rules publication or Cloud Functions deployment is implied by this audit. PR #4 remains Draft and unmerged.
