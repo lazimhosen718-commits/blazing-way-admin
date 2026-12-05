@@ -121,3 +121,51 @@ test("Admin scope must match active country, service and area in server registry
 });
 
 // Regression guard: registry scope checks are exercised by the Functions CI suite.
+
+test("registry validation rejects missing, disabled and service-incompatible market entries", () => {
+  const scope = {
+    countryCodes: ["BD"], serviceKeys: ["food"],
+    serviceAreas: { BD: ["dhaka-core"] }
+  };
+  const base = { countries: { BD: {
+    countryCode: "BD", status: "active",
+    services: { food: { enabled: true, status: "active" } },
+    serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["food"] }]
+  } } };
+
+  const missingCountry = structuredClone(base);
+  delete missingCountry.countries.BD;
+  assert.equal(validateAdminScopeAgainstRegistry(scope, missingCountry).reason, "country_not_active_BD");
+
+  const disabledService = structuredClone(base);
+  disabledService.countries.BD.services.food.enabled = false;
+  assert.equal(validateAdminScopeAgainstRegistry(scope, disabledService).reason, "service_not_active_BD_food");
+
+  const pausedArea = structuredClone(base);
+  pausedArea.countries.BD.serviceAreas[0].status = "paused";
+  assert.match(validateAdminScopeAgainstRegistry(scope, pausedArea).reason, /^area_not_active_or_service_not_enabled_/);
+
+  const wrongService = structuredClone(base);
+  wrongService.countries.BD.serviceAreas[0].serviceKeys = ["parcel"];
+  assert.match(validateAdminScopeAgainstRegistry(scope, wrongService).reason, /^area_not_active_or_service_not_enabled_/);
+});
+
+test("registry validation checks every assigned country and area, not just the first", () => {
+  const scope = {
+    countryCodes: ["BD", "SA"], serviceKeys: ["food"],
+    serviceAreas: { BD: ["dhaka-core"], SA: ["riyadh-core"] }
+  };
+  const registry = { countries: {
+    BD: {
+      countryCode: "BD", status: "active",
+      services: { food: { enabled: true, status: "active" } },
+      serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["food"] }]
+    },
+    SA: {
+      countryCode: "SA", status: "active",
+      services: { food: { enabled: true, status: "active" } },
+      serviceAreas: [{ areaId: "riyadh-core", status: "planned", serviceKeys: ["food"] }]
+    }
+  } };
+  assert.match(validateAdminScopeAgainstRegistry(scope, registry).reason, /^area_not_active_or_service_not_enabled_SA_/);
+});
