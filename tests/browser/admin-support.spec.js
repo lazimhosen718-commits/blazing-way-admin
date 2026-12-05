@@ -40,3 +40,15 @@ test("Disabled Support Admin is denied dashboard access", async ({ page }) => {
   await expect(page.locator("#login")).toBeVisible();
   await expect(page.locator("#message")).toContainText("Admin অনুমতি নেই");
 });
+
+test("Scoped Support Admin can reply through the callable and see the persisted reply", async ({ page }) => {
+  await signIn(page, "support.in.scope@blazing-way.test");
+  page.on("dialog", async dialog => {
+    if (dialog.type() === "prompt") await dialog.accept("Support E2E reply from scoped admin");
+    else await dialog.accept();
+  });
+  const panel = page.locator("#adminCustomerMessages");
+  await expect(panel).toContainText("ticket-in-scope-e2e");
+  await panel.getByRole("button", { name: "Reply দিন" }).click();
+  await expect(panel).toContainText("support: Support E2E reply from scoped admin");
+});
