@@ -86,3 +86,14 @@ test("Food Rider Admin sees Food Order monitoring without merchant, customer or 
   await expect(page.locator("#foodRiderManagement")).toBeHidden();
   await expect(page.locator("#foodWalletReport")).toBeHidden();
 });
+
+test("System Admin receives only the limited read-only diagnostics panel", async ({ page }) => {
+  await signIn(page, "system.admin@blazing-way.test");
+  await expect(page.locator("#systemAdminPanel")).toBeVisible();
+  await expect(page.locator("#rideBookingsCard")).toBeHidden();
+  await expect(page.locator("#foodOrderMonitoring")).toBeHidden();
+  await expect(page.locator("#parcelOrderManagement")).toBeHidden();
+  await expect(page.locator("#customerSupportInboxCard")).toBeHidden();
+  await expect(page.locator("#driverPaymentManagement")).toBeHidden();
+  await expect(page.locator("#adminAccountManagement")).toBeHidden();
+});
