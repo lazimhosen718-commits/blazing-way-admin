@@ -773,7 +773,7 @@ function applyAdminRoleVisibility(){
  setCardVisible("parcelRiderManagement",currentIsSuperAdmin);
  setCardVisible("customerSupportInboxCard",currentIsSuperAdmin||currentAdminRoles.includes("support"));
   if(!currentIsSuperAdmin&&currentAdminRoles.includes("support")){
-   $("adminCustomerMessages").textContent="নিরাপত্তার কারণে পুরোনো Customer Inbox বন্ধ। Scoped Support Ticket API-এর Dashboard integration ও Emulator validation শেষ হলে এখানে শুধু অনুমোদিত Country/Service/Area-এর Ticket দেখানো হবে।";
+   loadScopedSupportTickets();
   }
  setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
@@ -865,7 +865,8 @@ onAuthStateChanged(auth,async user=>{
     loadCustomerSupportInbox();
    }else{
     $("customerCommunicationAdmin").style.display="none";
-    // Support Admin uses only the scoped ticket API; legacy collectionGroup Inbox remains blocked.
+    // Support Admin reads only scoped tickets and replies through the trusted callable.
+    loadScopedSupportTickets();
    }
   }else{
    await signOut(auth);
@@ -930,6 +931,7 @@ function loadParcelRiderApplications(){
 
 let stopAdminOffers=null;
 let stopCustomerMessages=null;
+let stopScopedSupportTickets=[];
 function loadCustomerCommunicationAdmin(){
  if(stopAdminOffers)stopAdminOffers();
  if(stopCustomerMessages)stopCustomerMessages();
@@ -946,6 +948,78 @@ function loadCustomerCommunicationAdmin(){
    row.append(title,detail,state,toggle);box.appendChild(row);
   });
  },e=>{$("adminOffersList").textContent="Offers Rules পরীক্ষা করুন: "+e.code;});
+}
+function stopScopedSupportTicketListeners(){
+ stopScopedSupportTickets.forEach(stop=>{try{stop();}catch(e){}});
+ stopScopedSupportTickets=[];
+}
+function loadScopedSupportTickets(){
+ stopScopedSupportTicketListeners();
+ const box=$("adminCustomerMessages");box.replaceChildren();
+ const scope=currentAdminAccessScope;
+ if(!scope||!Array.isArray(scope.countryCodes)||!Array.isArray(scope.serviceKeys)||!scope.serviceAreas){
+  box.textContent="আপনার Support Country/Service/Area Scope নির্ধারিত নেই। Super Admin-এর সঙ্গে যোগাযোগ করুন।";return;
+ }
+ const tuples=[];
+ for(const countryCode of scope.countryCodes){
+  const areas=scope.serviceAreas[countryCode];
+  if(!Array.isArray(areas))continue;
+  for(const serviceKey of scope.serviceKeys){
+   for(const serviceAreaId of areas)tuples.push({countryCode,serviceKey,serviceAreaId});
+  }
+ }
+ if(!tuples.length){box.textContent="আপনার জন্য কোনো সক্রিয় Support Area নির্ধারিত নেই।";return;}
+ box.textContent="আপনার অনুমোদিত এলাকার Support Ticket লোড হচ্ছে...";
+ const tickets=new Map(),messageStops=new Map();
+ let ready=0,failed=false;
+ const render=()=>{
+  box.replaceChildren();
+  const entries=[...tickets.entries()].sort((a,b)=>(b[1].updatedAt?.toMillis?.()||0)-(a[1].updatedAt?.toMillis?.()||0));
+  if(!entries.length){box.textContent="আপনার অনুমোদিত এলাকার নতুন Support Ticket নেই।";return;}
+  entries.forEach(([ticketId,ticket])=>{
+   const row=document.createElement("section");row.className="application";
+   const heading=document.createElement("strong");heading.textContent="Ticket: "+ticketId+" | "+ticket.serviceKey+" | "+ticket.countryCode+"/"+ticket.serviceAreaId;
+   const state=document.createElement("p");state.textContent="অবস্থা: "+(ticket.status||"unknown")+" | Customer: "+(ticket.customerId||"");
+   const messages=document.createElement("div");messages.textContent="বার্তা লোড হচ্ছে...";
+   const reply=document.createElement("button");reply.textContent="Reply দিন";reply.className="approveBtn";reply.disabled=ticket.status!=="open";
+   reply.onclick=async()=>{
+    const value=prompt("Customer-কে উত্তর লিখুন:");
+    if(!value||value.trim().length<2)return;
+    reply.disabled=true;
+    try{
+     const send=httpsCallable(functions,"sendSupportTicketMessage");
+     await send({ticketId,body:value.trim().slice(0,1000)});
+     alert("Support Reply পাঠানো হয়েছে।");
+    }catch(e){alert("Reply পাঠানো যায়নি: "+(e.code||e.message));}
+    finally{reply.disabled=ticket.status!=="open";}
+   };
+   row.append(heading,state,messages,reply);box.appendChild(row);
+   const stop=onSnapshot(query(collection(db,"supportTickets",ticketId,"messages")),snap=>{
+    messages.replaceChildren();
+    snap.docs.sort((a,b)=>(a.data().createdAt?.toMillis?.()||0)-(b.data().createdAt?.toMillis?.()||0)).forEach(d=>{
+     const line=document.createElement("p");line.textContent=(d.data().senderRole||"user")+": "+(d.data().body||"");messages.appendChild(line);
+    });
+   },err=>{messages.textContent="Message access error: "+(err.code||"unknown");});
+   messageStops.set(ticketId,stop);
+  });
+ };
+ tuples.forEach(tuple=>{
+  const q=query(collection(db,"supportTickets"),
+   where("marketMetadataVersion","==",1),
+   where("marketMetadataSource","==","server_registry"),
+   where("countryCode","==",tuple.countryCode),
+   where("serviceKey","==",tuple.serviceKey),
+   where("serviceAreaId","==",tuple.serviceAreaId));
+  const stop=onSnapshot(q,snap=>{
+   snap.docs.forEach(d=>tickets.set(d.id,d.data()));
+   ready++;
+   if(ready>=tuples.length)render();
+  },err=>{
+   if(!failed){failed=true;box.textContent="Scoped Support Ticket লোড করা যায়নি: "+(err.code||err.message);}
+  });
+  stopScopedSupportTickets.push(stop);
+ });
+ stopScopedSupportTickets.push(()=>messageStops.forEach(stop=>stop()));
 }
 function loadCustomerSupportInbox(){
  if(stopCustomerMessages)stopCustomerMessages();
