@@ -740,7 +740,8 @@ exports.recordDriverPayment = onCall(async (request) => {
     }
     const paid = paymentsSnap.docs.reduce((sum, item) => sum + Number(item.data().amount || 0), 0);
     if (!Number.isFinite(paid) || paid < 0) throw new HttpsError("failed-precondition", "আগের Payment হিসাব সঠিক নয়।");
-    const due = money(earnings - paid);
+    const due = Math.round((earnings - paid) * 100) / 100;
+    if (!Number.isFinite(due)) throw new HttpsError("failed-precondition", "Driver due হিসাব সঠিক নয়।");
     if (due <= 0 || amount > due + 0.001) {
       throw new HttpsError("failed-precondition", "Payment বকেয়ার বেশি হতে পারবে না। বর্তমান বকেয়া ৳" + Math.max(0, due).toFixed(2));
     }
