@@ -618,6 +618,75 @@ exports.completeRideWithOtp = onCall(async (request) => {
  * Drivers choose either a 24-hour payout cycle or instant-withdrawal preference.
  * This stores the preference only; actual transfers require a configured provider API.
  */
+/**
+ * Super Admin-only passenger deposit review. Balance credit, request state,
+ * immutable ledger entry and audit event commit atomically on the server.
+ */
+exports.reviewPassengerDeposit = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const requestId = String(request.data?.requestId || "").trim();
+  const status = String(request.data?.status || "").trim();
+  if (!requestId || requestId.includes("/") || requestId.length > 160 ||
+      !["approved", "rejected"].includes(status)) {
+    throw new HttpsError("invalid-argument", "Deposit Request ID অথবা Review status সঠিক নয়।");
+  }
+
+  const requestRef = db.collection("depositRequests").doc(requestId);
+  const auditRef = db.collection("adminAuditLogs").doc();
+  const ledgerRef = db.collection("walletTransactions").doc(requestId);
+  let result;
+
+  await db.runTransaction(async (tx) => {
+    const requestSnap = await tx.get(requestRef);
+    if (!requestSnap.exists) throw new HttpsError("not-found", "Deposit Request পাওয়া যায়নি।");
+    const deposit = requestSnap.data() || {};
+    if (deposit.status !== "pending") {
+      throw new HttpsError("failed-precondition", "এই Deposit Request আগেই Review করা হয়েছে।");
+    }
+    const passengerId = String(deposit.passengerId || "");
+    const amount = Number(deposit.amount);
+    const method = String(deposit.method || "");
+    const transactionId = String(deposit.transactionId || "");
+    if (!passengerId || passengerId.includes("/") || !Number.isInteger(amount) ||
+        amount < 10 || amount > 50000 ||
+        !["bKash", "Nagad", "Rocket", "Bank"].includes(method) ||
+        transactionId.length < 5 || transactionId.length > 100) {
+      throw new HttpsError("failed-precondition", "Deposit Request-এর তথ্য যাচাই করা যায়নি।");
+    }
+
+    if (status === "approved") {
+      const walletRef = db.collection("passengerWallets").doc(passengerId);
+      const [walletSnap, ledgerSnap] = await Promise.all([tx.get(walletRef), tx.get(ledgerRef)]);
+      if (ledgerSnap.exists) throw new HttpsError("already-exists", "এই Request-এর Ledger Entry আগে থেকেই আছে।");
+      const oldBalance = Number(walletSnap.exists ? walletSnap.data()?.balance ?? 0 : 0);
+      if (!Number.isFinite(oldBalance) || oldBalance < 0) {
+        throw new HttpsError("failed-precondition", "Passenger Wallet-এর Balance সঠিক নয়।");
+      }
+      const newBalance = money(oldBalance + amount);
+      tx.set(walletRef, { balance: newBalance, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      tx.create(ledgerRef, {
+        userId: passengerId, passengerId, type: "deposit", amount, method,
+        transactionId, depositRequestId: requestId,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      result = { success: true, requestId, status, amount, balance: newBalance };
+    } else {
+      result = { success: true, requestId, status, amount: 0 };
+    }
+
+    tx.update(requestRef, {
+      status, reviewedBy: actorUid, reviewedAt: FieldValue.serverTimestamp()
+    });
+    tx.create(auditRef, {
+      actorUid, action: "passenger_deposit_reviewed", targetId: requestId,
+      targetUid: passengerId, status, amount: status === "approved" ? amount : 0,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+
+  return result;
+});
+
 exports.setDriverPayoutPreference = onCall(async (request) => {
   const uid = requireUser(request);
   const preference = String(request.data?.preference || "").trim();
