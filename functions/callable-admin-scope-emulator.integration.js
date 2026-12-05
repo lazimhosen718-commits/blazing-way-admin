@@ -320,6 +320,41 @@ async function main() {
     .where("action", "==", "country_service_registry_saved_v2").get();
   assert.equal(saveAuditsAfterOversized.size, 2);
 
+  // Backup-restore recovery drill: restore the exact pre-migration v1 payload
+  // from the immutable backup in one emulator transaction. This is test-only
+  // recovery validation; no public restore callable or production write is made.
+  const backupCollection = db.collection("platformConfig").doc("countryServiceRegistryBackups")
+    .collection("items");
+  const backupSnapshot = await backupCollection.get();
+  assert.equal(backupSnapshot.size, 1);
+  const backupRef = backupSnapshot.docs[0].ref;
+  const currentRootRef = db.collection("platformConfig").doc("countryServiceRegistry");
+  const currentShardRef = db.collection("platformConfig").doc("countryServiceRegistryCountries")
+    .collection("items").doc("BD");
+  const restoreAuditRef = db.collection("adminAuditLogs").doc();
+  await db.runTransaction(async (tx) => {
+    const [backupSnap, rootSnap, shardSnap] = await Promise.all([
+      tx.get(backupRef), tx.get(currentRootRef), tx.get(currentShardRef)
+    ]);
+    assert.equal(backupSnap.exists, true);
+    assert.equal(rootSnap.data().schemaVersion, 2);
+    assert.equal(shardSnap.exists, true);
+    tx.set(currentRootRef, backupSnap.data());
+    tx.delete(currentShardRef);
+    tx.create(restoreAuditRef, {
+      actorUid: SUPER_ADMIN_UID,
+      action: "country_service_registry_backup_restore_drill",
+      sourceBackupPath: backupRef.path,
+      createdAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+  });
+  const restoredRoot = await currentRootRef.get();
+  assert.deepEqual(restoredRoot.data(), legacyRegistry);
+  assert.equal((await currentShardRef.get()).exists, false);
+  const restoreAudit = await restoreAuditRef.get();
+  assert.equal(restoreAudit.exists, true);
+  assert.equal(restoreAudit.data().action, "country_service_registry_backup_restore_drill");
+
   console.log("Callable Admin Scope Emulator: PASS");
 }
 
