@@ -64,6 +64,7 @@ service cloud.firestore {
         && ticket.marketMetadataSource == 'server_registry'
         && ticket.countryCode is string
         && ticket.countryCode in account.accessScope.countryCodes
+        && ticket.countryCode in account.accessScope.serviceAreas
         && ticket.serviceKey is string
         && ticket.serviceKey in account.accessScope.serviceKeys
         && ticket.serviceAreaId is string
