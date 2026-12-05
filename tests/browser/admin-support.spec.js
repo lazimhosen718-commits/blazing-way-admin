@@ -24,12 +24,11 @@ test("Support Admin sees only tickets inside its exact country/service/area scop
   await expect(panel).toContainText("Browser test message for ticket-in-scope-e2e");
 });
 
-test("Support Admin assigned another area cannot see tickets outside that area", async ({ page }) => {
+test("Support Admin scoped to Chattogram sees only tickets inside that area", async ({ page }) => {
   await signIn(page, "support.out.scope@blazing-way.test");
   const panel = page.locator("#adminCustomerMessages");
-  await expect(panel).toContainText("নতুন Support Ticket নেই");
+  await expect(panel).toContainText("ticket-out-scope-e2e");
   await expect(panel).not.toContainText("ticket-in-scope-e2e");
-  await expect(panel).not.toContainText("ticket-out-scope-e2e");
 });
 
 test("Disabled Support Admin is denied dashboard access", async ({ page }) => {
