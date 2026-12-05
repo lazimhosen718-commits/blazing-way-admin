@@ -397,12 +397,12 @@ async function main() {
     .where("targetId", "==", driverPaymentDoc.id).get();
   assert.equal(driverPaymentAudits.size, 1);
   const duplicateDriverPayment = await call("recordDriverPayment", superToken, paymentInput);
-  assert.equal(duplicateDriverPayment.status, 400);
+  assert.equal(duplicateDriverPayment.status, 409);
   assert.equal(duplicateDriverPayment.body.error?.status, "ALREADY_EXISTS");
   const reusedReference = await call("recordDriverPayment", superToken, {
     ...paymentInput, idempotencyKey: "bbccddeeff00112233445566778899aa"
   });
-  assert.equal(reusedReference.status, 400);
+  assert.equal(reusedReference.status, 409);
   assert.equal(reusedReference.body.error?.status, "ALREADY_EXISTS");
   const overpaidDriverPayment = await call("recordDriverPayment", superToken, {
     ...paymentInput, amount: 47.51, reference: "EMULATOR-PAY-002",
