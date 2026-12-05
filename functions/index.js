@@ -687,6 +687,79 @@ exports.reviewPassengerDeposit = onCall(async (request) => {
   return result;
 });
 
+/**
+ * Super Admin-only Driver Payment recording. Server recomputes completed ride
+ * earnings and prior payments, enforces outstanding due, and atomically writes
+ * an idempotent payment record and audit event. It records an external payment;
+ * it does not initiate a bank/mobile-money transfer.
+ */
+exports.recordDriverPayment = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const driverId = String(request.data?.driverId || "").trim();
+  const amount = Number(request.data?.amount);
+  const method = String(request.data?.method || "").trim();
+  const reference = String(request.data?.reference || "").trim();
+  const idempotencyKey = String(request.data?.idempotencyKey || "").trim();
+  if (!driverId || driverId.includes("/") || driverId.length > 128 ||
+      !Number.isFinite(amount) || amount <= 0 || amount > 10000000 ||
+      Math.round(amount * 100) !== amount * 100 ||
+      !["bKash", "Nagad", "Rocket", "Bank", "Cash", "Other"].includes(method) ||
+      reference.length < 2 || reference.length > 120 ||
+      !/^[a-f0-9-]{16,64}$/i.test(idempotencyKey)) {
+    throw new HttpsError("invalid-argument", "Driver, Amount, Method, Reference ও Payment Key সঠিকভাবে দিন।");
+  }
+  const driverRef = db.collection("driverApplications").doc(driverId);
+  const rideQuery = db.collection("rideBookings").where("driverId", "==", driverId).where("status", "==", "completed");
+  const paymentQuery = db.collection("driverPayments").where("driverId", "==", driverId);
+  const paymentRef = db.collection("driverPayments").doc("admin_" + idempotencyKey);
+  const auditRef = db.collection("adminAuditLogs").doc();
+  const settingsRef = db.collection("platformSettings").doc("rideCommission");
+  let result;
+  await db.runTransaction(async (tx) => {
+    const referenceQuery = reference.toUpperCase() === "N/A" ? null :
+      db.collection("driverPayments").where("reference", "==", reference).limit(1);
+    const reads = [tx.get(driverRef), tx.get(rideQuery), tx.get(paymentQuery), tx.get(paymentRef), tx.get(settingsRef)];
+    if (referenceQuery) reads.push(tx.get(referenceQuery));
+    const [driverSnap, ridesSnap, paymentsSnap, existingPaymentSnap, settingsSnap, duplicateReferenceSnap] = await Promise.all(reads);
+    if (!driverSnap.exists || driverSnap.data()?.status !== "approved") {
+      throw new HttpsError("failed-precondition", "অনুমোদিত Driver পাওয়া যায়নি।");
+    }
+    if (existingPaymentSnap.exists) throw new HttpsError("already-exists", "এই Payment ইতিমধ্যে সংরক্ষিত হয়েছে।");
+    if (duplicateReferenceSnap?.size) throw new HttpsError("already-exists", "এই Transaction Reference আগে ব্যবহার করা হয়েছে।");
+    const rates = settingsSnap.exists ? settingsSnap.data() : {};
+    let earnings = 0;
+    for (const rideDoc of ridesSnap.docs) {
+      const ride = rideDoc.data();
+      const fare = Number(ride.actualFare ?? ride.estimatedFare ?? 0);
+      if (!Number.isFinite(fare) || fare < 0) throw new HttpsError("failed-precondition", "Completed Ride-এর Fare সঠিক নয়।");
+      const configured = Number(rates[ride.vehicleType]);
+      const rate = Number.isFinite(configured) && configured >= 0.05 && configured <= 0.5 ? configured : 0.05;
+      const driverEarnings = Number(ride.driverEarnings ?? (fare * (1 - rate) + (fare * rate * 0.5)));
+      if (!Number.isFinite(driverEarnings) || driverEarnings < 0) throw new HttpsError("failed-precondition", "Driver Earnings যাচাই করা যায়নি।");
+      earnings += driverEarnings;
+    }
+    const paid = paymentsSnap.docs.reduce((sum, item) => sum + Number(item.data().amount || 0), 0);
+    if (!Number.isFinite(paid) || paid < 0) throw new HttpsError("failed-precondition", "আগের Payment হিসাব সঠিক নয়।");
+    const due = money(earnings - paid);
+    if (due <= 0 || amount > due + 0.001) {
+      throw new HttpsError("failed-precondition", "Payment বকেয়ার বেশি হতে পারবে না। বর্তমান বকেয়া ৳" + Math.max(0, due).toFixed(2));
+    }
+    const driverName = String(driverSnap.data().fullName || "Driver").slice(0, 100);
+    tx.create(paymentRef, {
+      driverId, driverName, amount: money(amount), method, reference,
+      paidAt: FieldValue.serverTimestamp(), recordedBy: actorUid,
+      createdAt: FieldValue.serverTimestamp(), idempotencyKey
+    });
+    tx.create(auditRef, {
+      actorUid, action: "driver_payment_recorded", targetId: paymentRef.id,
+      targetUid: driverId, amount: money(amount), method, reference,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    result = { success: true, paymentId: paymentRef.id, driverId, amount: money(amount), remainingDue: money(due - amount) };
+  });
+  return result;
+});
+
 exports.setDriverPayoutPreference = onCall(async (request) => {
   const uid = requireUser(request);
   const preference = String(request.data?.preference || "").trim();
