@@ -34,7 +34,7 @@ Current country/area draft records are not active launch areas. Do not assign a 
 All checks below passed on PR head `025ba08f5e0081e090baf071fca9d2869801b340`:
 
 - Cloud Functions syntax + unit tests and Callable Admin Scope Emulator: **PASS** — [run 47557104081](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557104081).
-- Firestore Rules Emulator: **PASS** — [run 47557104053](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47557104053).
+- Firestore Rules Emulator: **PASS** — [run 47557104053](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557104053).
 - Admin Dashboard JavaScript syntax: **PASS** — [run 47557104071](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557104071).
 - Root and Cloud Functions dependency audits: **PASS, 0 vulnerabilities** — [run 47557104041](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557104041).
 - Emulator-backed Playwright Browser E2E: **PASS, 5 tests** — [run 47557104067](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557104067).
