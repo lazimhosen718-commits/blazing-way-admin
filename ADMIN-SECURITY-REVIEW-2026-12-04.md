@@ -31,15 +31,17 @@ Current country/area draft records are not active launch areas. Do not assign a 
 
 ## Latest automated validation
 
-All five automated workflows passed on code commit `9a679d25d5bbedb9ac531c7fe262d33af3fa026c`:
+All five automated workflows passed on code commit `0db7a86bc37172051cc63e2cebf1262a5c0a6a35`:
 
-- Cloud Functions syntax/unit tests + Callable Admin Scope Emulator: **PASS** — [run 47557863512](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557863512).
-- Firestore Rules Emulator: **PASS** — [run 47557863510](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557863510).
-- Admin Dashboard JavaScript syntax: **PASS** — [run 47557863561](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557863561).
-- Root and Cloud Functions dependency audits: **PASS, 0 vulnerabilities** — [run 47557863521](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557863521).
-- Emulator-backed Playwright Browser E2E: **PASS, 6 tests** — [run 47557863526](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557863526).
+- Cloud Functions syntax/unit tests + Callable Admin Scope Emulator: **PASS** — [run 47558186343](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558186343).
+- Firestore Rules Emulator: **PASS** — [run 47558186323](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558186323).
+- Admin Dashboard JavaScript syntax: **PASS** — [run 47558186401](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558186401).
+- Root and Cloud Functions dependency audits: **PASS, 0 vulnerabilities** — [run 47558186338](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558186338).
+- Emulator-backed Playwright Browser E2E: **PASS, 7 tests** — [run 47558186345](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558186345).
 
-Browser coverage now includes Super Admin cross-scope ticket listing, two different Support Admin area scopes, disabled Support Admin denial, callable reply persistence, and a Ride Admin with a matching market tuple being denied the Support Ticket panel. Callable/Rules tests also enforce Support role boundaries independently of market scope.
+Browser coverage includes Super Admin ticket visibility, two Support Admin area scopes, disabled Support Admin denial, callable reply persistence, Ride Admin Support-panel isolation, and Parcel Admin visibility of only scoped Parcel/Business Delivery orders. Parcel Rider profile access remains restricted to Super Admin; Rider assignment remains Super Admin-only until trusted market metadata is available on approved Rider profiles.
+
+Callable/Rules tests also enforce Support role boundaries independently of market scope, plus Registry v1-to-v2 migration, exact backup preservation, idempotency, concurrent saves, and oversized-shard rejection.
 
 The browser tests use test-only Auth, Firestore, and Functions emulator fixtures. A localhost-only query switch routes the dashboard to emulators; deployed hosts cannot enable this mode. No production credentials are used by the tests.
 
