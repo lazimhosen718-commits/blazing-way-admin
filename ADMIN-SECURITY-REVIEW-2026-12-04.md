@@ -111,3 +111,30 @@ All primary CI validations passed for commit `1ae8917f371542da61cf7facd65ac109ea
 This is code and emulator validation only. It does not process any real deposit, connect a payment provider, migrate existing financial records, or prove production Firebase is running these changes. Other wallet/payout and Food financial workflows still need equivalent server-side review, trusted data provenance, and scoped authorization before broader Service Admin access is enabled.
 
 **Operational status:** PR #4 remains Draft and unmerged. No Firebase deploy, production migration, real deposit approval, or live financial data change was performed.
+
+
+## Validation addendum — 2026-12-06 (Server-side Driver Payment recording)
+
+Application-code commit `7afd6838b3f1c0c14562737026350353143863db` adds the Super Admin-only `recordDriverPayment` callable and routes the Admin Dashboard Payment form through it. The callable verifies the Driver is approved, recomputes earnings from completed Ride records using the server's commission settings (or the stored per-Ride driver earnings), sums prior Payment records, and rejects a payment above the outstanding due. It creates the immutable Driver Payment record and an audit event in one Firestore transaction. A caller-provided idempotency key prevents replay of the same submission; non-`N/A` transaction references are checked against prior records. This records a payment already made outside the platform; it does not transfer money.
+
+Firestore Rules now deny direct browser create/update/delete on `driverPayments`, including from the Super Admin browser session. Direct client writes to `withdrawalRequests` were already denied; the existing `requestWalletWithdrawal` callable continues to create a pending request, debit the owner's wallet, and create its request ledger entry transactionally. The payout preference callable remains server-side.
+
+Emulator tests cover:
+- Non-Super Admin cannot record Driver Payment.
+- Super Admin can record a payment only up to the server-computed outstanding due.
+- Repeated idempotency key and reused transaction reference are rejected.
+- Exactly one Driver Payment record and one audit event are created.
+- Direct Super Admin browser writes to Driver Payments and Withdrawal Requests are denied by Firestore Rules.
+
+All five CI validations passed for the Driver Payment code/test commit `7afd6838b3f1c0c14562737026350353143863db`:
+- Cloud Functions syntax + Callable Admin Scope Emulator: **PASS** — [PR run 47560689368](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47560689368) and [push run 47560684753](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47560684753).
+- Firestore Rules Emulator: **PASS** — [run 47560689391](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47560689391).
+- Admin Dashboard JavaScript validation: **PASS** — [run 47560689364](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47560689364).
+- Root + Functions dependency audits: **PASS** — [run 47560689434](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47560689434).
+- Emulator-backed Playwright Browser E2E: **PASS, 10/10** — [run 47560689376](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47560689376).
+
+The Firestore index file also includes the composite index needed for the server-side completed-Ride earnings query.
+
+**Remaining withdrawal limitation:** this change does not yet add the Super Admin withdrawal review/mark-paid/reject-and-refund workflow, nor connect bKash/Nagad/Rocket/Bank payout APIs or a real 24-hour scheduler. A withdrawal request is currently debited when submitted and remains pending until that review workflow exists. Do not treat this as completed payout automation.
+
+**Operational status:** PR #4 remains Draft and unmerged. No Firebase deployment, production migration, real Driver Payment recording, withdrawal settlement, or live financial data change was performed.
