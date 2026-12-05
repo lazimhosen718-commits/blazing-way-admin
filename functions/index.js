@@ -1453,58 +1453,18 @@ exports.changeServiceAdminRole = onCall(async (request) => {
  */
 exports.setServiceAdminAccessScope = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
-  const uid = String(request.data?.uid || "").trim();
-  if (!uid || uid === actorUid || uid.includes("/")) {
-    throw new HttpsError("invalid-argument", "সঠিক Service Admin UID দিন।");
-  }
-
-  const adminRef = db.collection("adminAccounts").doc(uid);
-  const auditRef = db.collection("adminAuditLogs").doc();
-  const proposedScope = request.data?.accessScope;
-
-  // Read target account and the full registry snapshot, validate and write
-  // both the scope and its audit record in one transaction. A failed audit
-  // write can never leave an unaudited scope grant behind.
-  const result = await db.runTransaction(async (tx) => {
-    const adminSnap = await tx.get(adminRef);
-    if (!adminSnap.exists) throw new HttpsError("not-found", "Admin account পাওয়া যায়নি।");
-    const admin = adminSnap.data();
-    if (admin.status !== "active" || !ADMIN_ROLES.includes(admin.role)) {
-      throw new HttpsError("failed-precondition", "শুধু সক্রিয় Service Admin-এর Scope নির্ধারণ করা যাবে।");
-    }
-
-    const normalized = normalizeAdminAccessScope(admin.role, proposedScope);
-    if (!normalized.valid) {
-      throw new HttpsError("invalid-argument", "Access Scope সঠিক নয়: " + normalized.reason);
-    }
-
-    const loadedRegistry = await readCountryRegistry(tx, db);
-    if (!loadedRegistry.exists || loadedRegistry.valid === false) {
-      throw new HttpsError("failed-precondition", "Country Registry অনুপস্থিত বা অবৈধ; Admin Scope দেওয়া যাবে না।");
-    }
-    const registryDecision = validateAdminScopeAgainstRegistry(normalized.accessScope, loadedRegistry.registry);
-    if (!registryDecision.valid) {
-      throw new HttpsError("failed-precondition", "Registry-তে সক্রিয় Country/Service/Area পাওয়া যায়নি: " + registryDecision.reason);
-    }
-
-    tx.update(adminRef, {
-      accessScope: normalized.accessScope,
-      scopeUpdatedBy: actorUid,
-      scopeUpdatedAt: FieldValue.serverTimestamp()
-    });
-    tx.create(auditRef, {
-      actorUid,
-      targetUid: uid,
-      action: "admin_access_scope_updated",
-      role: admin.role,
-      accessScope: normalized.accessScope,
-      createdAt: FieldValue.serverTimestamp()
-    });
-    return { uid, role: admin.role, accessScope: normalized.accessScope };
+  const { assignServiceAdminAccessScope } = require("./admin-scope-assignment");
+  return assignServiceAdminAccessScope({
+    actorUid,
+    uid: String(request.data?.uid || "").trim(),
+    proposedScope: request.data?.accessScope,
+    db,
+    FieldValue,
+    HttpsError,
+    readCountryRegistry,
+    normalizeAdminAccessScope,
+    validateAdminScopeAgainstRegistry
   });
-
-  return { success: true, ...result,
-    enforcementStatus: "read_scope_enforced_metadata_stamping_pending" };
 });
 
 exports.disableServiceAdmin = onCall(async (request) => {
