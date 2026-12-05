@@ -189,6 +189,122 @@ async function main() {
   });
   assert.equal(closedReply.body.error?.status, "FAILED_PRECONDITION");
 
+
+  // Exercise the v1 -> v2 registry migration, exact backup, idempotency and role gate.
+  const plannedCountry = (label) => ({
+    countryCode: "BD",
+    status: "planned",
+    currencyCode: "BDT",
+    defaultLanguage: "bn",
+    supportedLanguages: ["bn"],
+    timeZone: "Asia/Dhaka",
+    launchGates: {
+      phoneVerification: false, payments: false, providerOnboarding: false,
+      compliance: false, support: false, localization: false
+    },
+    phone: { countryCallingCode: "+880", otpProviderConfigRef: null },
+    paymentMethods: [],
+    policyVersion: "draft-v1",
+    serviceAreas: [{ areaId: "draft-area", status: "planned", serviceKeys: [], label }],
+    services: {}
+  });
+  const legacyRegistry = {
+    legacyNote: "preserve-this-exact-v1-payload",
+    countries: { BD: plannedCountry("Legacy draft area") }
+  };
+  await db.collection("platformConfig").doc("countryServiceRegistry").set(legacyRegistry);
+
+  const dryRun = await call("dryRunCountryServiceRegistryMigration", superToken, {});
+  assert.equal(dryRun.status, 200, JSON.stringify(dryRun.body));
+  assert.equal(dryRun.body.result?.migrationRequired, true);
+  assert.equal(dryRun.body.result?.writePerformed, false);
+  assert.equal(dryRun.body.result?.activationPerformed, false);
+
+  const deniedDryRun = await call("dryRunCountryServiceRegistryMigration", otherToken, {});
+  assert.equal(deniedDryRun.status, 403);
+  assert.equal(deniedDryRun.body.error?.status, "PERMISSION_DENIED");
+  const deniedMigration = await call("migrateCountryServiceRegistryToV2", otherToken, {});
+  assert.equal(deniedMigration.status, 403);
+  assert.equal(deniedMigration.body.error?.status, "PERMISSION_DENIED");
+
+  const migrated = await call("migrateCountryServiceRegistryToV2", superToken, {});
+  assert.equal(migrated.status, 200, JSON.stringify(migrated.body));
+  assert.equal(migrated.body.result?.migrated, true);
+  assert.equal(migrated.body.result?.writePerformed, true);
+  assert.equal(migrated.body.result?.activationPerformed, false);
+  const migratedRoot = await db.collection("platformConfig").doc("countryServiceRegistry").get();
+  assert.equal(migratedRoot.data().schemaVersion, 2);
+  assert.deepEqual(migratedRoot.data().countryCodes, ["BD"]);
+  const migratedShard = await db.collection("platformConfig").doc("countryServiceRegistryCountries")
+    .collection("items").doc("BD").get();
+  assert.equal(migratedShard.exists, true);
+  assert.equal(migratedShard.data().country.serviceAreas[0].label, "Legacy draft area");
+
+  const backups = await db.collection("platformConfig").doc("countryServiceRegistryBackups")
+    .collection("items").get();
+  assert.equal(backups.size, 1);
+  assert.deepEqual(backups.docs[0].data(), legacyRegistry);
+  const migrationAudits = await db.collection("adminAuditLogs")
+    .where("action", "==", "country_service_registry_migrated_v2").get();
+  assert.equal(migrationAudits.size, 1);
+
+  const idempotent = await call("migrateCountryServiceRegistryToV2", superToken, {});
+  assert.equal(idempotent.status, 200, JSON.stringify(idempotent.body));
+  assert.equal(idempotent.body.result?.migrated, false);
+  assert.equal(idempotent.body.result?.alreadyV2, true);
+  assert.equal(idempotent.body.result?.writePerformed, false);
+  const backupsAfterRetry = await db.collection("platformConfig").doc("countryServiceRegistryBackups")
+    .collection("items").get();
+  assert.equal(backupsAfterRetry.size, 1);
+  const migrationAuditsAfterRetry = await db.collection("adminAuditLogs")
+    .where("action", "==", "country_service_registry_migrated_v2").get();
+  assert.equal(migrationAuditsAfterRetry.size, 1);
+
+  // Two concurrent registry saves must both commit their own audit record,
+  // while the root pointer and final shard remain a consistent v2 snapshot.
+  const [saveA, saveB] = await Promise.all([
+    call("saveCountryServiceRegistry", superToken, { countries: { BD: plannedCountry("Concurrent save A") } }),
+    call("saveCountryServiceRegistry", superToken, { countries: { BD: plannedCountry("Concurrent save B") } })
+  ]);
+  assert.equal(saveA.status, 200, JSON.stringify(saveA.body));
+  assert.equal(saveB.status, 200, JSON.stringify(saveB.body));
+  const concurrentRoot = await db.collection("platformConfig").doc("countryServiceRegistry").get();
+  assert.equal(concurrentRoot.data().schemaVersion, 2);
+  assert.deepEqual(concurrentRoot.data().countryCodes, ["BD"]);
+  const concurrentShard = await db.collection("platformConfig").doc("countryServiceRegistryCountries")
+    .collection("items").doc("BD").get();
+  assert.ok(["Concurrent save A", "Concurrent save B"].includes(concurrentShard.data().country.serviceAreas[0].label));
+  const saveAudits = await db.collection("adminAuditLogs")
+    .where("action", "==", "country_service_registry_saved_v2").get();
+  assert.equal(saveAudits.size, 2);
+
+  // Oversized shards must fail before any root/shard/audit write is committed.
+  const rootBeforeOversized = await db.collection("platformConfig").doc("countryServiceRegistry").get();
+  const shardBeforeOversized = await db.collection("platformConfig").doc("countryServiceRegistryCountries")
+    .collection("items").doc("BD").get();
+  const oversizedCountry = plannedCountry("Oversized draft");
+  oversizedCountry.serviceAreas = [{
+    areaId: "huge-draft",
+    status: "planned",
+    serviceKeys: [],
+    // Non-active draft boundary is retained as draft data, but shard-size
+    // preflight must reject the payload before the transaction writes.
+    boundaryPolygon: [Array(12000).fill("x".repeat(64))]
+  }];
+  const oversizedSave = await call("saveCountryServiceRegistry", superToken, {
+    countries: { BD: oversizedCountry }
+  });
+  assert.equal(oversizedSave.status, 400);
+  assert.equal(oversizedSave.body.error?.status, "INVALID_ARGUMENT");
+  const rootAfterOversized = await db.collection("platformConfig").doc("countryServiceRegistry").get();
+  const shardAfterOversized = await db.collection("platformConfig").doc("countryServiceRegistryCountries")
+    .collection("items").doc("BD").get();
+  assert.deepEqual(rootAfterOversized.data(), rootBeforeOversized.data());
+  assert.deepEqual(shardAfterOversized.data(), shardBeforeOversized.data());
+  const saveAuditsAfterOversized = await db.collection("adminAuditLogs")
+    .where("action", "==", "country_service_registry_saved_v2").get();
+  assert.equal(saveAuditsAfterOversized.size, 2);
+
   console.log("Callable Admin Scope Emulator: PASS");
 }
 
