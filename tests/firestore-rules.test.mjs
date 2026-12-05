@@ -35,8 +35,15 @@ before(async () => {
     await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
     await setDoc(doc(db, "foodOrders", "food-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "food", customerId: "customer-1", merchantId: "merchant-1", status: "pending" });
     await setDoc(doc(db, "foodOrders", "food-rider-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core", serviceKey: "food_delivery", customerId: "customer-2", merchantId: "merchant-1", status: "pending" });
+    await setDoc(doc(db, "passengerWallets", "customer-1"), { balance: 250 });
+    await setDoc(doc(db, "depositRequests", "deposit-1"), { passengerId: "customer-1", amount: 100, status: "pending" });
+    await setDoc(doc(db, "walletTransactions", "transaction-1"), { userId: "customer-1", passengerId: "customer-1", type: "deposit", amount: 100 });
+    await setDoc(doc(db, "driverWallets", "driver-1"), { balance: 500 });
+    await setDoc(doc(db, "driverPayments", "payment-1"), { driverId: "driver-1", amount: 300 });
+    await setDoc(doc(db, "driverPayoutPreferences", "driver-1"), { driverId: "driver-1", method: "bkash" });
     await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
     await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
+    await setDoc(doc(db, "foodRiderWallets", "food-rider-1"), { balance: 75 });
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
     await setDoc(doc(db, "rideBookings", "ride-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core", serviceKey: "bike_ride", passengerId: "customer-1", vehicleType: "bike", driverId: null, status: "pending" });
     await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "parcel", customerId: "customer-1", assignedRiderId: null, status: "pending" });
@@ -510,6 +517,56 @@ test("All Service Admin roles are denied unscoped identity and financial records
         getDoc(doc(superDb, collectionName, id)),
         `Super Admin must retain access to ${collectionName}/${id}`
       );
+    }
+  }
+});
+
+test("Wallet and payment records remain readable only by their owner or Super Admin", async () => {
+  const customer = env.authenticatedContext("customer-1").firestore();
+  const otherCustomer = env.authenticatedContext("customer-2").firestore();
+  const driver = env.authenticatedContext("driver-1").firestore();
+  const otherDriver = env.authenticatedContext("driver-2").firestore();
+  const merchant = env.authenticatedContext("merchant-1").firestore();
+  const foodRider = env.authenticatedContext("food-rider-1").firestore();
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+
+  const ownerChecks = [
+    [customer, "passengerWallets", "customer-1"],
+    [customer, "depositRequests", "deposit-1"],
+    [customer, "walletTransactions", "transaction-1"],
+    [driver, "driverWallets", "driver-1"],
+    [driver, "driverPayments", "payment-1"],
+    [driver, "driverPayoutPreferences", "driver-1"],
+    [merchant, "merchantWallets", "merchant-1"],
+    [foodRider, "foodRiderWallets", "food-rider-1"],
+    [merchant, "foodWalletTransactions", "fee-1"]
+  ];
+
+  for (const [ownerDb, collectionName, id] of ownerChecks) {
+    await assertSucceeds(getDoc(doc(ownerDb, collectionName, id)), `owner reads ${collectionName}/${id}`);
+    await assertSucceeds(getDoc(doc(superDb, collectionName, id)), `Super Admin reads ${collectionName}/${id}`);
+  }
+
+  for (const [otherDb, collectionName, id] of [
+    [otherCustomer, "passengerWallets", "customer-1"],
+    [otherCustomer, "depositRequests", "deposit-1"],
+    [otherCustomer, "walletTransactions", "transaction-1"],
+    [otherDriver, "driverWallets", "driver-1"],
+    [otherDriver, "driverPayments", "payment-1"],
+    [otherDriver, "driverPayoutPreferences", "driver-1"]
+  ]) {
+    await assertFails(getDoc(doc(otherDb, collectionName, id)), `unrelated owner denied ${collectionName}/${id}`);
+  }
+
+  for (const role of ["ride", "food", "food_rider", "parcel", "support", "system"]) {
+    for (const [collectionName, id] of [
+      ["passengerWallets", "customer-1"], ["depositRequests", "deposit-1"],
+      ["walletTransactions", "transaction-1"], ["driverWallets", "driver-1"],
+      ["driverPayments", "payment-1"], ["driverPayoutPreferences", "driver-1"],
+      ["merchantWallets", "merchant-1"], ["foodRiderWallets", "food-rider-1"],
+      ["foodWalletTransactions", "fee-1"]
+    ]) {
+      await assertFails(getDoc(doc(dbByRole[role], collectionName, id)), `${role} denied ${collectionName}/${id}`);
     }
   }
 });
