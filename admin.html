@@ -970,9 +970,11 @@ function loadScopedSupportTickets(){
  }
  if(!tuples.length){box.textContent="আপনার জন্য কোনো সক্রিয় Support Area নির্ধারিত নেই।";return;}
  box.textContent="আপনার অনুমোদিত এলাকার Support Ticket লোড হচ্ছে...";
- const tickets=new Map(),messageStops=new Map();
- let ready=0,failed=false;
+ const docsByTuple=tuples.map(()=>new Map()),ready=new Set(),messageStops=new Map();
+ let failed=false;
  const render=()=>{
+  messageStops.forEach(stop=>stop());messageStops.clear();
+  const tickets=new Map();docsByTuple.forEach(map=>map.forEach((data,id)=>tickets.set(id,data)));
   box.replaceChildren();
   const entries=[...tickets.entries()].sort((a,b)=>(b[1].updatedAt?.toMillis?.()||0)-(a[1].updatedAt?.toMillis?.()||0));
   if(!entries.length){box.textContent="আপনার অনুমোদিত এলাকার নতুন Support Ticket নেই।";return;}
@@ -986,11 +988,8 @@ function loadScopedSupportTickets(){
     const value=prompt("Customer-কে উত্তর লিখুন:");
     if(!value||value.trim().length<2)return;
     reply.disabled=true;
-    try{
-     const send=httpsCallable(functions,"sendSupportTicketMessage");
-     await send({ticketId,body:value.trim().slice(0,1000)});
-     alert("Support Reply পাঠানো হয়েছে।");
-    }catch(e){alert("Reply পাঠানো যায়নি: "+(e.code||e.message));}
+    try{await httpsCallable(functions,"sendSupportTicketMessage")({ticketId,body:value.trim().slice(0,1000)});alert("Support Reply পাঠানো হয়েছে।");}
+    catch(e){alert("Reply পাঠানো যায়নি: "+(e.code||e.message));}
     finally{reply.disabled=ticket.status!=="open";}
    };
    row.append(heading,state,messages,reply);box.appendChild(row);
@@ -1003,20 +1002,15 @@ function loadScopedSupportTickets(){
    messageStops.set(ticketId,stop);
   });
  };
- tuples.forEach(tuple=>{
+ tuples.forEach((tuple,index)=>{
   const q=query(collection(db,"supportTickets"),
-   where("marketMetadataVersion","==",1),
-   where("marketMetadataSource","==","server_registry"),
-   where("countryCode","==",tuple.countryCode),
-   where("serviceKey","==",tuple.serviceKey),
+   where("marketMetadataVersion","==",1),where("marketMetadataSource","==","server_registry"),
+   where("countryCode","==",tuple.countryCode),where("serviceKey","==",tuple.serviceKey),
    where("serviceAreaId","==",tuple.serviceAreaId));
   const stop=onSnapshot(q,snap=>{
-   snap.docs.forEach(d=>tickets.set(d.id,d.data()));
-   ready++;
-   if(ready>=tuples.length)render();
-  },err=>{
-   if(!failed){failed=true;box.textContent="Scoped Support Ticket লোড করা যায়নি: "+(err.code||err.message);}
-  });
+   docsByTuple[index].clear();snap.docs.forEach(d=>docsByTuple[index].set(d.id,d.data()));
+   ready.add(index);if(ready.size===tuples.length)render();
+  },err=>{if(!failed){failed=true;box.textContent="Scoped Support Ticket লোড করা যায়নি: "+(err.code||err.message);}});
   stopScopedSupportTickets.push(stop);
  });
  stopScopedSupportTickets.push(()=>messageStops.forEach(stop=>stop()));
