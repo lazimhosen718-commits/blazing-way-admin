@@ -368,7 +368,7 @@ import {
 
 import {
  getFirestore,collection,collectionGroup,onSnapshot,doc,updateDoc,setDoc,
- serverTimestamp,query,where,getDoc,addDoc,runTransaction
+ serverTimestamp,query,where,orderBy,limit,getDoc,addDoc,runTransaction
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
 let rideCommissionRates={bike:0.05,car:0.05};
@@ -860,7 +860,7 @@ onAuthStateChanged(auth,async user=>{
     loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();loadGlobalOperationsControl();loadCountryRegistryEditor();
     $("customerCommunicationAdmin").style.display="block";
     loadCustomerCommunicationAdmin();
-    loadCustomerSupportInbox();
+    loadSuperAdminSupportTickets();
    }else{
     $("customerCommunicationAdmin").style.display="none";
     // Support Admin reads only scoped tickets and replies through the trusted callable.
@@ -930,6 +930,7 @@ function loadParcelRiderApplications(){
 let stopAdminOffers=null;
 let stopCustomerMessages=null;
 let stopScopedSupportTickets=[];
+let stopSuperAdminSupportTickets=null;
 function loadCustomerCommunicationAdmin(){
  if(stopAdminOffers)stopAdminOffers();
  if(stopCustomerMessages)stopCustomerMessages();
@@ -1012,6 +1013,40 @@ function loadScopedSupportTickets(){
   stopScopedSupportTickets.push(stop);
  });
  stopScopedSupportTickets.push(()=>messageStops.forEach(stop=>stop()));
+}
+function loadSuperAdminSupportTickets(){
+ if(stopSuperAdminSupportTickets)stopSuperAdminSupportTickets();
+ const box=$("adminCustomerMessages");box.replaceChildren();
+ box.textContent="সব দেশের Support Ticket লোড হচ্ছে...";
+ const messageStops=new Map();
+ const stop=onSnapshot(query(collection(db,"supportTickets"),orderBy("updatedAt","desc"),limit(100)),snap=>{
+  messageStops.forEach(unsub=>unsub());messageStops.clear();box.replaceChildren();
+  if(snap.empty){box.textContent="এখনো কোনো Support Ticket নেই।";return;}
+  snap.docs.forEach(ticketDoc=>{
+   const ticket=ticketDoc.data(),ticketId=ticketDoc.id;
+   const row=document.createElement("section");row.className="application";
+   const heading=document.createElement("strong");
+   heading.textContent="Ticket: "+ticketId+" | "+(ticket.serviceKey||"")+" | "+(ticket.countryCode||"")+"/"+(ticket.serviceAreaId||"");
+   const state=document.createElement("p");state.textContent="অবস্থা: "+(ticket.status||"unknown")+" | Customer: "+(ticket.customerId||"");
+   const messages=document.createElement("div");messages.textContent="বার্তা লোড হচ্ছে...";
+   const reply=document.createElement("button");reply.textContent="Reply দিন";reply.className="approveBtn";reply.disabled=ticket.status!=="open";
+   reply.onclick=async()=>{
+    const value=prompt("Customer-কে উত্তর লিখুন:");if(!value||value.trim().length<2)return;
+    reply.disabled=true;
+    try{await httpsCallable(functions,"sendSupportTicketMessage")({ticketId,body:value.trim().slice(0,1000)});alert("Support Reply পাঠানো হয়েছে।");}
+    catch(e){alert("Reply পাঠানো যায়নি: "+(e.code||e.message));}
+    finally{reply.disabled=ticket.status!=="open";}
+   };
+   row.append(heading,state,messages,reply);box.appendChild(row);
+   const stopMessages=onSnapshot(query(collection(db,"supportTickets",ticketId,"messages"),orderBy("createdAt","asc")),messageSnap=>{
+    messages.replaceChildren();
+    if(messageSnap.empty){messages.textContent="এখনো কোনো বার্তা নেই।";return;}
+    messageSnap.forEach(messageDoc=>{const line=document.createElement("p");line.textContent=(messageDoc.data().senderRole||"user")+": "+(messageDoc.data().body||"");messages.appendChild(line);});
+   },err=>{messages.textContent="Message access error: "+(err.code||"unknown");});
+   messageStops.set(ticketId,stopMessages);
+  });
+ },err=>{box.textContent="Super Admin Support Ticket লোড করা যায়নি: "+(err.code||err.message);});
+ stopSuperAdminSupportTickets=()=>{stop();messageStops.forEach(unsub=>unsub());messageStops.clear();stopSuperAdminSupportTickets=null;};
 }
 function loadCustomerSupportInbox(){
  if(stopCustomerMessages)stopCustomerMessages();
