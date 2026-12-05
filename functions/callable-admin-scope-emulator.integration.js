@@ -146,6 +146,21 @@ async function main() {
   const deniedReply = await call("sendSupportTicketMessage", otherToken, { ticketId, body: "Out of scope reply" });
   assert.equal(deniedReply.status, 403);
   assert.equal(deniedReply.body.error?.status, "PERMISSION_DENIED");
+
+  // Matching market scope alone is insufficient: only the Support role may reply.
+  await db.collection("adminAccounts").doc(OTHER_UID).set({
+    uid: OTHER_UID, role: "ride", status: "active",
+    accessScope: supportScope
+  });
+  const wrongRoleReply = await call("sendSupportTicketMessage", otherToken, {
+    ticketId, body: "Wrong role despite matching scope"
+  });
+  assert.equal(wrongRoleReply.status, 403);
+  assert.equal(wrongRoleReply.body.error?.status, "PERMISSION_DENIED");
+  await db.collection("adminAccounts").doc(OTHER_UID).set({
+    uid: OTHER_UID, role: "support", status: "active",
+    accessScope: { countryCodes: ["BD"], serviceKeys: ["bike_ride"], serviceAreas: { BD: ["outside-area"] } }
+  });
   const customerReply = await call("sendSupportTicketMessage", customerToken, { ticketId, body: "More details" });
   assert.equal(customerReply.status, 200, JSON.stringify(customerReply.body));
   assert.equal(customerReply.body.result?.senderRole, "customer");
