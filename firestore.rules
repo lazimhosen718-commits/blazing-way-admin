@@ -265,28 +265,8 @@ service cloud.firestore {
     match /driverPayments/{paymentId} {
       allow read: if isSuperAdmin() || (signedIn() && resource.data.driverId == request.auth.uid);
 
-      allow create: if isSuperAdmin()
-        && request.resource.data.keys().hasAll([
-          'driverId', 'driverName', 'amount', 'method', 'reference',
-          'paidAt', 'recordedBy', 'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'driverId', 'driverName', 'amount', 'method', 'reference',
-          'paidAt', 'recordedBy', 'createdAt'
-        ])
-        && request.resource.data.driverId is string
-        && request.resource.data.driverName is string
-        && request.resource.data.driverName.size() >= 2
-        && request.resource.data.driverName.size() <= 100
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.method in ['bKash', 'Nagad', 'Rocket', 'Bank', 'Cash', 'Other']
-        && request.resource.data.reference is string
-        && request.resource.data.paidAt == request.time
-        && request.resource.data.recordedBy == request.auth.uid
-        && request.resource.data.createdAt == request.time;
-
-      allow update, delete: if false;
+      // All payment records are created by the audited server callable.
+      allow create, update, delete: if false;
     }
 
     match /passengerWallets/{passengerId} {
