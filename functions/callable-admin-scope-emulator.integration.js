@@ -370,6 +370,48 @@ async function main() {
   const rejectedDepositDoc = await db.collection("depositRequests").doc("deposit-review-reject").get();
   assert.equal(rejectedDepositDoc.data().status, "rejected");
 
+  // Driver Payment recording is Super Admin-only, due-limited and idempotent.
+  const paymentDriverId = "driver-payment-emulator";
+  await db.collection("driverApplications").doc(paymentDriverId).set({
+    fullName: "Emulator Driver", status: "approved", vehicleType: "bike"
+  });
+  await db.collection("rideBookings").doc("completed-payment-ride").set({
+    driverId: paymentDriverId, status: "completed", vehicleType: "bike",
+    actualFare: 100, driverEarnings: 97.5
+  });
+  const paymentInput = {
+    driverId: paymentDriverId, amount: 50, method: "bKash",
+    reference: "EMULATOR-PAY-001", idempotencyKey: "aabbccddeeff00112233445566778899"
+  };
+  const deniedDriverPayment = await call("recordDriverPayment", otherToken, paymentInput);
+  assert.equal(deniedDriverPayment.status, 403);
+  assert.equal(deniedDriverPayment.body.error?.status, "PERMISSION_DENIED");
+  const recordedDriverPayment = await call("recordDriverPayment", superToken, paymentInput);
+  assert.equal(recordedDriverPayment.status, 200, JSON.stringify(recordedDriverPayment.body));
+  assert.equal(recordedDriverPayment.body.result?.remainingDue, 47.5);
+  const driverPaymentDoc = await db.collection("driverPayments").doc("admin_" + paymentInput.idempotencyKey).get();
+  assert.equal(driverPaymentDoc.exists, true);
+  assert.equal(driverPaymentDoc.data().recordedBy, SUPER_ADMIN_UID);
+  const driverPaymentAudits = await db.collection("adminAuditLogs")
+    .where("action", "==", "driver_payment_recorded")
+    .where("targetId", "==", driverPaymentDoc.id).get();
+  assert.equal(driverPaymentAudits.size, 1);
+  const duplicateDriverPayment = await call("recordDriverPayment", superToken, paymentInput);
+  assert.equal(duplicateDriverPayment.status, 400);
+  assert.equal(duplicateDriverPayment.body.error?.status, "ALREADY_EXISTS");
+  const reusedReference = await call("recordDriverPayment", superToken, {
+    ...paymentInput, idempotencyKey: "bbccddeeff00112233445566778899aa"
+  });
+  assert.equal(reusedReference.status, 400);
+  assert.equal(reusedReference.body.error?.status, "ALREADY_EXISTS");
+  const overpaidDriverPayment = await call("recordDriverPayment", superToken, {
+    ...paymentInput, amount: 47.51, reference: "EMULATOR-PAY-002",
+    idempotencyKey: "ccddeeff00112233445566778899aabb"
+  });
+  assert.equal(overpaidDriverPayment.status, 400);
+  assert.equal(overpaidDriverPayment.body.error?.status, "FAILED_PRECONDITION");
+  assert.equal((await db.collection("driverPayments").where("driverId", "==", paymentDriverId).get()).size, 1);
+
   // Backup-restore recovery drill: restore the exact pre-migration v1 payload
   // from the immutable backup in one emulator transaction. This is test-only
   // recovery validation; no public restore callable or production write is made.
