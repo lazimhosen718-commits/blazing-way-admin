@@ -51,3 +51,9 @@ test("Scoped Support Admin can reply through the callable and see the persisted 
   await panel.getByRole("button", { name: "Reply দিন" }).click();
   await expect(panel).toContainText("support: Support E2E reply from scoped admin");
 });
+
+test("Ride Admin with a matching market tuple does not receive the Support Ticket panel", async ({ page }) => {
+  await signIn(page, "ride.admin@blazing-way.test");
+  await expect(page.locator("#customerSupportInboxCard")).toBeHidden();
+  await expect(page.locator("#adminCustomerMessages")).not.toContainText("ticket-in-scope-e2e");
+});
