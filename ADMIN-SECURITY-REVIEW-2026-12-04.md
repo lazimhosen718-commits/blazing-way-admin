@@ -2,7 +2,7 @@
 
 ## Scope of this review
 
-Static review of the Super Admin dashboard, Firestore Rules, Admin scope callables, and automated Rules tests. This review is code-only. It does not establish which Rules or Functions are currently deployed to Firebase.
+Review of the Super Admin dashboard, Firestore Rules, Admin scope callables, automated Rules tests, and emulator-backed Playwright browser tests. This review validates the Draft PR code only. It does not establish which Rules or Functions are currently deployed to Firebase.
 
 ## Findings addressed in this change set
 
@@ -27,14 +27,25 @@ Current country/area draft records are not active launch areas. Do not assign a 
 - Parcel assignment is allowed only inside the assigned market and denied outside it.
 - Super Admin retains cross-division access.
 - Admin scope registry validation accepts active matching tuples and rejects missing, paused, or mismatched country/service/area entries.
+- Playwright browser tests cover Super Admin global ticket listing, Support Admin exact-area filtering (two different scopes), disabled Support Admin denial, and Support Admin callable reply persistence.
+
+## Latest automated validation
+
+All checks below passed on PR head `025ba08f5e0081e090baf071fca9d2869801b340`:
+
+- Cloud Functions syntax + unit tests and Callable Admin Scope Emulator: **PASS** — [run 47557104081](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557104081).
+- Firestore Rules Emulator: **PASS** — [run 47557104053](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47557104053).
+- Admin Dashboard JavaScript syntax: **PASS** — [run 47557104071](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557104071).
+- Root and Cloud Functions dependency audits: **PASS, 0 vulnerabilities** — [run 47557104041](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557104041).
+- Emulator-backed Playwright Browser E2E: **PASS, 5 tests** — [run 47557104067](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557104067).
+
+The browser tests use test-only Auth, Firestore, and Functions emulator fixtures. A localhost-only query switch routes the dashboard to emulators; deployed hosts cannot enable this mode. No production credentials are used by the tests.
 
 ## Still required before production
 
-- Latest PR head `807a5147e1b21d5a161f7b73cd747312d36965e1`: Cloud Functions + Callable Admin Scope Emulator **PASS** (run 47556160900); Firestore Rules Emulator **PASS** (run 47556160930); Admin Dashboard JavaScript syntax **PASS** (run 47556160882); root and Functions dependency audits **PASS, 0 vulnerabilities** (run 47556160880).
-- Add callable-level Firebase Emulator tests for scope assignment, registry migration, audit atomicity, concurrent changes, and rollback. The scope grant + audit write is now transactionally atomic in code, but still needs callable-level Emulator coverage.
-- Add server-stamped market metadata and scoped queries for driver applications/presence, passenger and provider profiles, wallets, payments, deposits, Food profiles/ledger, Parcel Rider profiles, and Support conversations.
-- Complete live browser end-to-end tests for Super Admin and scoped Support Admin login, ticket listing, reply, and out-of-scope denial. The callable and Rules emulator coverage now passes, but this is not a substitute for browser testing.
-- Complete browser end-to-end tests and verify deployed Firebase Rules/Functions versions.
-- Keep dependency audit clean and re-run it whenever package overrides or runtime dependencies change.
+- Add callable-level Emulator tests for Country Registry migration, backup restore, concurrent saves, and audit rollback/atomicity.
+- Add trusted market metadata and scoped dashboard queries for the currently fail-closed driver applications/presence, passenger and provider profiles, wallets, payments, deposits/payouts, Food profiles/ledger, and Parcel Rider profiles.
+- Complete full role-specific browser coverage for Ride, Food, Food Rider, Parcel and System Admin workflows, including writes, role visibility, and global stop/restart behavior.
+- Verify deployed Firebase Rules and Cloud Functions versions and run a separately approved staging validation. The emulator tests do not prove the live Firebase project is running this PR's code.
 
-**Browser / deployment status:** Browser end-to-end login tests and verification of deployed Firebase Rules/Functions versions remain outstanding. No Firebase Rules publication, Cloud Functions deployment, production scope assignment, or Country Registry migration was performed. PR #4 remains Draft and unmerged.
+**Deployment status:** No Firebase Rules publication, Cloud Functions deployment, production scope assignment, Country Registry migration, or PR merge was performed. PR #4 remains Draft and unmerged.
