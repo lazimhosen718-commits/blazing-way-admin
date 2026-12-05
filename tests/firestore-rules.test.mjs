@@ -23,7 +23,7 @@ before(async () => {
       ride: { countryCodes: ["BD"], serviceKeys: ["bike_ride", "car_ride"], serviceAreas: { BD: ["dhaka-core"] } },
       food: { countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: { BD: ["dhaka-core"] } },
       food_rider: { countryCodes: ["BD"], serviceKeys: ["food_delivery"], serviceAreas: { BD: ["dhaka-core"] } },
-      parcel: { countryCodes: ["BD"], serviceKeys: ["parcel", "business_delivery"], serviceAreas: { BD: ["dhaka-core"] } }
+      parcel: { countryCodes: ["BD"], serviceKeys: ["parcel", "business_delivery"], serviceAreas: { BD: ["dhaka-core"] } },\n      support: { countryCodes: ["BD"], serviceKeys: ["bike_ride", "food", "food_delivery", "parcel", "business_delivery"], serviceAreas: { BD: ["dhaka-core"] } }
     };
     for (const [uid, role, status = "active"] of admins) {
       await setDoc(doc(db, "adminAccounts", uid), { uid, role, status, ...(scopeByRole[role] ? { accessScope: scopeByRole[role] } : {}) });
@@ -41,6 +41,18 @@ before(async () => {
     await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "parcel", customerId: "customer-1", assignedRiderId: null, status: "pending" });
     await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "business_delivery", customerId: "customer-1", assignedRiderId: null, status: "pending" });
     await setDoc(doc(db, "customerInbox", "customer-1", "messages", "customer-message"), { senderUid: "customer-1", senderRole: "customer", body: "Help", read: false });
+    await setDoc(doc(db, "supportTickets", "ticket-1"), {
+      customerId: "customer-1", orderCollection: "rideBookings", orderId: "ride-order-1",
+      countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core",
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", status: "open"
+    });
+    await setDoc(doc(db, "supportTickets", "ticket-outside"), {
+      customerId: "customer-2", countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "outside-area",
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", status: "open"
+    });
+    await setDoc(doc(db, "supportTickets", "ticket-1", "messages", "message-1"), {
+      senderUid: "customer-1", senderRole: "customer", body: "Need help", read: false
+    });
     await setDoc(doc(db, "platformSettings", "rideCommission"), { bike: 5, car: 5 });
     await setDoc(doc(db, "platformSettings", "rideOperations"), { gpsEnabled: true });
     await setDoc(doc(db, "platformOffers", "offer-1"), { active: true, title: "Offer" });
@@ -424,3 +436,27 @@ test("Super Admin can reply to a customer Inbox conversation", async () => {
     createdAt: serverTimestamp()
   }));
 });
+
+test("Support Admin can read only tickets and messages inside its explicit market scope", async () => {
+  await assertSucceeds(getDoc(doc(dbByRole.support, "supportTickets", "ticket-1")));
+  await assertSucceeds(getDoc(doc(dbByRole.support, "supportTickets", "ticket-1", "messages", "message-1")));
+  await assertFails(getDoc(doc(dbByRole.support, "supportTickets", "ticket-outside")));
+});
+
+test("Support Admin cannot create or mutate Support Tickets directly", async () => {
+  await assertFails(setDoc(doc(dbByRole.support, "supportTickets", "forged-ticket"), {
+    customerId: "customer-1", countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry", status: "open"
+  }));
+  await assertFails(setDoc(doc(dbByRole.support, "supportTickets", "ticket-1", "messages", "forged-message"), {
+    senderUid: "support-user", senderRole: "support", body: "Forged reply", read: false
+  }));
+});
+
+test("Customer can read own Support Ticket but not another customer's ticket", async () => {
+  const own = env.authenticatedContext("customer-1").firestore();
+  const other = env.authenticatedContext("customer-2").firestore();
+  await assertSucceeds(getDoc(doc(own, "supportTickets", "ticket-1")));
+  await assertFails(getDoc(doc(other, "supportTickets", "ticket-1")));
+});
+
