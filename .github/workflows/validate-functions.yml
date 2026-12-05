@@ -7,7 +7,7 @@ on:
       - 'functions/**'
       - '.github/workflows/validate-functions.yml'
   push:
-    branches: [main, customer-app-v2.0]
+    branches: [main, customer-app-v2.0, security/market-scope-enforcement]
     paths:
       - 'functions/**'
       - '.github/workflows/validate-functions.yml'
