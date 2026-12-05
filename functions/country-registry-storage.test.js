@@ -90,3 +90,45 @@ test("migrates legacy registry by writing country shards and root pointer atomic
   assert.equal(store.get("platformConfig/countryServiceRegistryBackups/items/v1-migration-1").schemaVersion, 1);
   assert.deepEqual(store.get("platformConfig/countryServiceRegistryBackups/items/v1-migration-1").countries, legacy.countries);
 });
+
+test("aborts the whole transaction when the audit create is rejected", async () => {
+  const legacy = registry();
+  const seed = {
+    "platformConfig/countryServiceRegistry": {
+      schemaVersion: 1,
+      countries: legacy.countries,
+      legacyNote: "must-remain-exact"
+    },
+    "platformConfig/countryServiceRegistryCountries/items/OLD": {
+      countryCode: "OLD",
+      country: { countryCode: "OLD", status: "planned" }
+    }
+  };
+  const { db, store } = fakeDb(seed);
+  const before = new Map(store);
+  const writes = [];
+  const tx = {
+    async get(documentRef) {
+      const value = store.get(documentRef.path);
+      return { exists: value !== undefined, data: () => value };
+    },
+    set(documentRef, value) { writes.push(["set", documentRef.path, value]); },
+    delete(documentRef) { writes.push(["delete", documentRef.path]); },
+    create(documentRef, value) {
+      if (documentRef.path.startsWith("adminAuditLogs/")) {
+        throw new Error("injected_audit_write_failure");
+      }
+      writes.push(["create", documentRef.path, value]);
+    }
+  };
+
+  await assert.rejects(
+    writeCountryRegistryV2(tx, db, legacy, "super-admin", { id: "audit-failure" },
+      "test_migration", () => "server-time"),
+    /injected_audit_write_failure/
+  );
+  // Firestore only commits queued transaction writes after the callback
+  // succeeds. Since audit creation failed, none of the queued writes apply.
+  assert.deepEqual([...store.entries()], [...before.entries()]);
+  assert.ok(writes.some(([kind, path]) => kind === "set" && path === "platformConfig/countryServiceRegistry"));
+});
