@@ -31,17 +31,17 @@ Current country/area draft records are not active launch areas. Do not assign a 
 
 ## Latest automated validation
 
-All five automated workflows passed on code commit `0db7a86bc37172051cc63e2cebf1262a5c0a6a35`:
+The latest browser-test commit is `9fe35665dabc025235c1e416189036cd2c32a6d3`; the tested Parcel dashboard application code is `0db7a86bc37172051cc63e2cebf1262a5c0a6a35`. All relevant CI checks passed:
 
-- Cloud Functions syntax/unit tests + Callable Admin Scope Emulator: **PASS** — [run 47558186343](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558186343).
-- Firestore Rules Emulator: **PASS** — [run 47558186323](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558186323).
-- Admin Dashboard JavaScript syntax: **PASS** — [run 47558186401](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558186401).
-- Root and Cloud Functions dependency audits: **PASS, 0 vulnerabilities** — [run 47558186338](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558186338).
-- Emulator-backed Playwright Browser E2E: **PASS, 7 tests** — [run 47558186345](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558186345).
+- Cloud Functions syntax/unit tests + Callable Admin Scope Emulator: **PASS** — [run 47558416715](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558416715).
+- Firestore Rules Emulator: **PASS** — [run 47558416653](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558416653).
+- Admin Dashboard JavaScript syntax: **PASS** — [run 47558416652](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558416652).
+- Root and Cloud Functions dependency audits: **PASS, 0 vulnerabilities** — [run 47558416655](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558416655).
+- Emulator-backed Playwright Browser E2E: **PASS, 9 tests** — [run 47558443947](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47558443947).
 
-Browser coverage includes Super Admin ticket visibility, two Support Admin area scopes, disabled Support Admin denial, callable reply persistence, Ride Admin Support-panel isolation, and Parcel Admin visibility of only scoped Parcel/Business Delivery orders. Parcel Rider profile access remains restricted to Super Admin; Rider assignment remains Super Admin-only until trusted market metadata is available on approved Rider profiles.
+Browser coverage includes Super Admin cross-scope ticket listing, two Support Admin area scopes, disabled Support Admin denial, callable reply persistence, Ride Admin Support-panel isolation, Parcel Admin scoped Parcel/Business Delivery order visibility, and Food/Food Rider Admin role-panel isolation.
 
-Callable/Rules tests also enforce Support role boundaries independently of market scope, plus Registry v1-to-v2 migration, exact backup preservation, idempotency, concurrent saves, and oversized-shard rejection.
+Parcel Admin cannot read unscoped Parcel Rider profiles or assign riders yet. Rider assignment remains Super Admin-only until approved Rider profiles carry trusted market metadata. Food profile and wallet panels remain hidden from Food/Food Rider Admins while those collections lack trusted scope metadata.
 
 The browser tests use test-only Auth, Firestore, and Functions emulator fixtures. A localhost-only query switch routes the dashboard to emulators; deployed hosts cannot enable this mode. No production credentials are used by the tests.
 
