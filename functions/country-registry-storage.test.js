@@ -123,7 +123,7 @@ test("aborts the whole transaction when the audit create is rejected", async () 
   };
 
   await assert.rejects(
-    writeCountryRegistryV2(tx, db, legacy, "super-admin", { id: "audit-failure" },
+    writeCountryRegistryV2(tx, db, legacy, "super-admin", { id: "audit-failure", path: "adminAuditLogs/audit-failure" },
       "test_migration", () => "server-time"),
     /injected_audit_write_failure/
   );
