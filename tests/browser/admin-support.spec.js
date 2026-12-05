@@ -68,3 +68,21 @@ test("Parcel Admin sees only scoped Parcel and Business Delivery orders without 
   await expect(page.locator("#parcelRiderManagement")).toBeHidden();
   await expect(panel.getByRole("button", { name: "Rider Assign করুন" })).toHaveCount(0);
 });
+
+test("Food Admin sees Food Order monitoring but not unscoped profile or wallet panels", async ({ page }) => {
+  await signIn(page, "food.admin@blazing-way.test");
+  await expect(page.locator("#foodOrderMonitoring")).toBeVisible();
+  await expect(page.locator("#foodCustomerManagement")).toBeHidden();
+  await expect(page.locator("#merchantManagement")).toBeHidden();
+  await expect(page.locator("#foodRiderManagement")).toBeHidden();
+  await expect(page.locator("#foodWalletReport")).toBeHidden();
+});
+
+test("Food Rider Admin sees Food Order monitoring without merchant, customer or wallet panels", async ({ page }) => {
+  await signIn(page, "food.rider.admin@blazing-way.test");
+  await expect(page.locator("#foodOrderMonitoring")).toBeVisible();
+  await expect(page.locator("#foodCustomerManagement")).toBeHidden();
+  await expect(page.locator("#merchantManagement")).toBeHidden();
+  await expect(page.locator("#foodRiderManagement")).toBeHidden();
+  await expect(page.locator("#foodWalletReport")).toBeHidden();
+});
