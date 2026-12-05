@@ -10,7 +10,7 @@ async function assignServiceAdminAccessScope({
   readCountryRegistry, normalizeAdminAccessScope,
   validateAdminScopeAgainstRegistry
 }) {
-  if (!uid || uid === actorUid || uid.includes("/")) {
+  if (typeof uid !== "string" || !uid.trim() || uid.trim() !== uid || uid === actorUid || uid.includes("/") || uid.length > 128) {
     throw new HttpsError("invalid-argument", "সঠিক Service Admin UID দিন।");
   }
 
