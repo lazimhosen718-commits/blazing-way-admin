@@ -8,6 +8,11 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const PROJECT_ID = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJECT || "blazing-way";
 const FUNCTIONS_BASE = process.env.FUNCTIONS_EMULATOR_BASE || `http://127.0.0.1:5001/${PROJECT_ID}/asia-south1`;
 const AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || "127.0.0.1:9099";
+// Ensure Admin SDK traffic is routed to local emulators, never production.
+process.env.GCLOUD_PROJECT = PROJECT_ID;
+process.env.GOOGLE_CLOUD_PROJECT = PROJECT_ID;
+process.env.FIREBASE_AUTH_EMULATOR_HOST = AUTH_EMULATOR_HOST;
+process.env.FIRESTORE_EMULATOR_HOST = process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
 const SUPER_ADMIN_UID = "fINwRzYnqVUy6to1ZBvHzvACyqm1";
 const TARGET_UID = "food-admin-emulator";
 const OTHER_UID = "other-admin-emulator";
