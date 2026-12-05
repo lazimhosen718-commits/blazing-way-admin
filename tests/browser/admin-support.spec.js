@@ -57,3 +57,14 @@ test("Ride Admin with a matching market tuple does not receive the Support Ticke
   await expect(page.locator("#customerSupportInboxCard")).toBeHidden();
   await expect(page.locator("#adminCustomerMessages")).not.toContainText("ticket-in-scope-e2e");
 });
+
+test("Parcel Admin sees only scoped Parcel and Business Delivery orders without rider-profile access", async ({ page }) => {
+  await signIn(page, "parcel.admin@blazing-way.test");
+  const panel = page.locator("#parcelOrderManagement");
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText("parcel-order-in-scope-e2e");
+  await expect(panel).toContainText("business-order-in-scope-e2e");
+  await expect(panel).not.toContainText("parcel-order-out-of-scope-e2e");
+  await expect(page.locator("#parcelRiderManagement")).toBeHidden();
+  await expect(panel.getByRole("button", { name: "Rider Assign করুন" })).toHaveCount(0);
+});
