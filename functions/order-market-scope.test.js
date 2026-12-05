@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getOrderAdminScopeDecision, buildAdminOrderQueryScopes } = require("./order-market-scope");
+const { getOrderAdminScopeDecision, buildAdminOrderQueryScopes, resolveOrderMarketForPoint } = require("./order-market-scope");
 
 const registry = {
   countries: {
@@ -199,4 +199,28 @@ test("refuses malformed or wildcard-like scope records", () => {
     assert.equal(result.allowed, false);
     assert.deepEqual(result.queries, []);
   }
+});
+
+test("resolves GPS coordinates to one active server registry market", () => {
+  assert.deepEqual(resolveOrderMarketForPoint(registry, "food", 23.5, 90.5), {
+    allowed: true,
+    countryCode: "BD",
+    serviceKey: "food",
+    serviceAreaId: "dhaka-north",
+    currencyCode: "BDT",
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry"
+  });
+});
+
+test("fails closed for missing, invalid, outside, or overlapping GPS markets", () => {
+  assert.equal(resolveOrderMarketForPoint(null, "food", 23.5, 90.5).reason, "registry_unavailable");
+  assert.equal(resolveOrderMarketForPoint(registry, "food", NaN, 90.5).reason, "coordinates_invalid");
+  assert.equal(resolveOrderMarketForPoint(registry, "food", 0, 0).reason, "outside_active_service_area");
+  const overlap = structuredClone(registry);
+  overlap.countries.BD.serviceAreas.push({
+    areaId: "dhaka-east", status: "active", serviceKeys: ["food"],
+    boundaryPolygon: [[90.2, 23.2], [90.8, 23.2], [90.8, 23.8], [90.2, 23.8]]
+  });
+  assert.equal(resolveOrderMarketForPoint(overlap, "food", 23.5, 90.5).reason, "service_area_ambiguous");
 });

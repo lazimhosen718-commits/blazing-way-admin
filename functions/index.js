@@ -7,8 +7,12 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const crypto = require("node:crypto");
 const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
-const { normalizeAdminAccessScope } = require("./admin-scope");
+const { normalizeAdminAccessScope, validateAdminScopeAgainstRegistry } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
+const { buildRegistryDryRunReport } = require("./country-registry-shard-preflight");
+const { readCountryRegistry, writeCountryRegistryV2 } = require("./country-registry-storage");
+const { resolveOrderMarketForPoint } = require("./order-market-scope");
+const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
 
 initializeApp();
 const db = getFirestore();
@@ -19,6 +23,27 @@ function requireUser(request) {
   if (!request.auth) throw new HttpsError("unauthenticated", "লগইন করুন।");
   return request.auth.uid;
 }
+
+/**
+ * Server-enforced global platform and per-service emergency controls.
+ * Missing config preserves the existing operating state; explicit false or
+ * emergencyStop=true blocks new intake/dispatch. Existing active jobs remain
+ * available for safe completion and emergency handling.
+ */
+async function assertPlatformServiceEnabled(serviceKey) {
+  const snap = await db.collection("platformSettings").doc("globalOperations").get();
+  if (!snap.exists) return;
+  const decision = getPlatformServiceDecision(snap.data() || {}, serviceKey);
+  if (!decision.allowed) {
+    const message = decision.reason === "global_emergency_stop"
+      ? "BLAZING-WAY-এ জরুরি বিরতি চালু আছে। নতুন Order/Dispatch সাময়িক বন্ধ।"
+      : decision.reason === "service_disabled"
+        ? "এই Service Super Admin সাময়িক বন্ধ রেখেছেন।"
+        : "Service identifier সঠিক নয়।";
+    throw new HttpsError("unavailable", message);
+  }
+}
+
 function hashOtp(otp) {
   return crypto.createHash("sha256").update(String(otp)).digest("hex");
 }
@@ -32,6 +57,52 @@ function money(value) {
  * RIDE COMMISSION SETTINGS: only Super Admin can change the Bike and Car rates.
  * Rates are stored as fractions (1% = 0.01); the server reads them at settlement.
  */
+
+/**
+ * Global Super Admin kill switch and service controls.
+ * Only the immutable Super Admin UID can change these settings.
+ */
+exports.updateGlobalPlatformControl = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const input = request.data || {};
+  if (typeof input.platformEnabled !== "boolean" || typeof input.emergencyStop !== "boolean") {
+    throw new HttpsError("invalid-argument", "Platform ও Emergency Stop-এর অবস্থা নির্বাচন করুন।");
+  }
+  const allowed = VALID_SERVICE_KEYS;
+  const supplied = input.serviceEnabled || {};
+  if (!supplied || typeof supplied !== "object" || Array.isArray(supplied) ||
+      Object.keys(supplied).some(key => !allowed.includes(key) || typeof supplied[key] !== "boolean")) {
+    throw new HttpsError("invalid-argument", "Service Control-এর তথ্য সঠিক নয়।");
+  }
+  const ref = db.collection("platformSettings").doc("globalOperations");
+  const auditRef = db.collection("adminAuditLogs").doc();
+  const before = await ref.get();
+  const previous = before.exists ? before.data() : {};
+  const next = {
+    platformEnabled: input.platformEnabled,
+    emergencyStop: input.emergencyStop,
+    serviceEnabled: Object.fromEntries(allowed.map(key => [key,
+      Object.prototype.hasOwnProperty.call(supplied,key) ? supplied[key] :
+      (previous.serviceEnabled && typeof previous.serviceEnabled[key] === "boolean" ? previous.serviceEnabled[key] : true)
+    ])),
+    updatedBy: actorUid,
+    updatedAt: FieldValue.serverTimestamp()
+  };
+  await db.runTransaction(async tx => {
+    tx.set(ref, next);
+    tx.create(auditRef, {
+      actorUid, action: "global_platform_control_updated",
+      previous: { platformEnabled: previous.platformEnabled ?? true, emergencyStop: previous.emergencyStop ?? false,
+        serviceEnabled: previous.serviceEnabled || {} },
+      values: { platformEnabled: next.platformEnabled, emergencyStop: next.emergencyStop,
+        serviceEnabled: next.serviceEnabled },
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, control: { platformEnabled: next.platformEnabled,
+    emergencyStop: next.emergencyStop, serviceEnabled: next.serviceEnabled } };
+});
+
 exports.updateRideCommissionRates = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const bike = Number(request.data?.bike);
@@ -120,6 +191,58 @@ function rideDistanceKm(aLat,aLng,bLat,bLng) {
   return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
+
+/**
+ * Creates a Ride Booking with server-resolved market metadata.
+ * Pickup GPS is mandatory; client-supplied market identifiers are never trusted.
+ */
+exports.createRideBooking = onCall(async (request) => {
+  const uid = requireUser(request);
+  const p = request.data || {};
+  const pickup = String(p.pickup || "").trim();
+  const destination = String(p.destination || "").trim();
+  const vehicleType = String(p.vehicleType || "").trim().toLowerCase();
+  const distanceKm = Number(p.distanceKm);
+  const estimatedFare = money(p.estimatedFare);
+  const pickupLat = Number(p.pickupLat);
+  const pickupLng = Number(p.pickupLng);
+  const destinationLat = p.destinationLat == null ? null : Number(p.destinationLat);
+  const destinationLng = p.destinationLng == null ? null : Number(p.destinationLng);
+  const serviceKey = vehicleType === "bike" ? "bike_ride" : vehicleType === "car" ? "car_ride" : "";
+  if (serviceKey) await assertPlatformServiceEnabled(serviceKey);
+  if (pickup.length < 2 || pickup.length > 300 || destination.length < 2 || destination.length > 300 ||
+      !serviceKey || !Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200 ||
+      estimatedFare <= 0 || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90 ||
+      !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180 ||
+      ((destinationLat === null) !== (destinationLng === null)) ||
+      (destinationLat !== null && (!Number.isFinite(destinationLat) || destinationLat < -90 || destinationLat > 90 ||
+       !Number.isFinite(destinationLng) || destinationLng < -180 || destinationLng > 180))) {
+    throw new HttpsError("invalid-argument", "Ride-এর Pickup GPS, গন্তব্য, দূরত্ব ও ভাড়া সঠিকভাবে দিন।");
+  }
+  const ref = db.collection("rideBookings").doc();
+  let market;
+  await db.runTransaction(async (tx) => {
+    const loaded = await readCountryRegistry(tx, db);
+    if (!loaded.exists || loaded.valid === false) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
+    market = resolveOrderMarketForPoint(loaded.registry, serviceKey, pickupLat, pickupLng);
+    if (!market.allowed) throw new HttpsError("failed-precondition", "এই Pickup Location-এ Ride Service চালু নেই (" + market.reason + ")।");
+    tx.create(ref, {
+      passengerId: uid, pickup, destination, vehicleType, distanceKm,
+      estimatedFare: money(estimatedFare), pickupLat, pickupLng,
+      ...(destinationLat !== null ? { destinationLat, destinationLng } : {}),
+      routeDistanceKm: distanceKm,
+      countryCode: market.countryCode, serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
+      marketMetadataVersion: market.marketMetadataVersion,
+      marketMetadataSource: market.marketMetadataSource,
+      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+      status: "pending", createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, rideId: ref.id, countryCode: market.countryCode,
+    serviceKey: market.serviceKey, serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode };
+});
+
 exports.dispatchRideRequest = onCall(async (request) => {
   const passengerId = requireUser(request);
   const rideId = String(request.data?.rideId || "").trim();
@@ -131,6 +254,7 @@ exports.dispatchRideRequest = onCall(async (request) => {
   ]);
   if (!rideSnap.exists) throw new HttpsError("not-found", "Ride পাওয়া যায়নি।");
   const ride = rideSnap.data();
+  await assertPlatformServiceEnabled(ride.vehicleType === "car" ? "car_ride" : "bike_ride");
   if (ride.passengerId !== passengerId) throw new HttpsError("permission-denied", "এটি আপনার Ride নয়।");
   if (ride.status !== "pending" || ride.driverId) throw new HttpsError("failed-precondition", "Ride আর Dispatch করা যাবে না।");
 
@@ -584,6 +708,99 @@ exports.requestWalletWithdrawal = onCall(async (request) => {
 });
 
 
+
+/**
+ * Creates Parcel and Business Delivery orders only after resolving the pickup
+ * GPS point against the server-owned Country/Service/Area Registry.
+ * Client-supplied country/service/area identifiers are deliberately ignored.
+ */
+async function createScopedDeliveryOrder(uid, serviceKey, collectionName, payload) {
+  await assertPlatformServiceEnabled(serviceKey);
+  const latitude = Number(payload.pickupLat);
+  const longitude = Number(payload.pickupLng);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+    throw new HttpsError("invalid-argument", "Pickup-এর GPS Location প্রয়োজন।");
+  }
+  const orderRef = db.collection(collectionName).doc();
+  let market;
+  await db.runTransaction(async (tx) => {
+    const loaded = await readCountryRegistry(tx, db);
+    if (!loaded.exists || loaded.valid === false) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
+    market = resolveOrderMarketForPoint(loaded.registry, serviceKey, latitude, longitude);
+    if (!market.allowed) throw new HttpsError("failed-precondition", "এই Pickup Location-এ সার্ভিস চালু নেই (" + market.reason + ")।");
+    tx.create(orderRef, {
+      ...payload.order,
+      customerId: uid,
+      pickupLat: latitude,
+      pickupLng: longitude,
+      countryCode: market.countryCode,
+      serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId,
+      currencyCode: market.currencyCode,
+      marketMetadataVersion: market.marketMetadataVersion,
+      marketMetadataSource: market.marketMetadataSource,
+      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+      status: "pending",
+      assignedRiderId: null,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, orderId: orderRef.id, countryCode: market.countryCode,
+    serviceKey: market.serviceKey, serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode };
+}
+
+exports.placeParcelOrder = onCall(async (request) => {
+  const uid = requireUser(request);
+  const p = request.data || {};
+  const pickupAddress = String(p.pickupAddress || "").trim();
+  const deliveryAddress = String(p.deliveryAddress || "").trim();
+  const receiverName = String(p.receiverName || "").trim();
+  const receiverPhone = String(p.receiverPhone || "").trim();
+  const parcelDescription = String(p.parcelDescription || "").trim();
+  if (pickupAddress.length < 4 || pickupAddress.length > 500 ||
+      deliveryAddress.length < 4 || deliveryAddress.length > 500 ||
+      receiverName.length < 2 || receiverName.length > 120 ||
+      !/^01[3-9][0-9]{8}$/.test(receiverPhone) ||
+      parcelDescription.length < 2 || parcelDescription.length > 300) {
+    throw new HttpsError("invalid-argument", "Parcel-এর তথ্য সঠিকভাবে পূরণ করুন।");
+  }
+  const profileSnap = await db.collection("passengerProfiles").doc(uid).get();
+  const profile = profileSnap.exists ? profileSnap.data() : {};
+  return createScopedDeliveryOrder(uid, "parcel", "parcelOrders", {
+    pickupLat: p.pickupLat, pickupLng: p.pickupLng,
+    order: {
+      customerName: String(profile.fullName || request.auth.token.name || "Customer").slice(0, 120),
+      customerPhone: String(profile.phone || "").slice(0, 20),
+      pickupAddress, deliveryAddress, receiverName, receiverPhone, parcelDescription
+    }
+  });
+});
+
+exports.placeBusinessDeliveryOrder = onCall(async (request) => {
+  const uid = requireUser(request);
+  const p = request.data || {};
+  const businessName = String(p.businessName || "").trim();
+  const contactName = String(p.contactName || "").trim();
+  const contactPhone = String(p.contactPhone || "").trim();
+  const pickupAddress = String(p.pickupAddress || "").trim();
+  const deliveryAddress = String(p.deliveryAddress || "").trim();
+  const productDescription = String(p.productDescription || "").trim();
+  if (businessName.length < 2 || businessName.length > 160 ||
+      contactName.length < 2 || contactName.length > 120 ||
+      !/^01[3-9][0-9]{8}$/.test(contactPhone) ||
+      pickupAddress.length < 4 || pickupAddress.length > 500 ||
+      deliveryAddress.length < 4 || deliveryAddress.length > 500 ||
+      productDescription.length < 2 || productDescription.length > 300) {
+    throw new HttpsError("invalid-argument", "Business Delivery-এর তথ্য সঠিকভাবে পূরণ করুন।");
+  }
+  return createScopedDeliveryOrder(uid, "business_delivery", "businessDeliveryOrders", {
+    pickupLat: p.pickupLat, pickupLng: p.pickupLng,
+    order: { businessName, contactName, contactPhone, pickupAddress, deliveryAddress, productDescription }
+  });
+});
+
 /**
  * FOOD DELIVERY: Merchant accepts a pending order.
  * A fixed BDT 1 fee is deducted once, atomically with the order update.
@@ -667,6 +884,7 @@ exports.acceptFoodOrder = onCall(async (request) => {
  */
 exports.assignFoodRider = onCall(async (request) => {
   const uid = requireUser(request);
+  await assertPlatformServiceEnabled("food_delivery");
   const orderId = String(request.data?.orderId || "").trim();
   const riderId = String(request.data?.riderId || "").trim();
   if (!orderId || orderId.includes("/") || !riderId || riderId.includes("/")) {
@@ -720,6 +938,7 @@ exports.assignFoodRider = onCall(async (request) => {
  */
 exports.acceptFoodDeliveryAssignment = onCall(async (request) => {
   const uid = requireUser(request);
+  await assertPlatformServiceEnabled("food_delivery");
   const orderId = String(request.data?.orderId || "").trim();
   if (!orderId || orderId.includes("/")) {
     throw new HttpsError("invalid-argument", "সঠিক orderId দিন।");
@@ -890,13 +1109,18 @@ exports.saveFoodMenuItem = onCall(async (request) => {
  */
 exports.placeFoodOrder = onCall(async (request) => {
   const uid = requireUser(request);
+  await assertPlatformServiceEnabled("food");
   const merchantId = String(request.data?.merchantId || "").trim();
   const deliveryAddress = String(request.data?.deliveryAddress || "").trim();
   const customerPhone = String(request.data?.customerPhone || "").trim();
   const rawItems = request.data?.items;
+  const deliveryLat = Number(request.data?.deliveryLat);
+  const deliveryLng = Number(request.data?.deliveryLng);
 
   if (!merchantId || merchantId.includes("/") || !deliveryAddress || deliveryAddress.length > 500
-      || !/^01[3-9][0-9]{8}$/.test(customerPhone) || !Array.isArray(rawItems)
+      || !/^01[3-9][0-9]{8}$/.test(customerPhone) || !Number.isFinite(deliveryLat)
+      || deliveryLat < -90 || deliveryLat > 90 || !Number.isFinite(deliveryLng)
+      || deliveryLng < -180 || deliveryLng > 180 || !Array.isArray(rawItems)
       || rawItems.length < 1 || rawItems.length > 20) {
     throw new HttpsError("invalid-argument", "ডেলিভারি ঠিকানা, ফোন নম্বর ও খাবারের তালিকা সঠিকভাবে দিন।");
   }
@@ -919,9 +1143,16 @@ exports.placeFoodOrder = onCall(async (request) => {
   let orderTotal = 0;
   let merchantName = "";
   const lineItems = [];
+  let market;
 
   await db.runTransaction(async (tx) => {
-    const [customerSnap, merchantSnap] = await Promise.all([tx.get(customerRef), tx.get(merchantRef)]);
+    const [customerSnap, merchantSnap] = await Promise.all([
+      tx.get(customerRef), tx.get(merchantRef)
+    ]);
+    const loaded = await readCountryRegistry(tx, db);
+    if (!loaded.exists || loaded.valid === false) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
+    market = resolveOrderMarketForPoint(loaded.registry, "food", deliveryLat, deliveryLng);
+    if (!market.allowed) throw new HttpsError("failed-precondition", "এই Delivery Location-এ Food Service চালু নেই (" + market.reason + ")।");
     if (!customerSnap.exists || customerSnap.data().role !== "food_customer") {
       throw new HttpsError("permission-denied", "Food Customer অ্যাকাউন্ট প্রয়োজন।");
     }
@@ -963,6 +1194,15 @@ exports.placeFoodOrder = onCall(async (request) => {
       serviceChargePaid: false,
       serviceCharge: 0,
       deliveryAddress,
+      deliveryLat,
+      deliveryLng,
+      countryCode: market.countryCode,
+      serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId,
+      currencyCode: market.currencyCode,
+      marketMetadataVersion: market.marketMetadataVersion,
+      marketMetadataSource: market.marketMetadataSource,
+      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
       status: "pending",
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
@@ -976,7 +1216,15 @@ exports.placeFoodOrder = onCall(async (request) => {
     });
   });
 
-  return { success: true, orderId: orderRef.id, subtotal: orderTotal, status: "pending" };
+  return {
+    success: true,
+    orderId: orderRef.id,
+    subtotal: orderTotal,
+    status: "pending",
+    countryCode: market.countryCode,
+    serviceAreaId: market.serviceAreaId,
+    currencyCode: market.currencyCode
+  };
 });
 
 /**
@@ -1044,39 +1292,79 @@ function requireSuperAdmin(request) {
  * Only Super Admin can write it. This callable validates and audits configuration;
  * it does not deploy Rules or activate any country by itself.
  */
+/**
+ * Super Admin-only, read-only preflight for the v1 -> v2 registry migration.
+ * This callable never writes, activates, or changes registry data.
+ */
+exports.dryRunCountryServiceRegistryMigration = onCall(async (request) => {
+  requireSuperAdmin(request);
+  const loaded = await db.runTransaction((tx) => readCountryRegistry(tx, db));
+  if (!loaded.exists) return { success: true, exists: false, countryCount: 0, countries: [],
+    totalBytes: 0, writePerformed: false, activationPerformed: false };
+  if (loaded.valid === false) throw new HttpsError("failed-precondition", "Country Registry shard validation failed: " + loaded.reason);
+  const report = buildRegistryDryRunReport({ schemaVersion: loaded.schemaVersion, countries: loaded.registry.countries });
+  if (!report.valid) throw new HttpsError("failed-precondition", "Registry migration preflight failed: " + report.reason);
+  return { success: true, exists: true, schemaVersion: loaded.schemaVersion,
+    migrationRequired: loaded.schemaVersion !== 2, ...report };
+});
+
+exports.migrateCountryServiceRegistryToV2 = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const auditRef = db.collection("adminAuditLogs").doc();
+  let result;
+  try {
+    await db.runTransaction(async (tx) => {
+      const loaded = await readCountryRegistry(tx, db);
+      if (!loaded.exists) throw new HttpsError("failed-precondition", "Country Registry পাওয়া যায়নি।");
+      if (loaded.valid === false) throw new HttpsError("failed-precondition", "Country Registry shard validation failed: " + loaded.reason);
+      const normalized = normalizeCountryServiceRegistry({ countries: loaded.registry.countries });
+      if (!normalized.valid) throw new HttpsError("failed-precondition", "Country Registry validation failed: " + normalized.reason);
+      if (loaded.schemaVersion === 2) {
+        result = { migrated: false, alreadyV2: true, countryCodes: loaded.countryCodes };
+        return;
+      }
+      result = await writeCountryRegistryV2(tx, db, normalized.registry, actorUid, auditRef,
+        "country_service_registry_migrated_v2", () => FieldValue.serverTimestamp());
+      result.migrated = true;
+    });
+  } catch (error) {
+    if (error.message && error.message.startsWith("country_shard_too_large_")) {
+      throw new HttpsError("failed-precondition", "একটি দেশের Registry shard 700 KiB নিরাপদ সীমা অতিক্রম করেছে; migration বন্ধ রাখা হয়েছে।");
+    }
+    throw error;
+  }
+  return { success: true, ...result, writePerformed: result.migrated === true, activationPerformed: false };
+});
+
+exports.getCountryServiceRegistry = onCall(async (request) => {
+  requireSuperAdmin(request);
+  const loaded = await db.runTransaction((tx) => readCountryRegistry(tx, db));
+  if (!loaded.exists) return { exists: false, registry: { countries: {} }, schemaVersion: 0 };
+  if (loaded.valid === false) throw new HttpsError("failed-precondition", "Country Registry shard validation failed: " + loaded.reason);
+  return { exists: true, registry: loaded.registry, schemaVersion: loaded.schemaVersion,
+    updatedAt: loaded.rootSnapshot?.data()?.updatedAt || null,
+    updatedBy: loaded.rootSnapshot?.data()?.updatedBy || null };
+});
+
 exports.saveCountryServiceRegistry = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const normalized = normalizeCountryServiceRegistry(request.data || {});
-  if (!normalized.valid) {
-    throw new HttpsError("invalid-argument", "Country Registry validation failed: " + normalized.reason);
-  }
-  const ref = db.collection("platformConfig").doc("countryServiceRegistry");
+  if (!normalized.valid) throw new HttpsError("invalid-argument", "Country Registry validation failed: " + normalized.reason);
   const auditRef = db.collection("adminAuditLogs").doc();
-  const countryCodes = Object.keys(normalized.registry.countries);
-  let previousCountryCodes = [];
-  await db.runTransaction(async (tx) => {
-    const previous = await tx.get(ref);
-    previousCountryCodes = previous.exists ? Object.keys(previous.data().countries || {}) : [];
-    tx.set(ref, {
-      ...normalized.registry,
-      schemaVersion: 1,
-      updatedBy: actorUid,
-      updatedAt: FieldValue.serverTimestamp()
+  let result;
+  try {
+    await db.runTransaction(async (tx) => {
+      result = await writeCountryRegistryV2(tx, db, normalized.registry, actorUid, auditRef,
+        "country_service_registry_saved_v2", () => FieldValue.serverTimestamp());
     });
-    tx.create(auditRef, {
-      actorUid,
-      action: "country_service_registry_saved",
-      previousCountryCodes,
-      countryCodes,
-      createdAt: FieldValue.serverTimestamp()
-    });
-  });
-  return {
-    success: true,
-    countryCodes,
-    previousCountryCodes,
-    registryPath: "platformConfig/countryServiceRegistry"
-  };
+  } catch (error) {
+    if (error.message && error.message.startsWith("country_shard_too_large_")) {
+      throw new HttpsError("invalid-argument", "একটি দেশের Registry shard নিরাপদ সীমা 700 KiB অতিক্রম করেছে।");
+    }
+    throw error;
+  }
+  return { success: true, ...result, registryPath: "platformConfig/countryServiceRegistry",
+    shardCollection: "platformConfig/countryServiceRegistryCountries/items" };
 });
 
 exports.createServiceAdmin = onCall(async (request) => {
@@ -1160,43 +1448,23 @@ exports.changeServiceAdminRole = onCall(async (request) => {
 
 /**
  * ADMIN CONTROL: Super Admin assigns explicit country/service/area scope.
- * Scope is stored only; order/query enforcement is a separate launch gate.
+ * Firestore Rules and Admin order listeners enforce this scope for verified orders.
+ * Trusted server-side order metadata stamping remains a separate launch gate.
  */
 exports.setServiceAdminAccessScope = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
-  const uid = String(request.data?.uid || "").trim();
-  if (!uid || uid === actorUid || uid.includes("/")) {
-    throw new HttpsError("invalid-argument", "সঠিক Service Admin UID দিন।");
-  }
-
-  const adminRef = db.collection("adminAccounts").doc(uid);
-  const adminSnap = await adminRef.get();
-  if (!adminSnap.exists) throw new HttpsError("not-found", "Admin account পাওয়া যায়নি।");
-  const admin = adminSnap.data();
-  if (admin.status !== "active" || !ADMIN_ROLES.includes(admin.role)) {
-    throw new HttpsError("failed-precondition", "শুধু সক্রিয় Service Admin-এর Scope নির্ধারণ করা যাবে।");
-  }
-
-  const normalized = normalizeAdminAccessScope(admin.role, request.data?.accessScope);
-  if (!normalized.valid) {
-    throw new HttpsError("invalid-argument", "Access Scope সঠিক নয়: " + normalized.reason);
-  }
-
-  await adminRef.update({
-    accessScope: normalized.accessScope,
-    scopeUpdatedBy: actorUid,
-    scopeUpdatedAt: FieldValue.serverTimestamp()
-  });
-  await db.collection("adminAuditLogs").add({
+  const { assignServiceAdminAccessScope } = require("./admin-scope-assignment");
+  return assignServiceAdminAccessScope({
     actorUid,
-    targetUid: uid,
-    action: "admin_access_scope_updated",
-    role: admin.role,
-    accessScope: normalized.accessScope,
-    createdAt: FieldValue.serverTimestamp()
+    uid: request.data?.uid,
+    proposedScope: request.data?.accessScope,
+    db,
+    FieldValue,
+    HttpsError,
+    readCountryRegistry,
+    normalizeAdminAccessScope,
+    validateAdminScopeAgainstRegistry
   });
-  return { success: true, uid, role: admin.role, accessScope: normalized.accessScope,
-    enforcementStatus: "stored_only_not_yet_enforced" };
 });
 
 exports.disableServiceAdmin = onCall(async (request) => {

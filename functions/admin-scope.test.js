@@ -53,7 +53,7 @@ test("each division role has a hard service boundary", () => {
   assert.equal(getAdminScopeDecision(parcelAdmin, "BD", "food", "dhaka").reason, "service_outside_admin_role");
 });
 
-const { normalizeAdminAccessScope } = require("./admin-scope");
+const { normalizeAdminAccessScope, validateAdminScopeAgainstRegistry } = require("./admin-scope");
 
 test("normalizes explicit scope for a division role", () => {
   const result = normalizeAdminAccessScope("food", {
@@ -86,4 +86,120 @@ test("every Admin role service uses a canonical Country Registry key", () => {
   for (const services of Object.values(ROLE_SERVICE_KEYS)) {
     for (const service of services) assert.equal(COUNTRY_SERVICE_KEYS.includes(service), true, service);
   }
+});
+
+
+test("rejects scopes that would create excessive live query listeners", () => {
+  const result = normalizeAdminAccessScope("parcel", {
+    countryCodes: ["BD"],
+    serviceKeys: ["parcel", "business_delivery", "emergency_medicine", "emergency_grocery", "emergency_products"],
+    serviceAreas: { BD: Array.from({ length: 11 }, (_, i) => "area-" + i) }
+  });
+  assert.equal(result.valid, false);
+  assert.equal(result.reason, "scope_query_limit_exceeded");
+});
+
+
+test("Admin scope must match active country, service and area in server registry", () => {
+  const scope = {
+    countryCodes: ["BD"], serviceKeys: ["food"],
+    serviceAreas: { BD: ["dhaka-core"] }
+  };
+  const registry = { countries: { BD: {
+    countryCode: "BD", status: "active",
+    services: { food: { enabled: true, status: "active" } },
+    serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["food"] }]
+  } } };
+  assert.deepEqual(validateAdminScopeAgainstRegistry(scope, registry), { valid: true });
+  const paused = structuredClone(registry);
+  paused.countries.BD.services.food.status = "paused";
+  assert.equal(validateAdminScopeAgainstRegistry(scope, paused).valid, false);
+  const wrongArea = structuredClone(registry);
+  wrongArea.countries.BD.serviceAreas[0].areaId = "not-dhaka";
+  assert.equal(validateAdminScopeAgainstRegistry(scope, wrongArea).valid, false);
+  assert.equal(validateAdminScopeAgainstRegistry(scope, null).reason, "registry_unavailable");
+});
+
+// Regression guard: registry scope checks are exercised by the Functions CI suite.
+
+test("registry validation rejects missing, disabled and service-incompatible market entries", () => {
+  const scope = {
+    countryCodes: ["BD"], serviceKeys: ["food"],
+    serviceAreas: { BD: ["dhaka-core"] }
+  };
+  const base = { countries: { BD: {
+    countryCode: "BD", status: "active",
+    services: { food: { enabled: true, status: "active" } },
+    serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["food"] }]
+  } } };
+
+  const missingCountry = structuredClone(base);
+  delete missingCountry.countries.BD;
+  assert.equal(validateAdminScopeAgainstRegistry(scope, missingCountry).reason, "country_not_active_BD");
+
+  const disabledService = structuredClone(base);
+  disabledService.countries.BD.services.food.enabled = false;
+  assert.equal(validateAdminScopeAgainstRegistry(scope, disabledService).reason, "service_not_active_BD_food");
+
+  const pausedArea = structuredClone(base);
+  pausedArea.countries.BD.serviceAreas[0].status = "paused";
+  assert.match(validateAdminScopeAgainstRegistry(scope, pausedArea).reason, /^area_not_active_or_service_not_enabled_/);
+
+  const wrongService = structuredClone(base);
+  wrongService.countries.BD.serviceAreas[0].serviceKeys = ["parcel"];
+  assert.match(validateAdminScopeAgainstRegistry(scope, wrongService).reason, /^area_not_active_or_service_not_enabled_/);
+});
+
+test("registry validation checks every assigned country and area, not just the first", () => {
+  const scope = {
+    countryCodes: ["BD", "SA"], serviceKeys: ["food"],
+    serviceAreas: { BD: ["dhaka-core"], SA: ["riyadh-core"] }
+  };
+  const registry = { countries: {
+    BD: {
+      countryCode: "BD", status: "active",
+      services: { food: { enabled: true, status: "active" } },
+      serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["food"] }]
+    },
+    SA: {
+      countryCode: "SA", status: "active",
+      services: { food: { enabled: true, status: "active" } },
+      serviceAreas: [{ areaId: "riyadh-core", status: "planned", serviceKeys: ["food"] }]
+    }
+  } };
+  assert.match(validateAdminScopeAgainstRegistry(scope, registry).reason, /^area_not_active_or_service_not_enabled_SA_/);
+});
+
+
+test("registry validation fails closed when any assigned country or service is inactive", () => {
+  const scope = {
+    countryCodes: ["BD", "SA"], serviceKeys: ["food"],
+    serviceAreas: { BD: ["dhaka-core"], SA: ["riyadh-core"] }
+  };
+  const registry = { countries: {
+    BD: {
+      countryCode: "BD", status: "active",
+      services: { food: { enabled: true, status: "active" } },
+      serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["food"] }]
+    },
+    SA: {
+      countryCode: "SA", status: "active",
+      services: { food: { enabled: true, status: "active" } },
+      serviceAreas: [{ areaId: "riyadh-core", status: "active", serviceKeys: ["food"] }]
+    }
+  } };
+
+  const inactiveCountry = structuredClone(registry);
+  inactiveCountry.countries.SA.status = "paused";
+  assert.equal(
+    validateAdminScopeAgainstRegistry(scope, inactiveCountry).reason,
+    "country_not_active_SA"
+  );
+
+  const missingService = structuredClone(registry);
+  delete missingService.countries.SA.services.food;
+  assert.equal(
+    validateAdminScopeAgainstRegistry(scope, missingService).reason,
+    "service_not_active_SA_food"
+  );
 });
