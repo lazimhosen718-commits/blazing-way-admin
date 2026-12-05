@@ -7,7 +7,7 @@
     "node": "20"
   },
   "scripts": {
-    "lint": "node --check index.js && node --check service-catalog.js && node --check country-registry.js && node --check admin-scope.js && node --check admin-auth.js && node --check order-market-scope.js && node --check platform-control.js && node --check country-registry-storage.js && node --check country-registry-shard-preflight.js",
+    "lint": "node --check index.js && node --check service-catalog.js && node --check country-registry.js && node --check admin-scope.js && node --check admin-scope-assignment.js && node --check admin-auth.js && node --check order-market-scope.js && node --check platform-control.js && node --check country-registry-storage.js && node --check country-registry-shard-preflight.js",
     "serve": "firebase emulators:start --only functions",
     "deploy": "firebase deploy --only functions",
     "test": "node --test *.test.js"
