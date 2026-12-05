@@ -1,0 +1,77 @@
+"use strict";
+
+process.env.GCLOUD_PROJECT = "blazing-way";
+process.env.GOOGLE_CLOUD_PROJECT = "blazing-way";
+process.env.FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:9099";
+process.env.FIRESTORE_EMULATOR_HOST = "127.0.0.1:8080";
+
+const { initializeApp, getApps } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
+const { getFirestore, Timestamp } = require("firebase-admin/firestore");
+
+const app = getApps()[0] || initializeApp({ projectId: "blazing-way" });
+const auth = getAuth(app);
+const db = getFirestore(app);
+const SUPER_ADMIN_UID = "fINwRzYnqVUy6to1ZBvHzvACyqm1";
+
+async function resetUser(uid, email, password) {
+  try { await auth.deleteUser(uid); } catch (error) { if (error.code !== "auth/user-not-found") throw error; }
+  await auth.createUser({ uid, email, password, emailVerified: true, disabled: false });
+}
+
+async function main() {
+  await resetUser(SUPER_ADMIN_UID, "superadmin.e2e@blazing-way.test", "TestOnly-Password-123!");
+  await resetUser("support-in-scope-e2e", "support.in.scope@blazing-way.test", "TestOnly-Password-123!");
+  await resetUser("support-out-scope-e2e", "support.out.scope@blazing-way.test", "TestOnly-Password-123!");
+  await resetUser("support-disabled-e2e", "support.disabled@blazing-way.test", "TestOnly-Password-123!");
+
+  const activeScope = {
+    countryCodes: ["BD"],
+    serviceKeys: ["bike_ride"],
+    serviceAreas: { BD: ["dhaka-core"] }
+  };
+  await db.collection("adminAccounts").doc("support-in-scope-e2e").set({
+    uid: "support-in-scope-e2e", role: "support", status: "active", accessScope: activeScope
+  });
+  await db.collection("adminAccounts").doc("support-out-scope-e2e").set({
+    uid: "support-out-scope-e2e", role: "support", status: "active",
+    accessScope: { countryCodes: ["BD"], serviceKeys: ["bike_ride"], serviceAreas: { BD: ["chattogram-core"] } }
+  });
+  await db.collection("adminAccounts").doc("support-disabled-e2e").set({
+    uid: "support-disabled-e2e", role: "support", status: "disabled", accessScope: activeScope
+  });
+
+  const updatedAt = Timestamp.fromDate(new Date("2026-12-05T12:00:00.000Z"));
+  const tickets = [
+    { id: "ticket-in-scope-e2e", customerId: "customer-e2e-1", countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core" },
+    { id: "ticket-out-scope-e2e", customerId: "customer-e2e-2", countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "chattogram-core" }
+  ];
+  for (const ticket of tickets) {
+    await db.collection("supportTickets").doc(ticket.id).set({
+      customerId: ticket.customerId,
+      orderCollection: "rideBookings",
+      orderId: "order-" + ticket.id,
+      countryCode: ticket.countryCode,
+      serviceKey: ticket.serviceKey,
+      serviceAreaId: ticket.serviceAreaId,
+      marketMetadataVersion: 1,
+      marketMetadataSource: "server_registry",
+      status: "open",
+      createdAt: updatedAt,
+      updatedAt
+    });
+    await db.collection("supportTickets").doc(ticket.id).collection("messages").doc("customer-message").set({
+      senderUid: ticket.customerId,
+      senderRole: "customer",
+      body: "Browser test message for " + ticket.id,
+      read: false,
+      createdAt: updatedAt
+    });
+  }
+  process.stdout.write("Firebase Auth + Firestore emulator fixtures seeded.\n");
+}
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
