@@ -147,15 +147,16 @@ async function main() {
   assert.equal(customerReply.status, 200, JSON.stringify(customerReply.body));
   assert.equal(customerReply.body.result?.senderRole, "customer");
   const supportReply = await call("sendSupportTicketMessage", superToken, { ticketId, body: "We are checking" });
-  assert.equal(supportReply.status, 403, "Super Admin UID must not be treated as a scoped Support Admin");
+  assert.equal(supportReply.status, 200, JSON.stringify(supportReply.body));
+  assert.equal(supportReply.body.result?.senderRole, "super_admin");
   const scopedSupportToken = await idTokenFor("food-admin@emulator.test");
-  const scopedSupportReply = await call("sendSupportTicketMessage", scopedSupportToken, { ticketId, body: "We are checking" });
+  const scopedSupportReply = await call("sendSupportTicketMessage", scopedSupportToken, { ticketId, body: "We are checking too" });
   assert.equal(scopedSupportReply.status, 200, JSON.stringify(scopedSupportReply.body));
   assert.equal(scopedSupportReply.body.result?.senderRole, "support");
   const ticketMessages = await db.collection("supportTickets").doc(ticketId).collection("messages").get();
-  assert.equal(ticketMessages.size, 3);
+  assert.equal(ticketMessages.size, 4);
   const supportAudits = await db.collection("adminAuditLogs").where("action", "==", "support_ticket_reply").where("targetId", "==", ticketId).get();
-  assert.equal(supportAudits.size, 1);
+  assert.equal(supportAudits.size, 2);
 
   console.log("Callable Admin Scope Emulator: PASS");
 }
