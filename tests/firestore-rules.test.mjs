@@ -442,6 +442,9 @@ test("Support Admin can read only tickets and messages inside its explicit marke
   await assertSucceeds(getDoc(doc(dbByRole.support, "supportTickets", "ticket-1")));
   await assertSucceeds(getDoc(doc(dbByRole.support, "supportTickets", "ticket-1", "messages", "message-1")));
   await assertFails(getDoc(doc(dbByRole.support, "supportTickets", "ticket-outside")));
+  // A Ride Admin with the same market tuple still has no Support Ticket role.
+  await assertFails(getDoc(doc(dbByRole.ride, "supportTickets", "ticket-1")));
+  await assertFails(getDoc(doc(dbByRole.ride, "supportTickets", "ticket-1", "messages", "message-1")));
 });
 
 test("Support Admin cannot create or mutate Support Tickets directly", async () => {
