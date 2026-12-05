@@ -47,6 +47,6 @@ jobs:
           node-version: '20'
       - name: Install Functions dependencies
         working-directory: functions
-        run: npm ci
+        run: npm install --no-audit --no-fund
       - name: Run real Auth + Firestore + Functions emulator test
         run: npx --yes firebase-tools emulators:exec --project blazing-way --config firebase.json --only auth,firestore,functions "node functions/callable-admin-scope-emulator.integration.js"
