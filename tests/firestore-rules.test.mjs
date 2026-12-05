@@ -534,6 +534,14 @@ test("Passenger financial mutations are server-only, including for Super Admin c
   await assertFails(updateDoc(doc(superDb, "depositRequests", "deposit-1"), {
     status: "approved", reviewedBy: "fINwRzYnqVUy6to1ZBvHzvACyqm1", reviewedAt: serverTimestamp()
   }));
+  await assertFails(setDoc(doc(superDb, "driverPayments", "forged-driver-payment"), {
+    driverId: "driver-1", driverName: "Driver", amount: 5000, method: "Cash",
+    reference: "FORGED-REF", paidAt: serverTimestamp(),
+    recordedBy: "fINwRzYnqVUy6to1ZBvHzvACyqm1", createdAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(superDb, "withdrawalRequests", "forged-withdrawal"), {
+    userId: "driver-1", walletType: "driver", amount: 5000, status: "approved"
+  }));
   await assertFails(setDoc(doc(superDb, "walletTransactions", "forged-superadmin-credit"), {
     userId: "customer-1", passengerId: "customer-1", type: "deposit", amount: 9999,
     method: "bKash", transactionId: "FAKE-12345", depositRequestId: "deposit-1",
