@@ -33,3 +33,22 @@ jobs:
         run: npm run lint
       - name: Run ride settlement unit tests
         run: npm test
+
+  callable-emulator:
+    name: Callable Admin Scope Emulator
+    runs-on: ubuntu-latest
+    needs: syntax
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install root test tooling
+        run: npm ci
+      - name: Install Functions dependencies
+        working-directory: functions
+        run: npm ci
+      - name: Run real Auth + Firestore + Functions emulator test
+        run: npx firebase emulators:exec --project blazing-way --only auth,firestore,functions "node functions/callable-admin-scope-emulator.test.js"
