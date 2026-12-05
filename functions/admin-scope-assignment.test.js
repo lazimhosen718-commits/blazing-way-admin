@@ -173,3 +173,15 @@ test("scope containing an unregistered area is rejected without writes", async (
   );
   assert.deepEqual(f.committed, []);
 });
+
+
+test("non-string, whitespace-padded, and oversized UIDs are rejected before transaction", async () => {
+  const f = fixture();
+  for (const uid of [123, {}, " food-admin-uid", "food-admin-uid ", "x".repeat(129)]) {
+    await assert.rejects(
+      () => invoke(f, { uid }),
+      error => error instanceof TestHttpsError && error.code === "invalid-argument"
+    );
+  }
+  assert.deepEqual(f.committed, []);
+});
