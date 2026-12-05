@@ -49,6 +49,26 @@ service cloud.firestore {
         && resource.data.serviceAreaId is string
         && resource.data.serviceAreaId in account.accessScope.serviceAreas[resource.data.countryCode];
     }
+    function hasAdminTicketMarketScope(ticket) {
+      let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
+      let account = get(adminPath).data;
+      return signedIn()
+        && exists(adminPath)
+        && account.status == 'active'
+        && account.role == 'support'
+        && account.accessScope is map
+        && account.accessScope.countryCodes is list
+        && account.accessScope.serviceKeys is list
+        && account.accessScope.serviceAreas is map
+        && ticket.marketMetadataVersion == 1
+        && ticket.marketMetadataSource == 'server_registry'
+        && ticket.countryCode is string
+        && ticket.countryCode in account.accessScope.countryCodes
+        && ticket.serviceKey is string
+        && ticket.serviceKey in account.accessScope.serviceKeys
+        && ticket.serviceAreaId is string
+        && ticket.serviceAreaId in account.accessScope.serviceAreas[ticket.countryCode];
+    }
     function isApprovedParcelRider(riderId) {
       return signedIn() && request.auth.uid == riderId
         && exists(/databases/$(database)/documents/parcelRiderProfiles/$(riderId))
@@ -732,6 +752,26 @@ service cloud.firestore {
           && request.resource.data.read == true
         );
       allow delete: if isSuperAdmin();
+    }
+
+
+    // Scoped Support Tickets: market metadata is server-stamped from a verified order.
+    // Direct client writes are denied; callable functions create tickets and replies.
+    match /supportTickets/{ticketId} {
+      allow read: if isSuperAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (isSupportAdmin() && hasAdminTicketMarketScope(resource.data));
+      allow create, update, delete: if false;
+
+      match /messages/{messageId} {
+        function parentTicket() {
+          return get(/databases/$(database)/documents/supportTickets/$(ticketId)).data;
+        }
+        allow read: if isSuperAdmin()
+          || (signedIn() && parentTicket().customerId == request.auth.uid)
+          || (isSupportAdmin() && hasAdminTicketMarketScope(parentTicket()));
+        allow create, update, delete: if false;
+      }
     }
 
     // Collection-group query support for the Super Admin and Customer Support Admin Inbox.
