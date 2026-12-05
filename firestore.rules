@@ -292,19 +292,8 @@ service cloud.firestore {
     match /passengerWallets/{passengerId} {
       allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == passengerId);
 
-      allow create: if isSuperAdmin()
-        && request.resource.data.keys().hasOnly(['balance', 'updatedAt'])
-        && request.resource.data.balance is number
-        && request.resource.data.balance >= 0
-        && request.resource.data.updatedAt == request.time;
-
-      allow update: if isSuperAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance', 'updatedAt'])
-        && request.resource.data.balance is number
-        && request.resource.data.balance >= 0
-        && request.resource.data.updatedAt == request.time;
-
-      allow delete: if false;
+      // Financial balance changes are server-only Admin SDK operations.
+      allow create, update, delete: if false;
     }
 
     match /depositRequests/{requestId} {
@@ -329,14 +318,8 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
 
-      allow update: if isSuperAdmin()
-        && resource.data.status == 'pending'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
-        && request.resource.data.status in ['approved', 'rejected']
-        && request.resource.data.reviewedBy == request.auth.uid
-        && request.resource.data.reviewedAt == request.time;
-
-      allow delete: if false;
+      // Review transitions are performed by the audited server callable only.
+      allow update, delete: if false;
     }
 
     match /walletTransactions/{transactionId} {
@@ -347,30 +330,8 @@ service cloud.firestore {
           || resource.data.driverId == request.auth.uid
         ));
 
-      allow create: if isSuperAdmin()
-        && request.resource.data.keys().hasAll([
-          'userId', 'passengerId', 'type', 'amount', 'method',
-          'transactionId', 'depositRequestId', 'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'userId', 'passengerId', 'type', 'amount', 'method',
-          'transactionId', 'depositRequestId', 'createdAt'
-        ])
-        && request.resource.data.userId is string
-        && request.resource.data.passengerId is string
-        && request.resource.data.userId == request.resource.data.passengerId
-        && request.resource.data.type == 'deposit'
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.amount <= 50000
-        && request.resource.data.method in ['bKash', 'Nagad', 'Rocket', 'Bank']
-        && request.resource.data.transactionId is string
-        && request.resource.data.transactionId.size() >= 5
-        && request.resource.data.transactionId.size() <= 100
-        && request.resource.data.depositRequestId is string
-        && request.resource.data.createdAt == request.time;
-
-      allow update, delete: if false;
+      // Immutable wallet ledger entries are written only by trusted server callables.
+      allow create, update, delete: if false;
     }
 
     match /withdrawalRequests/{requestId} {
