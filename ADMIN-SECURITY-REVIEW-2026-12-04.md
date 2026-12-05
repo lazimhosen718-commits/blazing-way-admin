@@ -31,15 +31,15 @@ Current country/area draft records are not active launch areas. Do not assign a 
 
 ## Latest automated validation
 
-All automated checks passed on code commit `e74dbe0f7edc52975bb05a420fa35ffb595dfed1`:
+All five automated workflows passed on code commit `9a679d25d5bbedb9ac531c7fe262d33af3fa026c`:
 
-- Cloud Functions syntax/unit tests + Callable Admin Scope Emulator: **PASS** — [run 47557606856](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557606856).
-- Firestore Rules Emulator: **PASS** — [run 47557606841](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557606841).
-- Admin Dashboard JavaScript syntax: **PASS** — [run 47557606861](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557606861).
-- Root and Cloud Functions dependency audits: **PASS, 0 vulnerabilities** — [run 47557606896](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557606896).
-- Emulator-backed Playwright Browser E2E: **PASS, 5 tests** — [run 47557606918](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557606918).
+- Cloud Functions syntax/unit tests + Callable Admin Scope Emulator: **PASS** — [run 47557863512](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557863512).
+- Firestore Rules Emulator: **PASS** — [run 47557863510](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557863510).
+- Admin Dashboard JavaScript syntax: **PASS** — [run 47557863561](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557863561).
+- Root and Cloud Functions dependency audits: **PASS, 0 vulnerabilities** — [run 47557863521](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557863521).
+- Emulator-backed Playwright Browser E2E: **PASS, 6 tests** — [run 47557863526](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557863526).
 
-Callable Emulator coverage includes Support Admin role enforcement even when a different Admin has a matching market tuple; Country Registry v1→v2 migration, exact backup preservation, idempotency, concurrent saves with audit records, and oversized-shard rejection without root/shard/audit mutation.
+Browser coverage now includes Super Admin cross-scope ticket listing, two different Support Admin area scopes, disabled Support Admin denial, callable reply persistence, and a Ride Admin with a matching market tuple being denied the Support Ticket panel. Callable/Rules tests also enforce Support role boundaries independently of market scope.
 
 The browser tests use test-only Auth, Firestore, and Functions emulator fixtures. A localhost-only query switch routes the dashboard to emulators; deployed hosts cannot enable this mode. No production credentials are used by the tests.
 
