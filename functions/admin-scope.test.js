@@ -169,3 +169,37 @@ test("registry validation checks every assigned country and area, not just the f
   } };
   assert.match(validateAdminScopeAgainstRegistry(scope, registry).reason, /^area_not_active_or_service_not_enabled_SA_/);
 });
+
+
+test("registry validation fails closed when any assigned country or service is inactive", () => {
+  const scope = {
+    countryCodes: ["BD", "SA"], serviceKeys: ["food"],
+    serviceAreas: { BD: ["dhaka-core"], SA: ["riyadh-core"] }
+  };
+  const registry = { countries: {
+    BD: {
+      countryCode: "BD", status: "active",
+      services: { food: { enabled: true, status: "active" } },
+      serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["food"] }]
+    },
+    SA: {
+      countryCode: "SA", status: "active",
+      services: { food: { enabled: true, status: "active" } },
+      serviceAreas: [{ areaId: "riyadh-core", status: "active", serviceKeys: ["food"] }]
+    }
+  } };
+
+  const inactiveCountry = structuredClone(registry);
+  inactiveCountry.countries.SA.status = "paused";
+  assert.equal(
+    validateAdminScopeAgainstRegistry(scope, inactiveCountry).reason,
+    "country_not_active_SA"
+  );
+
+  const missingService = structuredClone(registry);
+  delete missingService.countries.SA.services.food;
+  assert.equal(
+    validateAdminScopeAgainstRegistry(scope, missingService).reason,
+    "service_not_active_SA_food"
+  );
+});
