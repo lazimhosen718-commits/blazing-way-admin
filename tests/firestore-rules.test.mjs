@@ -464,3 +464,52 @@ test("Customer can read own Support Ticket but not another customer's ticket", a
   await assertFails(getDoc(doc(other, "supportTickets", "ticket-1")));
 });
 
+// Comprehensive regression guard: every Service Admin role must remain
+// denied access to sensitive identity and financial collections until those
+// records have trusted market metadata and dedicated scoped queries.
+test("All Service Admin roles are denied unscoped identity and financial records", async () => {
+  const sensitive = [
+    ["driverApplications", "private-driver"],
+    ["driverPresence", "private-driver"],
+    ["driverPayments", "private-payment"],
+    ["passengerProfiles", "private-passenger"],
+    ["passengerWallets", "private-passenger"],
+    ["depositRequests", "private-deposit"],
+    ["walletTransactions", "private-transaction"],
+    ["withdrawalRequests", "private-withdrawal"],
+    ["driverPayoutPreferences", "private-driver"],
+    ["driverWallets", "private-driver"],
+    ["foodCustomerProfiles", "private-food-customer"],
+    ["merchantProfiles", "private-merchant"],
+    ["foodRiderProfiles", "private-food-rider"],
+    ["merchantWallets", "private-merchant"],
+    ["foodRiderWallets", "private-food-rider"],
+    ["foodWalletTransactions", "private-food-ledger"],
+    ["foodOrderEvents", "private-food-event"],
+    ["parcelRiderProfiles", "private-parcel-rider"]
+  ];
+  await env.withSecurityRulesDisabled(async (context) => {
+    for (const [collectionName, id] of sensitive) {
+      await setDoc(doc(context.firestore(), collectionName, id), {
+        ownerId: "unrelated-owner", userId: "unrelated-owner",
+        passengerId: "unrelated-owner", driverId: "unrelated-owner",
+        actorUid: "unrelated-owner", balance: 125, amount: 25,
+        status: "pending", privateFixture: true
+      });
+    }
+  });
+
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  for (const role of ["ride", "food", "food_rider", "parcel", "support", "system"]) {
+    for (const [collectionName, id] of sensitive) {
+      await assertFails(
+        getDoc(doc(dbByRole[role], collectionName, id)),
+        `${role} must not read ${collectionName}/${id}`
+      );
+      await assertSucceeds(
+        getDoc(doc(superDb, collectionName, id)),
+        `Super Admin must retain access to ${collectionName}/${id}`
+      );
+    }
+  }
+});
