@@ -914,7 +914,7 @@ function drawParcelOrders(){
  all.forEach(({d,type,label})=>{
   const x=d.data(),card=document.createElement("div");card.className="application";
   const info=document.createElement("p");
-  info.textContent=label+" • "+(x.pickupAddress||"")+" → "+(x.deliveryAddress||"")+" • "+(x.status||"unknown");
+  info.textContent=label+" • "+d.id+" • "+(x.pickupAddress||"")+" → "+(x.deliveryAddress||"")+" • "+(x.status||"unknown");
   card.append(info);
   if(currentIsSuperAdmin){
    const select=document.createElement("select");
