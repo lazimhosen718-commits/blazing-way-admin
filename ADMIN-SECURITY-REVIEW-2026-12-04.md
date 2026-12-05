@@ -31,15 +31,15 @@ Current country/area draft records are not active launch areas. Do not assign a 
 
 ## Latest automated validation
 
-Application code and callable-emulator coverage passed on PR code commit `4d31f16d04443944eefb2b47f50eb2fd9b457648`:
+All automated checks passed on code commit `e74dbe0f7edc52975bb05a420fa35ffb595dfed1`:
 
-- Cloud Functions syntax/unit tests + Callable Admin Scope Emulator: **PASS** — [run 47557406026](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557406026).
-- Emulator-backed Playwright Browser E2E: **PASS, 5 tests** — [run 47557405967](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557405967).
-- Admin Dashboard JavaScript syntax: **PASS** — [run 47557411392](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557411392).
-- Root and Cloud Functions dependency audits: **PASS, 0 vulnerabilities** — [run 47557411345](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557411345).
-- Firestore Rules Emulator: **PASS** — [run 47557104053](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557104053). No Firestore Rules source changed after this passing run.
+- Cloud Functions syntax/unit tests + Callable Admin Scope Emulator: **PASS** — [run 47557606856](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557606856).
+- Firestore Rules Emulator: **PASS** — [run 47557606841](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557606841).
+- Admin Dashboard JavaScript syntax: **PASS** — [run 47557606861](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557606861).
+- Root and Cloud Functions dependency audits: **PASS, 0 vulnerabilities** — [run 47557606896](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557606896).
+- Emulator-backed Playwright Browser E2E: **PASS, 5 tests** — [run 47557606918](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47557606918).
 
-The callable emulator suite now covers Super Admin-only registry dry-run/migration, exact v1 backup preservation, migration idempotency, two concurrent registry saves with audit records, and oversized-shard rejection without root/shard/audit mutation. It also retains Admin scope assignment and Support Ticket callable checks.
+Callable Emulator coverage includes Support Admin role enforcement even when a different Admin has a matching market tuple; Country Registry v1→v2 migration, exact backup preservation, idempotency, concurrent saves with audit records, and oversized-shard rejection without root/shard/audit mutation.
 
 The browser tests use test-only Auth, Firestore, and Functions emulator fixtures. A localhost-only query switch routes the dashboard to emulators; deployed hosts cannot enable this mode. No production credentials are used by the tests.
 
