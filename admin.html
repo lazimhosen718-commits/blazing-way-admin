@@ -2141,58 +2141,14 @@ async function reviewDeposit(requestId,status,approveButton,rejectButton){
  $("depositMessage").textContent="Request আপডেট হচ্ছে...";
 
  try{
-  if(status==="approved"){
-   const requestRef=doc(db,"depositRequests",requestId);
-   const walletRef=doc(db,"passengerWallets",passengerId);
-   // Request ID is also the ledger document ID: this prevents duplicate credit.
-   const ledgerRef=doc(db,"walletTransactions",requestId);
-
-   await runTransaction(db,async transaction=>{
-    const requestSnap=await transaction.get(requestRef);
-    if(!requestSnap.exists())throw new Error("REQUEST_NOT_FOUND");
-    const fresh=requestSnap.data();
-    if(fresh.status!=="pending")throw new Error("REQUEST_ALREADY_REVIEWED");
-    if(fresh.passengerId!==passengerId)throw new Error("PASSENGER_MISMATCH");
-
-    const walletSnap=await transaction.get(walletRef);
-    const ledgerSnap=await transaction.get(ledgerRef);
-    if(ledgerSnap.exists())throw new Error("DUPLICATE_LEDGER");
-    const oldBalance=walletSnap.exists()?Number(walletSnap.data().balance||0):0;
-    if(!Number.isFinite(oldBalance)||oldBalance<0)throw new Error("INVALID_WALLET_BALANCE");
-
-    transaction.set(walletRef,{
-     balance:Number((oldBalance+amount).toFixed(2)),
-     updatedAt:serverTimestamp()
-    },{merge:true});
-
-    transaction.update(requestRef,{
-     status:"approved",
-     reviewedBy:auth.currentUser.uid,
-     reviewedAt:serverTimestamp()
-    });
-
-    transaction.set(ledgerRef,{
-     userId:passengerId,
-     passengerId,
-     type:"deposit",
-     amount,
-     method:fresh.method,
-     transactionId:fresh.transactionId,
-     depositRequestId:requestId,
-     createdAt:serverTimestamp()
-    });
-   });
-   $("depositMessage").textContent="Deposit অনুমোদিত হয়েছে এবং Wallet Balance যোগ হয়েছে।";
-   alert("Deposit Approved! Passenger Wallet-এ ৳"+money(amount)+" যোগ হয়েছে।");
-  }else{
-   await updateDoc(doc(db,"depositRequests",requestId),{
-    status:"rejected",
-    reviewedBy:auth.currentUser.uid,
-    reviewedAt:serverTimestamp()
-   });
-   $("depositMessage").textContent="Deposit Request Reject করা হয়েছে।";
-   alert("Deposit Request Reject হয়েছে।");
-  }
+  const result=await httpsCallable(functions,"reviewPassengerDeposit")({requestId,status});
+  const outcome=result.data||{};
+  $("depositMessage").textContent=status==="approved"
+   ? "Deposit অনুমোদিত হয়েছে এবং Wallet Balance যোগ হয়েছে।"
+   : "Deposit Request Reject করা হয়েছে।";
+  alert(status==="approved"
+   ? "Deposit Approved! Passenger Wallet-এ ৳"+money(outcome.amount)+" যোগ হয়েছে।"
+   : "Deposit Request Reject হয়েছে।");
  }catch(error){
   console.error("Deposit approval:",error);
   const reason=({
