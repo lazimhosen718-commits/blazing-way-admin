@@ -781,6 +781,7 @@ function applyAdminRoleVisibility(){
 // AUTH CHECK
 onAuthStateChanged(auth,async user=>{
 
+ stopScopedSupportTicketListeners();
  if(stopApplications)stopApplications();
  if(stopPresence)stopPresence();
  if(stopBookings)stopBookings();
