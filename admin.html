@@ -772,9 +772,6 @@ function applyAdminRoleVisibility(){
  setCardVisible("foodWalletReport",currentIsSuperAdmin);
  setCardVisible("parcelRiderManagement",currentIsSuperAdmin);
  setCardVisible("customerSupportInboxCard",currentIsSuperAdmin||currentAdminRoles.includes("support"));
-  if(!currentIsSuperAdmin&&currentAdminRoles.includes("support")){
-   loadScopedSupportTickets();
-  }
  setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
  const welcome=document.querySelector("#dashboard > .card h2");
