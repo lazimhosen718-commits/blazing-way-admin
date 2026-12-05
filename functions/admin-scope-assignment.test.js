@@ -12,9 +12,9 @@ class TestHttpsError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
-function fixture({ auditFails = false, registryExists = true } = {}) {
+function fixture({ auditFails = false, registryExists = true, adminExists = true, adminStatus = "active", adminRole = "food" } = {}) {
   const committed = [];
-  const admin = { status: "active", role: "food" };
+  const admin = { status: adminStatus, role: adminRole };
   const db = {
     collection(name) {
       return { doc(id) { return { collection: name, id: id || "generated-audit-id" }; } };
@@ -24,7 +24,7 @@ function fixture({ auditFails = false, registryExists = true } = {}) {
       const tx = {
         async get(ref) {
           if (ref.collection === "adminAccounts") {
-            return { exists: true, data: () => admin };
+            return { exists: adminExists, data: () => admin };
           }
           throw new Error("Unexpected transaction read: " + ref.collection);
         },
@@ -129,6 +129,47 @@ test("self-target and malformed UID are rejected before transaction", async () =
   await assert.rejects(
     () => invoke(f, { uid: "bad/path" }),
     error => error instanceof TestHttpsError && error.code === "invalid-argument"
+  );
+  assert.deepEqual(f.committed, []);
+});
+
+
+test("missing target Admin account is rejected without writes", async () => {
+  const f = fixture({ adminExists: false });
+  await assert.rejects(
+    () => invoke(f),
+    error => error instanceof TestHttpsError && error.code === "not-found"
+  );
+  assert.deepEqual(f.committed, []);
+});
+
+test("disabled target Admin account is rejected without writes", async () => {
+  const f = fixture({ adminStatus: "disabled" });
+  await assert.rejects(
+    () => invoke(f),
+    error => error instanceof TestHttpsError && error.code === "failed-precondition"
+  );
+  assert.deepEqual(f.committed, []);
+});
+
+test("role without an assignable service scope is rejected without writes", async () => {
+  const f = fixture({ adminRole: "support" });
+  await assert.rejects(
+    () => invoke(f),
+    error => error instanceof TestHttpsError && error.code === "invalid-argument"
+  );
+  assert.deepEqual(f.committed, []);
+});
+
+test("scope containing an unregistered area is rejected without writes", async () => {
+  const f = fixture();
+  const invalidScope = {
+    ...scope,
+    serviceAreas: { BD: ["not-in-registry"] }
+  };
+  await assert.rejects(
+    () => invoke(f, { proposedScope: invalidScope }),
+    error => error instanceof TestHttpsError && error.code === "failed-precondition"
   );
   assert.deepEqual(f.committed, []);
 });
