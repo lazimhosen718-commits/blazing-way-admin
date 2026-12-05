@@ -23,7 +23,8 @@ before(async () => {
       ride: { countryCodes: ["BD"], serviceKeys: ["bike_ride", "car_ride"], serviceAreas: { BD: ["dhaka-core"] } },
       food: { countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: { BD: ["dhaka-core"] } },
       food_rider: { countryCodes: ["BD"], serviceKeys: ["food_delivery"], serviceAreas: { BD: ["dhaka-core"] } },
-      parcel: { countryCodes: ["BD"], serviceKeys: ["parcel", "business_delivery"], serviceAreas: { BD: ["dhaka-core"] } },\n      support: { countryCodes: ["BD"], serviceKeys: ["bike_ride", "food", "food_delivery", "parcel", "business_delivery"], serviceAreas: { BD: ["dhaka-core"] } }
+      parcel: { countryCodes: ["BD"], serviceKeys: ["parcel", "business_delivery"], serviceAreas: { BD: ["dhaka-core"] } },
+      support: { countryCodes: ["BD"], serviceKeys: ["bike_ride", "food", "food_delivery", "parcel", "business_delivery"], serviceAreas: { BD: ["dhaka-core"] } }
     };
     for (const [uid, role, status = "active"] of admins) {
       await setDoc(doc(db, "adminAccounts", uid), { uid, role, status, ...(scopeByRole[role] ? { accessScope: scopeByRole[role] } : {}) });
