@@ -1666,17 +1666,21 @@ exports.sendSupportTicketMessage = onCall(async (request) => {
     const ticket = ticketSnap.data();
     if (ticket.status !== "open") throw new HttpsError("failed-precondition", "এই Ticket বন্ধ করা হয়েছে।");
     if (ticket.customerId !== uid) {
-      const adminSnap = await tx.get(adminRef);
-      const account = adminSnap.exists ? adminSnap.data() : null;
-      if (!canSupportAdminAccessTicket(ticket, account)) {
-        throw new HttpsError("permission-denied", "এই Support Ticket আপনার নির্ধারিত Country/Service/Area-এর বাইরে।");
+      if (isSuperAdminUid(uid)) {
+        senderRole = "super_admin";
+      } else {
+        const adminSnap = await tx.get(adminRef);
+        const account = adminSnap.exists ? adminSnap.data() : null;
+        if (!canSupportAdminAccessTicket(ticket, account)) {
+          throw new HttpsError("permission-denied", "এই Support Ticket আপনার নির্ধারিত Country/Service/Area-এর বাইরে।");
+        }
+        senderRole = "support";
       }
-      senderRole = "support";
     }
     const now = FieldValue.serverTimestamp();
     tx.create(messageRef, { senderUid: uid, senderRole, body, read: false, createdAt: now });
     tx.update(ticketRef, { updatedAt: now, lastMessageAt: now, lastMessageBy: senderRole });
-    if (senderRole === "support") {
+    if (senderRole === "support" || senderRole === "super_admin") {
       const auditRef = db.collection("adminAuditLogs").doc();
       tx.create(auditRef, {
         actorUid: uid, action: "support_ticket_reply", targetId: ticketId,
