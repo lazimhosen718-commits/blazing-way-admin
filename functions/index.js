@@ -1602,3 +1602,88 @@ exports.completeParcelDeliveryWithOtp = onCall(async (request) => {
   if (result === "invalid_otp") throw new HttpsError("permission-denied", "OTP সঠিক নয়।");
   return { success: true, status: "delivered", message: "OTP যাচাই সফল। Delivery সম্পন্ন হয়েছে।" };
 });
+
+
+/**
+ * Creates a scoped Support ticket only from a customer-owned order whose
+ * market metadata was stamped by the server registry. Clients cannot supply
+ * country, service, area, or trusted metadata.
+ */
+exports.createSupportTicket = onCall(async (request) => {
+  const customerId = requireUser(request);
+  const collectionName = String(request.data?.orderCollection || "").trim();
+  const orderId = String(request.data?.orderId || "").trim();
+  const body = normalizeSupportMessage(request.data?.body);
+  if (!SUPPORT_ORDER_COLLECTIONS[collectionName] || !orderId || orderId.includes("/") || !body) {
+    throw new HttpsError("invalid-argument", "সঠিক Order এবং ২-১০০০ অক্ষরের বার্তা দিন।");
+  }
+
+  const orderRef = db.collection(collectionName).doc(orderId);
+  const ticketRef = db.collection("supportTickets").doc();
+  const messageRef = ticketRef.collection("messages").doc();
+  await db.runTransaction(async (tx) => {
+    const orderSnap = await tx.get(orderRef);
+    if (!orderSnap.exists) throw new HttpsError("not-found", "Order পাওয়া যায়নি।");
+    const market = validateSupportOrder(collectionName, orderSnap.data(), customerId);
+    if (!market.allowed) throw new HttpsError("permission-denied", "শুধু নিজের যাচাইকৃত Order নিয়ে Support Ticket তৈরি করা যাবে।");
+    const now = FieldValue.serverTimestamp();
+    tx.create(ticketRef, {
+      customerId, orderCollection: collectionName, orderId,
+      countryCode: market.countryCode, serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId,
+      marketMetadataVersion: market.marketMetadataVersion,
+      marketMetadataSource: market.marketMetadataSource,
+      status: "open", createdAt: now, updatedAt: now
+    });
+    tx.create(messageRef, {
+      senderUid: customerId, senderRole: "customer", body,
+      read: false, createdAt: now
+    });
+  });
+  return { success: true, ticketId: ticketRef.id, status: "open" };
+});
+
+/**
+ * Customer replies are restricted to their own ticket. Support Admin replies
+ * require an active Support account and an exact country/service/area match.
+ * All message writes and audit events are server-side.
+ */
+exports.sendSupportTicketMessage = onCall(async (request) => {
+  const uid = requireUser(request);
+  const ticketId = String(request.data?.ticketId || "").trim();
+  const body = normalizeSupportMessage(request.data?.body);
+  if (!ticketId || ticketId.includes("/") || !body) {
+    throw new HttpsError("invalid-argument", "সঠিক Ticket ID এবং ২-১০০০ অক্ষরের বার্তা দিন।");
+  }
+
+  const ticketRef = db.collection("supportTickets").doc(ticketId);
+  const messageRef = ticketRef.collection("messages").doc();
+  const adminRef = db.collection("adminAccounts").doc(uid);
+  let senderRole = "customer";
+  await db.runTransaction(async (tx) => {
+    const ticketSnap = await tx.get(ticketRef);
+    if (!ticketSnap.exists) throw new HttpsError("not-found", "Support Ticket পাওয়া যায়নি।");
+    const ticket = ticketSnap.data();
+    if (ticket.status !== "open") throw new HttpsError("failed-precondition", "এই Ticket বন্ধ করা হয়েছে।");
+    if (ticket.customerId !== uid) {
+      const adminSnap = await tx.get(adminRef);
+      const account = adminSnap.exists ? adminSnap.data() : null;
+      if (!canSupportAdminAccessTicket(ticket, account)) {
+        throw new HttpsError("permission-denied", "এই Support Ticket আপনার নির্ধারিত Country/Service/Area-এর বাইরে।");
+      }
+      senderRole = "support";
+    }
+    const now = FieldValue.serverTimestamp();
+    tx.create(messageRef, { senderUid: uid, senderRole, body, read: false, createdAt: now });
+    tx.update(ticketRef, { updatedAt: now, lastMessageAt: now, lastMessageBy: senderRole });
+    if (senderRole === "support") {
+      const auditRef = db.collection("adminAuditLogs").doc();
+      tx.create(auditRef, {
+        actorUid: uid, action: "support_ticket_reply", targetId: ticketId,
+        countryCode: ticket.countryCode, serviceKey: ticket.serviceKey,
+        serviceAreaId: ticket.serviceAreaId, createdAt: now
+      });
+    }
+  });
+  return { success: true, ticketId, senderRole };
+});
