@@ -333,7 +333,8 @@ Driver-এর আয় = সম্পন্ন ভাড়া − প্রযোজ
  <p class="small">বর্তমানে এটি দায়িত্ব ও সীমারেখার তথ্যপ্যানেল। Live health-monitoring connector এখনো যুক্ত হয়নি; তাই কোনো live system status এখানে দাবি করা হচ্ছে না।</p>
 </div>
 
-<div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div><hr><h3>Parcel & Business Delivery Orders</h3><div id="parcelAdminOrders">লোড হচ্ছে...</div></div>
+<div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div></div>
+<div class="card" id="parcelOrderManagement" style="display:none"><h2>📦 Parcel & Business Delivery Orders</h2><div id="parcelAdminOrders">লোড হচ্ছে...</div><p id="parcelAssignmentNotice" class="small"></p></div>
 
 <div class="card" id="foodOrderMonitoring">
  <h2>📦 Food Order Monitoring</h2>
@@ -780,6 +781,7 @@ function applyAdminRoleVisibility(){
  setCardVisible("foodOrderMonitoring",currentIsSuperAdmin||food||foodRider);
  setCardVisible("foodWalletReport",currentIsSuperAdmin);
  setCardVisible("parcelRiderManagement",currentIsSuperAdmin);
+ setCardVisible("parcelOrderManagement",currentIsSuperAdmin||parcel);
  setCardVisible("customerSupportInboxCard",currentIsSuperAdmin||currentAdminRoles.includes("support"));
  setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
@@ -791,6 +793,10 @@ function applyAdminRoleVisibility(){
 onAuthStateChanged(auth,async user=>{
 
  stopScopedSupportTicketListeners();
+ if(stopParcelRiders)stopParcelRiders();
+ if(stopParcelOrders)stopParcelOrders();
+ if(stopBusinessOrders)stopBusinessOrders();
+ stopParcelRiders=stopParcelOrders=stopBusinessOrders=null;
  if(stopSuperAdminSupportTickets)stopSuperAdminSupportTickets();
  if(stopApplications)stopApplications();
  if(stopPresence)stopPresence();
@@ -858,7 +864,8 @@ onAuthStateChanged(auth,async user=>{
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
     loadPayments();loadDepositRequests();loadFinanceRideData();loadRideCommissionSettings();
    }
-   if(currentIsSuperAdmin || currentAdminRoles.includes("parcel")){loadParcelRiderApplications();}
+   if(currentIsSuperAdmin){loadParcelRiderApplications();loadParcelOrders();}
+   else if(currentAdminRoles.includes("parcel")){loadParcelOrders();}
    if(currentIsSuperAdmin || currentAdminRoles.includes("food") || currentAdminRoles.includes("food_rider")){
     loadFoodDeliveryAdmin({
      food:currentIsSuperAdmin||currentAdminRoles.includes("food"),
@@ -894,48 +901,94 @@ onAuthStateChanged(auth,async user=>{
 
 
 let stopParcelRiders=null,stopParcelOrders=null,stopBusinessOrders=null;
-function loadParcelRiderApplications(){
- if(stopParcelRiders)stopParcelRiders();
+let approvedParcelRiders=[];
+let latestParcelOrderDocs=[],latestBusinessOrderDocs=[];
+
+function drawParcelOrders(){
+ const box=$("parcelAdminOrders");if(!box)return;box.replaceChildren();
+ const all=[
+  ...latestParcelOrderDocs.map(d=>({d,type:"parcelOrders",label:"Parcel"})),
+  ...latestBusinessOrderDocs.map(d=>({d,type:"businessDeliveryOrders",label:"Business Delivery"}))
+ ];
+ if(!all.length){box.textContent="এখনো কোনো অনুমোদিত এলাকার Parcel/Business Delivery Order নেই।";return;}
+ all.forEach(({d,type,label})=>{
+  const x=d.data(),card=document.createElement("div");card.className="application";
+  const info=document.createElement("p");
+  info.textContent=label+" • "+(x.pickupAddress||"")+" → "+(x.deliveryAddress||"")+" • "+(x.status||"unknown");
+  card.append(info);
+  if(currentIsSuperAdmin){
+   const select=document.createElement("select");
+   select.innerHTML='<option value="">Approved Rider নির্বাচন</option>';
+   approvedParcelRiders.forEach(r=>{const o=document.createElement("option");o.value=r.uid;o.textContent=r.name;select.append(o);});
+   if(x.assignedRiderId)select.value=x.assignedRiderId;
+   const assign=document.createElement("button");assign.textContent="Rider Assign করুন";assign.className="approveBtn";
+   assign.onclick=async()=>{
+    if(!select.value){alert("Approved Rider নির্বাচন করুন।");return;}
+    assign.disabled=true;
+    try{await updateDoc(doc(db,type,d.id),{assignedRiderId:select.value,status:"assigned",assignedAt:serverTimestamp()});}
+    catch(e){alert("Assign হয়নি: "+e.message);}
+    finally{assign.disabled=false;}
+   };
+   card.append(select,assign);
+  }
+  box.append(card);
+ });
+}
+
+function loadParcelOrders(){
  if(stopParcelOrders)stopParcelOrders();
  if(stopBusinessOrders)stopBusinessOrders();
- let riders=[];
+ latestParcelOrderDocs=[];latestBusinessOrderDocs=[];
+ if(!currentIsSuperAdmin){
+  approvedParcelRiders=[];
+  $("parcelAssignmentNotice").textContent="Parcel Admin নিজের অনুমোদিত Area-এর Order দেখতে পারবেন। Rider Profile-এর verified market scope সম্পূর্ণ না হওয়া পর্যন্ত Rider assignment শুধু Super Admin করতে পারবেন।";
+ }else{
+  $("parcelAssignmentNotice").textContent="শুধু Approved Parcel Rider-কে Order Assign করুন।";
+ }
+ stopParcelOrders=subscribeAdminMarketOrders("parcelOrders",["parcel"],docs=>{
+  latestParcelOrderDocs=docs;drawParcelOrders();
+ },error=>{
+  $("parcelAdminOrders").textContent="Parcel order load error: "+(error.code||error.message);
+ });
+ stopBusinessOrders=subscribeAdminMarketOrders("businessDeliveryOrders",["business_delivery"],docs=>{
+  latestBusinessOrderDocs=docs;drawParcelOrders();
+ },error=>{
+  $("parcelAdminOrders").textContent="Business order load error: "+(error.code||error.message);
+ });
+}
+
+function loadParcelRiderApplications(){
+ if(stopParcelRiders)stopParcelRiders();
+ approvedParcelRiders=[];
  stopParcelRiders=onSnapshot(collection(db,"parcelRiderProfiles"),snap=>{
-  riders=snap.docs.filter(d=>d.data().status==="approved").map(d=>({uid:d.id,name:d.data().fullName||d.data().phone||d.id}));
+  approvedParcelRiders=snap.docs.filter(d=>d.data().status==="approved")
+   .map(d=>({uid:d.id,name:d.data().fullName||d.data().phone||d.id}));
   const box=$("parcelRidersList");if(!box)return;box.replaceChildren();
-  if(snap.empty){box.textContent="এখনো কোনো Parcel Rider আবেদন নেই।";return;}
+  if(snap.empty){box.textContent="এখনো কোনো Parcel Rider আবেদন নেই।";drawParcelOrders();return;}
   snap.forEach(d=>{
    const x=d.data(),card=document.createElement("div");card.className="application";
    const info=document.createElement("p");info.textContent=(x.fullName||"")+" • "+(x.phone||"")+" • "+(x.status||"pending");card.append(info);
    if(["pending","approved"].includes(x.status)){
     ["approved","rejected","suspended"].forEach(status=>{
-     const b=document.createElement("button");b.textContent=status==="approved"?"Approve":status==="rejected"?"Reject":"Suspend";b.className=status==="approved"?"approveBtn":"rejectBtn";
-     b.onclick=async()=>{b.disabled=true;try{await updateDoc(doc(db,"parcelRiderProfiles",d.id),{status,reviewedBy:auth.currentUser.uid,reviewedAt:serverTimestamp()});}catch(e){alert("পরিবর্তন হয়নি: "+e.message);}finally{b.disabled=false;}};
+     const b=document.createElement("button");
+     b.textContent=status==="approved"?"Approve":status==="rejected"?"Reject":"Suspend";
+     b.className=status==="approved"?"approveBtn":"rejectBtn";
+     b.onclick=async()=>{
+      b.disabled=true;
+      try{await updateDoc(doc(db,"parcelRiderProfiles",d.id),{status,reviewedBy:auth.currentUser.uid,reviewedAt:serverTimestamp()});}
+      catch(e){alert("পরিবর্তন হয়নি: "+e.message);}
+      finally{b.disabled=false;}
+     };
      card.append(b);
     });
-   }box.append(card);
+   }
+   box.append(card);
   });
   drawParcelOrders();
+ },error=>{
+  $("parcelRidersList").textContent="Parcel Rider profile load error: "+(error.code||error.message);
  });
- let parcelDocs=[],businessDocs=[];
- function drawParcelOrders(){
-  const box=$("parcelAdminOrders");if(!box)return;box.replaceChildren();
-  const all=[...parcelDocs.map(d=>({d,type:"parcelOrders",label:"Parcel"})),...businessDocs.map(d=>({d,type:"businessDeliveryOrders",label:"Business Delivery"}))];
-  if(!all.length){box.textContent="এখনো কোনো বুকিং নেই।";return;}
-  all.forEach(({d,type,label})=>{
-   const x=d.data(),card=document.createElement("div");card.className="application";
-   const info=document.createElement("p");info.textContent=label+" • "+(x.pickupAddress||"")+" → "+(x.deliveryAddress||"")+" • "+x.status;card.append(info);
-   const select=document.createElement("select");select.innerHTML='<option value="">Approved Rider নির্বাচন</option>';
-   riders.forEach(r=>{const o=document.createElement("option");o.value=r.uid;o.textContent=r.name;select.append(o);});
-   if(x.assignedRiderId)select.value=x.assignedRiderId;
-   const assign=document.createElement("button");assign.textContent="Rider Assign করুন";assign.className="approveBtn";
-   assign.onclick=async()=>{if(!select.value){alert("Approved Rider নির্বাচন করুন।");return;}assign.disabled=true;try{await updateDoc(doc(db,type,d.id),{assignedRiderId:select.value,status:"assigned",assignedAt:serverTimestamp()});}catch(e){alert("Assign হয়নি: "+e.message);}finally{assign.disabled=false;}};
-   card.append(select,assign);box.append(card);
-  });
- }
- stopParcelOrders=subscribeAdminMarketOrders("parcelOrders",["parcel"],s=>{parcelDocs=s;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Parcel order load error: "+(e.code||e.message);});
- stopBusinessOrders=subscribeAdminMarketOrders("businessDeliveryOrders",["business_delivery"],s=>{businessDocs=s;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Business order load error: "+(e.code||e.message);});
 }
-
 
 let stopAdminOffers=null;
 let stopCustomerMessages=null;
