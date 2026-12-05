@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, collection, getDocs, query, where, serverTimestamp, updateDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, collection, collectionGroup, getDocs, query, where, serverTimestamp, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "blazing-way-rules-test";
 let env;
@@ -375,4 +375,52 @@ test("Only Super Admin can read unscoped driver, passenger, wallet, merchant and
     await assertFails(getDoc(doc(db, collectionName, id)));
     await assertSucceeds(getDoc(doc(superDb, collectionName, id)));
   }
+});
+
+
+// Support Inbox remains fail-closed until conversations carry trusted,
+// server-stamped market metadata and the scoped support workflow is deployed.
+test("Support Admin cannot query customer messages through collectionGroup", async () => {
+  const customerMessages = query(
+    collectionGroup(dbByRole.support, "messages"),
+    where("senderRole", "==", "customer")
+  );
+  await assertFails(getDocs(customerMessages));
+});
+
+test("Support Admin cannot reply to a customer Inbox conversation", async () => {
+  await assertFails(setDoc(doc(dbByRole.support, "customerInbox", "customer-1", "messages", "support-reply"), {
+    senderUid: "support-user",
+    senderRole: "admin",
+    body: "We are checking this request.",
+    read: false,
+    createdAt: serverTimestamp()
+  }));
+});
+
+test("Customer cannot self-stamp trusted market metadata on Inbox messages", async () => {
+  const customerDb = env.authenticatedContext("customer-2").firestore();
+  await assertFails(setDoc(doc(customerDb, "customerInbox", "customer-2", "messages", "spoofed-market"), {
+    senderUid: "customer-2",
+    senderRole: "customer",
+    body: "Please help",
+    read: false,
+    createdAt: serverTimestamp(),
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry",
+    countryCode: "BD",
+    serviceKey: "support",
+    serviceAreaId: "dhaka-core"
+  }));
+});
+
+test("Super Admin can reply to a customer Inbox conversation", async () => {
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(setDoc(doc(superDb, "customerInbox", "customer-1", "messages", "super-admin-reply"), {
+    senderUid: "fINwRzYnqVUy6to1ZBvHzvACyqm1",
+    senderRole: "admin",
+    body: "We are checking this request.",
+    read: false,
+    createdAt: serverTimestamp()
+  }));
 });
