@@ -1,0 +1,42 @@
+import { test, expect } from "@playwright/test";
+
+const password = "TestOnly-Password-123!";
+
+async function signIn(page, email) {
+  await page.goto("/admin.html?emulator=1");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(password);
+  await page.locator("#loginBtn").click();
+  await expect(page.locator("#dashboard")).toBeVisible();
+}
+
+test("Super Admin can see tickets across market scopes", async ({ page }) => {
+  await signIn(page, "superadmin.e2e@blazing-way.test");
+  await expect(page.locator("#adminCustomerMessages")).toContainText("ticket-in-scope-e2e");
+  await expect(page.locator("#adminCustomerMessages")).toContainText("ticket-out-scope-e2e");
+});
+
+test("Support Admin sees only tickets inside its exact country/service/area scope", async ({ page }) => {
+  await signIn(page, "support.in.scope@blazing-way.test");
+  const panel = page.locator("#adminCustomerMessages");
+  await expect(panel).toContainText("ticket-in-scope-e2e");
+  await expect(panel).not.toContainText("ticket-out-scope-e2e");
+  await expect(panel).toContainText("Browser test message for ticket-in-scope-e2e");
+});
+
+test("Support Admin assigned another area cannot see tickets outside that area", async ({ page }) => {
+  await signIn(page, "support.out.scope@blazing-way.test");
+  const panel = page.locator("#adminCustomerMessages");
+  await expect(panel).toContainText("নতুন Support Ticket নেই");
+  await expect(panel).not.toContainText("ticket-in-scope-e2e");
+  await expect(panel).not.toContainText("ticket-out-scope-e2e");
+});
+
+test("Disabled Support Admin is denied dashboard access", async ({ page }) => {
+  await page.goto("/admin.html?emulator=1");
+  await page.locator("#email").fill("support.disabled@blazing-way.test");
+  await page.locator("#password").fill(password);
+  await page.locator("#loginBtn").click();
+  await expect(page.locator("#login")).toBeVisible();
+  await expect(page.locator("#message")).toContainText("Admin অনুমতি নেই");
+});
