@@ -25,6 +25,7 @@ async function main() {
   await resetUser("support-out-scope-e2e", "support.out.scope@blazing-way.test", "TestOnly-Password-123!");
   await resetUser("support-disabled-e2e", "support.disabled@blazing-way.test", "TestOnly-Password-123!");
   await resetUser("ride-admin-e2e", "ride.admin@blazing-way.test", "TestOnly-Password-123!");
+  await resetUser("parcel-admin-e2e", "parcel.admin@blazing-way.test", "TestOnly-Password-123!");
 
   const activeScope = {
     countryCodes: ["BD"],
@@ -44,7 +45,29 @@ async function main() {
   await db.collection("adminAccounts").doc("ride-admin-e2e").set({
     uid: "ride-admin-e2e", role: "ride", status: "active", accessScope: activeScope
   });
+  await db.collection("adminAccounts").doc("parcel-admin-e2e").set({
+    uid: "parcel-admin-e2e", role: "parcel", status: "active",
+    accessScope: { countryCodes: ["BD"], serviceKeys: ["parcel", "business_delivery"], serviceAreas: { BD: ["dhaka-core"] } }
+  });
 
+  await db.collection("parcelOrders").doc("parcel-order-in-scope-e2e").set({
+    customerId: "parcel-customer-1", pickupAddress: "Malibagh", deliveryAddress: "Airport",
+    status: "pending", assignedRiderId: null,
+    countryCode: "BD", serviceKey: "parcel", serviceAreaId: "dhaka-core",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry"
+  });
+  await db.collection("businessDeliveryOrders").doc("business-order-in-scope-e2e").set({
+    customerId: "business-customer-1", pickupAddress: "Dhanmondi", deliveryAddress: "Gulshan",
+    status: "pending", assignedRiderId: null,
+    countryCode: "BD", serviceKey: "business_delivery", serviceAreaId: "dhaka-core",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry"
+  });
+  await db.collection("parcelOrders").doc("parcel-order-out-of-scope-e2e").set({
+    customerId: "parcel-customer-2", pickupAddress: "Chattogram", deliveryAddress: "Port",
+    status: "pending", assignedRiderId: null,
+    countryCode: "BD", serviceKey: "parcel", serviceAreaId: "chattogram-core",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry"
+  });
   const updatedAt = Timestamp.fromDate(new Date("2026-12-05T12:00:00.000Z"));
   const tickets = [
     { id: "ticket-in-scope-e2e", customerId: "customer-e2e-1", countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core" },
