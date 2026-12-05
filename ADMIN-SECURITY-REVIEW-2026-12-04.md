@@ -85,3 +85,29 @@ All CI workflows for this exact commit completed successfully:
 This commit adds test coverage only; it does not introduce trusted market metadata, new Service Admin financial access, a wallet migration, or new production callable endpoints. The owner-access checks exercise direct document reads with emulator fixtures; they do not certify all query shapes, payment workflows, provider ownership edge cases, or deployed Firebase configuration. Keep all financial records closed to Service Admins until a trusted server-side source, schema migration plan, exact scoped query design, callable authorization, audit events, and complete regression coverage are implemented.
 
 **Operational status:** PR #4 remains Draft and unmerged. No Firebase deploy, production migration, scope assignment, or live financial data change was performed.
+
+## Validation addendum — 2026-12-06 (Server-side passenger deposit review)
+
+Commit `1ae8917f371542da61cf7facd65ac109eaa56de6` moves Passenger Deposit approval/rejection from a browser-side Firestore transaction to the new Super Admin-only `reviewPassengerDeposit` callable. The callable validates the pending request, and on approval atomically updates the Passenger Wallet, creates the immutable ledger entry, changes the request status, and writes an audit event. Rejection changes only the request status and audit event. Duplicate reviews are rejected.
+
+Firestore Rules now deny direct client writes to `passengerWallets`, `depositRequests` review fields, and `walletTransactions`, including direct writes from the Super Admin browser session. Customer creation of a valid pending Deposit Request and owner read access remain available. Trusted Cloud Functions use the Admin SDK for the financial transaction.
+
+Emulator coverage verifies:
+- Non-Super Admin cannot invoke the review callable.
+- Super Admin approval credits the exact amount once and writes one ledger entry plus one audit record.
+- Repeated approval is rejected without a second credit.
+- Rejection does not credit the wallet or create a ledger entry.
+- Direct browser-side financial writes are denied by Firestore Rules.
+- Existing wallet owner-read and Super Admin read coverage remains in place.
+
+All primary CI validations passed for commit `1ae8917f371542da61cf7facd65ac109eaa56de6`:
+
+- Firestore Rules Emulator: **PASS, 59/59 tests** — [run 47559952956](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559952956).
+- Cloud Functions syntax + Callable Admin Scope Emulator (including deposit approval/rejection and idempotency): **PASS** — [run 47559953162](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559953162).
+- Admin Dashboard JavaScript validation: **PASS** — [run 47559955567](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559955567).
+- Root and Functions dependency audits: **PASS, 0 reported vulnerabilities in each audit** — [run 47559953488](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559953488).
+- Emulator-backed Playwright Browser E2E: **PASS, 10/10 tests** — [run 47559946823](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47559946823).
+
+This is code and emulator validation only. It does not process any real deposit, connect a payment provider, migrate existing financial records, or prove production Firebase is running these changes. Other wallet/payout and Food financial workflows still need equivalent server-side review, trusted data provenance, and scoped authorization before broader Service Admin access is enabled.
+
+**Operational status:** PR #4 remains Draft and unmerged. No Firebase deploy, production migration, real deposit approval, or live financial data change was performed.
