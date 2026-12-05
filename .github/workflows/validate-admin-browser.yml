@@ -1,0 +1,75 @@
+name: Admin Browser E2E — Scoped Support Tickets
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'admin.html'
+      - 'firestore.rules'
+      - 'functions/**'
+      - 'tests/browser/**'
+      - 'playwright.config.js'
+      - '.github/workflows/validate-admin-browser.yml'
+  push:
+    branches: [security/market-scope-enforcement]
+    paths:
+      - 'admin.html'
+      - 'firestore.rules'
+      - 'functions/**'
+      - 'tests/browser/**'
+      - 'playwright.config.js'
+      - '.github/workflows/validate-admin-browser.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  admin-browser-e2e:
+    name: Super Admin and scoped Support Admin browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install root tooling and Playwright
+        run: |
+          npm install --no-audit --no-fund
+          npm install --no-save --no-audit --no-fund @playwright/test
+      - name: Install Cloud Functions dependencies
+        working-directory: functions
+        run: npm install --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Start isolated Firebase emulators
+        run: |
+          npx firebase-tools emulators:start --only auth,firestore,functions --project blazing-way --non-interactive > /tmp/blazing-way-emulators.log 2>&1 &
+          echo $! > /tmp/blazing-way-emulators.pid
+          for attempt in $(seq 1 90); do
+            if timeout 1 bash -c '</dev/tcp/127.0.0.1/9099' 2>/dev/null \
+              && timeout 1 bash -c '</dev/tcp/127.0.0.1/8080' 2>/dev/null \
+              && timeout 1 bash -c '</dev/tcp/127.0.0.1/5001' 2>/dev/null; then
+              echo "Auth, Firestore and Functions emulators are listening."
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/blazing-way-emulators.log
+          exit 1
+      - name: Seed emulator-only Admin and ticket fixtures
+        run: node functions/seed-admin-browser-emulator.cjs
+      - name: Run Admin browser E2E tests
+        run: npx playwright test
+      - name: Upload Playwright traces and reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-browser-e2e-diagnostics
+          path: |
+            test-results/
+            playwright-report/
+            /tmp/blazing-way-emulators.log
+          if-no-files-found: ignore
