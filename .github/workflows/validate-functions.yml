@@ -51,4 +51,4 @@ jobs:
         working-directory: functions
         run: npm ci
       - name: Run real Auth + Firestore + Functions emulator test
-        run: npx firebase emulators:exec --project blazing-way --only auth,firestore,functions "node functions/callable-admin-scope-emulator.test.js"
+        run: npx firebase emulators:exec --project blazing-way --only auth,firestore,functions "node functions/callable-admin-scope-emulator.integration.js"
