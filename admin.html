@@ -873,8 +873,8 @@ onAuthStateChanged(auth,async user=>{
     loadSuperAdminSupportTickets();
    }else{
     $("customerCommunicationAdmin").style.display="none";
-    // Support Admin reads only scoped tickets and replies through the trusted callable.
-    loadScopedSupportTickets();
+    // Only Support Admins may subscribe to the scoped Support Ticket collection.
+    if(currentAdminRoles.includes("support"))loadScopedSupportTickets();
    }
   }else{
    await signOut(auth);
