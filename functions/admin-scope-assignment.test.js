@@ -153,7 +153,7 @@ test("disabled target Admin account is rejected without writes", async () => {
 });
 
 test("role without an assignable service scope is rejected without writes", async () => {
-  const f = fixture({ adminRole: "support" });
+  const f = fixture({ adminRole: "unknown" });
   await assert.rejects(
     () => invoke(f),
     error => error instanceof TestHttpsError && error.code === "invalid-argument"
