@@ -26,6 +26,8 @@ async function main() {
   await resetUser("support-disabled-e2e", "support.disabled@blazing-way.test", "TestOnly-Password-123!");
   await resetUser("ride-admin-e2e", "ride.admin@blazing-way.test", "TestOnly-Password-123!");
   await resetUser("parcel-admin-e2e", "parcel.admin@blazing-way.test", "TestOnly-Password-123!");
+  await resetUser("food-admin-e2e", "food.admin@blazing-way.test", "TestOnly-Password-123!");
+  await resetUser("food-rider-admin-e2e", "food.rider.admin@blazing-way.test", "TestOnly-Password-123!");
 
   const activeScope = {
     countryCodes: ["BD"],
@@ -48,6 +50,14 @@ async function main() {
   await db.collection("adminAccounts").doc("parcel-admin-e2e").set({
     uid: "parcel-admin-e2e", role: "parcel", status: "active",
     accessScope: { countryCodes: ["BD"], serviceKeys: ["parcel", "business_delivery"], serviceAreas: { BD: ["dhaka-core"] } }
+  });
+  await db.collection("adminAccounts").doc("food-admin-e2e").set({
+    uid: "food-admin-e2e", role: "food", status: "active",
+    accessScope: { countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: { BD: ["dhaka-core"] } }
+  });
+  await db.collection("adminAccounts").doc("food-rider-admin-e2e").set({
+    uid: "food-rider-admin-e2e", role: "food_rider", status: "active",
+    accessScope: { countryCodes: ["BD"], serviceKeys: ["food_delivery"], serviceAreas: { BD: ["dhaka-core"] } }
   });
 
   await db.collection("parcelOrders").doc("parcel-order-in-scope-e2e").set({
