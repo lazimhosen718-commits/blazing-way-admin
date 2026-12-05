@@ -13,6 +13,7 @@ const { buildRegistryDryRunReport } = require("./country-registry-shard-prefligh
 const { readCountryRegistry, writeCountryRegistryV2 } = require("./country-registry-storage");
 const { resolveOrderMarketForPoint } = require("./order-market-scope");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
+const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
 
 initializeApp();
 const db = getFirestore();
