@@ -64,6 +64,20 @@ async function main() {
     uid: "system-admin-e2e", role: "system", status: "active"
   });
 
+  await db.collection("rideBookings").doc("ride-order-in-scope-e2e").set({
+    passengerId: "ride-passenger-e2e", vehicleType: "bike", status: "pending",
+    pickup: "Malibagh", destination: "Airport", distanceKm: 12, estimatedFare: 180,
+    countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+    createdAt: Timestamp.fromDate(new Date("2026-12-06T12:00:00.000Z"))
+  });
+  await db.collection("rideBookings").doc("ride-order-out-of-scope-e2e").set({
+    passengerId: "ride-passenger-outside-e2e", vehicleType: "bike", status: "pending",
+    pickup: "Chattogram", destination: "Port", distanceKm: 8, estimatedFare: 120,
+    countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "chattogram-core",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+    createdAt: Timestamp.fromDate(new Date("2026-12-06T12:01:00.000Z"))
+  });
   await db.collection("parcelOrders").doc("parcel-order-in-scope-e2e").set({
     customerId: "parcel-customer-1", pickupAddress: "Malibagh", deliveryAddress: "Airport",
     status: "pending", assignedRiderId: null,
