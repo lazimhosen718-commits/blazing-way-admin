@@ -990,6 +990,17 @@ function loadMyBookings(uid){
       /^01[3-9][0-9]{8}$/.test(booking.driverPhone)
      ){
 
+      const copyPhoneButton=document.createElement("button");
+      copyPhoneButton.type="button";
+      copyPhoneButton.className="call-link";
+      copyPhoneButton.textContent="📋 নম্বর কপি করুন";
+      copyPhoneButton.addEventListener("click",async()=>{
+       const copied=await copyAllowedPhoneNumber(booking.driverPhone);
+       copyPhoneButton.textContent=copied?"✓ নম্বর কপি হয়েছে":"কপি হয়নি — আবার চেষ্টা করুন";
+       window.setTimeout(()=>{copyPhoneButton.textContent="📋 নম্বর কপি করুন";},2200);
+      });
+      driverBox.appendChild(copyPhoneButton);
+
       const callLink=document.createElement("a");
       callLink.className="call-link";
       callLink.href="tel:"+booking.driverPhone;
@@ -1196,7 +1207,33 @@ onAuthStateChanged(auth,async(user)=>{
 
 });
 
-document.addEventListener("copy",e=>e.preventDefault());
+// Only the explicit assigned-driver phone copy action may use the clipboard.
+async function copyAllowedPhoneNumber(phone){
+ if(typeof phone!=="string"||!/^01[3-9][0-9]{8}$/.test(phone))return false;
+ try{
+  if(navigator.clipboard&&window.isSecureContext){
+   await navigator.clipboard.writeText(phone);
+   return true;
+  }
+  const field=document.createElement("textarea");
+  field.value=phone;
+  field.setAttribute("readonly","");
+  field.dataset.bwPhoneCopy="true";
+  field.style.position="fixed";
+  field.style.opacity="0";
+  document.body.appendChild(field);
+  field.select();
+  const copied=document.execCommand("copy");
+  field.remove();
+  return copied;
+ }catch(error){
+  console.warn("Phone copy unavailable",error);
+  return false;
+ }
+}
+document.addEventListener("copy",e=>{
+ if(!(e.target instanceof Element)||!e.target.closest("[data-bw-phone-copy]"))e.preventDefault();
+});
 document.addEventListener("cut",e=>e.preventDefault());
 document.addEventListener("contextmenu",e=>e.preventDefault());
 
