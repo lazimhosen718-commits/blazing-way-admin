@@ -66,6 +66,7 @@ service cloud.firestore {
         && resource.data.marketMetadataSource == 'server_registry'
         && resource.data.countryCode is string
         && resource.data.countryCode in account.accessScope.countryCodes
+        && resource.data.serviceKey == 'food'
         && resource.data.deliveryServiceKey == 'food_delivery'
         && 'food_delivery' in account.accessScope.serviceKeys
         && resource.data.serviceAreaId is string
