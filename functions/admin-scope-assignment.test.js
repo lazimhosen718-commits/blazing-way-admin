@@ -80,7 +80,7 @@ test("scope assignment commits scope update and audit record together", async ()
   const f = fixture();
   const result = await invoke(f);
   assert.equal(result.success, true);
-  assert.equal(result.enforcementStatus, "read_scope_enforced_metadata_stamping_pending");
+  assert.equal(result.enforcementStatus, "new_orders_server_registry_stamped_legacy_orders_fail_closed");
   assert.deepEqual(f.committed.map(x => x.type), ["update", "create"]);
   assert.equal(f.committed[0].ref.collection, "adminAccounts");
   assert.equal(f.committed[1].ref.collection, "adminAuditLogs");
