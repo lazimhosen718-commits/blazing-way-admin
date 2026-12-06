@@ -206,7 +206,7 @@ function rideDistanceKm(aLat,aLng,bLat,bLng) {
  * Pickup GPS is mandatory; client-supplied market identifiers are never trusted.
  */
 exports.createRideBooking = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   const p = request.data || {};
   const pickup = String(p.pickup || "").trim();
   const destination = String(p.destination || "").trim();
@@ -253,7 +253,7 @@ exports.createRideBooking = onCall(async (request) => {
 });
 
 exports.dispatchRideRequest = onCall(async (request) => {
-  const passengerId = requireUser(request);
+  const passengerId = await requireUser(request);
   const rideId = String(request.data?.rideId || "").trim();
   if (!rideId) throw new HttpsError("invalid-argument", "Ride ID প্রয়োজন।");
   const rideRef = db.collection("rideBookings").doc(rideId);
@@ -436,7 +436,7 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
 });
 
 exports.acceptRideOffer = onCall(async (request) => {
-  const driverId = requireUser(request);
+  const driverId = await requireUser(request);
   const rideId = String(request.data?.rideId || "").trim();
   if (!rideId) throw new HttpsError("invalid-argument", "Ride ID প্রয়োজন।");
   const driverSnap = await db.collection("driverApplications").doc(driverId).get();
@@ -464,7 +464,7 @@ exports.acceptRideOffer = onCall(async (request) => {
  * The passenger shares this code with the assigned driver only after the trip.
  */
 exports.createRideCompletionOtp = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   const rideId = String(request.data?.rideId || "").trim();
   if (!rideId) throw new HttpsError("invalid-argument", "rideId প্রয়োজন।");
 
@@ -493,7 +493,7 @@ exports.createRideCompletionOtp = onCall(async (request) => {
  * Platform commission is 5% of the actual fare; half is driver incentive and half is platform net income.
  */
 exports.completeRideWithOtp = onCall(async (request) => {
-  const driverId = requireUser(request);
+  const driverId = await requireUser(request);
   const rideId = String(request.data?.rideId || "").trim();
   const otp = String(request.data?.otp || "").trim();
   const completedDistanceKm = Number(request.data?.completedDistanceKm);
@@ -770,7 +770,7 @@ exports.recordDriverPayment = onCall(async (request) => {
 });
 
 exports.setDriverPayoutPreference = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   const preference = String(request.data?.preference || "").trim();
   const method = String(request.data?.method || "").trim().toLowerCase();
   const accountNumber = String(request.data?.accountNumber || "").trim();
@@ -803,7 +803,7 @@ exports.setDriverPayoutPreference = onCall(async (request) => {
  * retain the existing BDT 5 fee until a separate passenger policy is approved.
  */
 exports.requestWalletWithdrawal = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   const rawAmount = Number(request.data?.amount);
   const amount = money(rawAmount);
   const method = String(request.data?.method || "").trim().toLowerCase();
@@ -1077,7 +1077,7 @@ async function createScopedDeliveryOrder(uid, serviceKey, collectionName, payloa
 }
 
 exports.placeParcelOrder = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   const p = request.data || {};
   const pickupAddress = String(p.pickupAddress || "").trim();
   const deliveryAddress = String(p.deliveryAddress || "").trim();
@@ -1104,7 +1104,7 @@ exports.placeParcelOrder = onCall(async (request) => {
 });
 
 exports.placeBusinessDeliveryOrder = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   const p = request.data || {};
   const businessName = String(p.businessName || "").trim();
   const contactName = String(p.contactName || "").trim();
@@ -1131,7 +1131,7 @@ exports.placeBusinessDeliveryOrder = onCall(async (request) => {
  * A fixed BDT 1 fee is deducted once, atomically with the order update.
  */
 exports.acceptFoodOrder = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   const orderId = String(request.data?.orderId || "").trim();
   if (!orderId || orderId.includes("/")) {
     throw new HttpsError("invalid-argument", "সঠিক orderId দিন।");
@@ -1208,7 +1208,7 @@ exports.acceptFoodOrder = onCall(async (request) => {
  * only when that rider accepts the assignment.
  */
 exports.assignFoodRider = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   await assertPlatformServiceEnabled("food_delivery");
   const orderId = String(request.data?.orderId || "").trim();
   const riderId = String(request.data?.riderId || "").trim();
@@ -1262,7 +1262,7 @@ exports.assignFoodRider = onCall(async (request) => {
  * The BDT 1 rider fee is deducted exactly once in the same transaction.
  */
 exports.acceptFoodDeliveryAssignment = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   await assertPlatformServiceEnabled("food_delivery");
   const orderId = String(request.data?.orderId || "").trim();
   if (!orderId || orderId.includes("/")) {
@@ -1339,7 +1339,7 @@ exports.acceptFoodDeliveryAssignment = onCall(async (request) => {
  * Client-side direct order writes remain denied by Firestore Rules.
  */
 exports.updateFoodOrderPreparationStatus = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   const orderId = String(request.data?.orderId || "").trim();
   const nextStatus = String(request.data?.status || "").trim();
   if (!orderId || orderId.includes("/") || !["preparing", "ready"].includes(nextStatus)) {
@@ -1384,7 +1384,7 @@ exports.updateFoodOrderPreparationStatus = onCall(async (request) => {
  * Menu writes are server-only; price and ownership are never trusted from clients.
  */
 exports.saveFoodMenuItem = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   const itemId = String(request.data?.itemId || "").trim();
   const itemName = String(request.data?.itemName || "").trim();
   const description = String(request.data?.description || "").trim();
@@ -1433,7 +1433,7 @@ exports.saveFoodMenuItem = onCall(async (request) => {
  * The order is pending; no service charge is marked as paid here.
  */
 exports.placeFoodOrder = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   await assertPlatformServiceEnabled("food");
   const merchantId = String(request.data?.merchantId || "").trim();
   const deliveryAddress = String(request.data?.deliveryAddress || "").trim();
@@ -1559,7 +1559,7 @@ exports.placeFoodOrder = onCall(async (request) => {
  * Only the assigned rider can move an accepted order to picked_up/delivered.
  */
 exports.updateFoodDeliveryStatus = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   const orderId = String(request.data?.orderId || "").trim();
   const nextStatus = String(request.data?.status || "").trim();
   if (!orderId || orderId.includes("/") || nextStatus !== "picked_up") {
@@ -1608,7 +1608,7 @@ const FOOD_DELIVERY_OTP_TTL_MS = 10 * 60 * 1000;
 const FOOD_DELIVERY_OTP_MAX_ATTEMPTS = 5;
 
 exports.createFoodDeliveryOtp = onCall(async (request) => {
-  const customerId = requireUser(request);
+  const customerId = await requireUser(request);
   const orderId = String(request.data?.orderId || "").trim();
   if (!orderId || orderId.includes("/")) {
     throw new HttpsError("invalid-argument", "সঠিক Food Order ID দিন।");
@@ -1641,7 +1641,7 @@ exports.createFoodDeliveryOtp = onCall(async (request) => {
 });
 
 exports.completeFoodDeliveryWithOtp = onCall(async (request) => {
-  const riderId = requireUser(request);
+  const riderId = await requireUser(request);
   const orderId = String(request.data?.orderId || "").trim();
   const otp = String(request.data?.otp || "").trim();
   if (!orderId || orderId.includes("/") || !/^\d{6}$/.test(otp)) {
@@ -2008,7 +2008,7 @@ const DELIVERY_OTP_TTL_MS = 10 * 60 * 1000;
 const DELIVERY_OTP_MAX_ATTEMPTS = 5;
 
 exports.createParcelDeliveryOtp = onCall(async (request) => {
-  const customerId = requireUser(request);
+  const customerId = await requireUser(request);
   const collectionName = String(request.data?.collectionName || "");
   const orderId = String(request.data?.orderId || "").trim();
   if (!DELIVERY_ORDER_COLLECTIONS.includes(collectionName) || !orderId || orderId.includes("/")) {
@@ -2042,7 +2042,7 @@ exports.createParcelDeliveryOtp = onCall(async (request) => {
 });
 
 exports.completeParcelDeliveryWithOtp = onCall(async (request) => {
-  const riderId = requireUser(request);
+  const riderId = await requireUser(request);
   const collectionName = String(request.data?.collectionName || "");
   const orderId = String(request.data?.orderId || "").trim();
   const otp = String(request.data?.otp || "").trim();
@@ -2111,7 +2111,7 @@ exports.completeParcelDeliveryWithOtp = onCall(async (request) => {
  * country, service, area, or trusted metadata.
  */
 exports.createSupportTicket = onCall(async (request) => {
-  const customerId = requireUser(request);
+  const customerId = await requireUser(request);
   const collectionName = String(request.data?.orderCollection || "").trim();
   const orderId = String(request.data?.orderId || "").trim();
   const body = normalizeSupportMessage(request.data?.body);
@@ -2150,7 +2150,7 @@ exports.createSupportTicket = onCall(async (request) => {
  * All message writes and audit events are server-side.
  */
 exports.sendSupportTicketMessage = onCall(async (request) => {
-  const uid = requireUser(request);
+  const uid = await requireUser(request);
   const ticketId = String(request.data?.ticketId || "").trim();
   const body = normalizeSupportMessage(request.data?.body);
   if (!ticketId || ticketId.includes("/") || !body) {
