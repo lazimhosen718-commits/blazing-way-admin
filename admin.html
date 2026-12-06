@@ -405,6 +405,8 @@ let stopApplications=null;
 let stopPresence=null;
 let stopBookings=null;
 let stopPayments=null;
+let stopWithdrawals=null;
+let latestWithdrawalDocs=[];
 let stopDeposits=null;
 let stopFoodCustomers=null;
 let stopMerchants=null;
@@ -863,6 +865,12 @@ onAuthStateChanged(auth,async user=>{
    }
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
     loadPayments();loadDepositRequests();loadFinanceRideData();loadRideCommissionSettings();
+   }
+   if(currentIsSuperAdmin){
+    $("driverWithdrawalReview").style.display="block";
+    loadDriverWithdrawalRequests();
+   }else{
+    $("driverWithdrawalReview").style.display="none";
    }
    if(currentIsSuperAdmin){loadParcelRiderApplications();loadParcelOrders();}
    else if(currentAdminRoles.includes("parcel")){loadParcelOrders();}
@@ -1685,6 +1693,79 @@ function loadPayments(){
   $("paymentHistory").textContent=
    "Payment History লোড হয়নি। Firestore Rules এবং Admin Login পরীক্ষা করুন।";
  });
+}
+
+// SUPER ADMIN-ONLY DRIVER WITHDRAWAL REVIEW LIST
+function loadDriverWithdrawalRequests(){
+ const area=$("driverWithdrawalRequests");
+ if(!currentIsSuperAdmin){area.textContent="শুধু Super Admin এই তালিকা দেখতে পারবেন।";return;}
+ area.textContent="Withdrawal Request লোড হচ্ছে...";
+ stopWithdrawals=onSnapshot(collection(db,"withdrawalRequests"),snapshot=>{
+  latestWithdrawalDocs=snapshot.docs.filter(x=>x.data()?.walletType==="driver");
+  renderDriverWithdrawalRequests();
+ },error=>{
+  console.error("Driver withdrawals:",error);
+  area.textContent="Withdrawal Request লোড হয়নি: "+(error.code||error.message);
+ });
+}
+
+function renderDriverWithdrawalRequests(){
+ const area=$("driverWithdrawalRequests");
+ area.replaceChildren();
+ const docs=[...latestWithdrawalDocs].sort((a,b)=>
+  (b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0)
+ );
+ if(!docs.length){area.textContent="কোনো Driver Withdrawal Request নেই।";return;}
+ docs.forEach(item=>{
+  const d=item.data();
+  const card=document.createElement("div");card.className="paymentCard";
+  const h=document.createElement("h3");h.textContent="Driver Withdrawal — ৳"+money(d.amount);
+  const status=document.createElement("p");status.textContent="অবস্থা: "+(d.status||"unknown");
+  status.className=d.status==="paid"?"approved":d.status==="pending"?"pending":"rejected";
+  function line(k,v){const p=document.createElement("p");p.textContent=k+": "+String(v??"—");return p;}
+  const date=d.createdAt?.toDate?d.createdAt.toDate().toLocaleString("bn-BD"):"সময় পাওয়া যায়নি";
+  card.append(h,line("Request ID",item.id),line("Driver UID",d.userId),line("Amount","৳"+money(d.amount)),
+   line("আগে Wallet থেকে কাটা","৳"+money(d.totalDebited)),line("Payment Method",d.method),
+   line("Account",d.accountNumber),line("Request time",date),status);
+  if(d.status==="paid")card.appendChild(line("Payout Reference",d.payoutReference||"—"));
+  if(d.status==="rejected")card.appendChild(line("Refund","৳"+money(d.totalDebited)));
+  if(d.status==="pending"){
+   const paid=document.createElement("button");paid.className="approveBtn";paid.textContent="External Payout সম্পন্ন — Mark Paid";
+   const reject=document.createElement("button");reject.className="rejectBtn";reject.textContent="Reject & Refund Wallet";
+   paid.onclick=()=>reviewDriverWithdrawal(item.id,"paid",paid,reject);
+   reject.onclick=()=>reviewDriverWithdrawal(item.id,"rejected",paid,reject);
+   card.append(paid,reject);
+  }
+  area.appendChild(card);
+ });
+}
+
+async function reviewDriverWithdrawal(requestId,decision,paidButton,rejectButton){
+ if(!currentIsSuperAdmin||!auth.currentUser){alert("শুধু Super Admin এই কাজ করতে পারবেন।");return;}
+ const item=latestWithdrawalDocs.find(x=>x.id===requestId);
+ if(!item||item.data().status!=="pending"){alert("Request পাওয়া যায়নি অথবা আগেই Review হয়েছে।");return;}
+ let payoutReference="";
+ if(decision==="paid"){
+  payoutReference=prompt("External payout-এর Transaction/Bank Reference দিন (টাকা পাঠানো সম্পন্ন হওয়ার পর):")||"";
+  if(payoutReference.trim().length<2){alert("সঠিক payout reference ছাড়া Paid করা যাবে না।");return;}
+ }else if(!confirm("এই Request Reject করলে ৳"+money(item.data().totalDebited)+" Driver Wallet-এ ফেরত যাবে। নিশ্চিত?"))return;
+ paidButton.disabled=true;rejectButton.disabled=true;
+ $("driverWithdrawalMessage").textContent="Withdrawal Request আপডেট হচ্ছে...";
+ try{
+  const result=await httpsCallable(functions,"reviewDriverWithdrawal")({
+   requestId,decision,payoutReference,reason:decision==="rejected"?"Rejected by Super Admin":""
+  });
+  const data=result.data||{};
+  $("driverWithdrawalMessage").textContent=decision==="paid"
+   ?"External payout reference audit করে Request Paid করা হয়েছে।"
+   :"Request Reject হয়েছে; ৳"+money(data.refunded)+" Wallet-এ ফেরত গেছে।";
+ }catch(error){
+  console.error("Driver withdrawal review:",error);
+  $("driverWithdrawalMessage").textContent="Review হয়নি: "+(error.code||error.message);
+  alert("Withdrawal Review হয়নি: "+(error.code||error.message));
+ }finally{
+  paidButton.disabled=false;rejectButton.disabled=false;
+ }
 }
 
 // CALCULATE DRIVER EARNINGS AND PAYMENTS
