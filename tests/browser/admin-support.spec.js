@@ -97,3 +97,46 @@ test("System Admin receives only the limited read-only diagnostics panel", async
   await expect(page.locator("#driverPaymentManagement")).toBeHidden();
   await expect(page.locator("#adminAccountManagement")).toBeHidden();
 });
+
+test("Ride Admin cannot access Super Admin global, registry, fare or finance controls", async ({ page }) => {
+  await signIn(page, "ride.admin@blazing-way.test");
+  for (const id of [
+    "#adminAccountManagement", "#countryRegistryControl", "#globalOperationsControl",
+    "#commissionSettings", "#rideOperationsSettings", "#driverPaymentManagement"
+  ]) await expect(page.locator(id)).toBeHidden();
+});
+
+test("Food Admin and Food Rider Admin cannot access global or financial controls", async ({ page }) => {
+  for (const email of ["food.admin@blazing-way.test", "food.rider.admin@blazing-way.test"]) {
+    await signIn(page, email);
+    for (const id of [
+      "#adminAccountManagement", "#countryRegistryControl", "#globalOperationsControl",
+      "#commissionSettings", "#rideOperationsSettings", "#driverPaymentManagement",
+      "#foodWalletReport"
+    ]) await expect(page.locator(id)).toBeHidden();
+    await page.locator("#logoutBtn").click();
+    await expect(page.locator("#login")).toBeVisible();
+  }
+});
+
+test("Parcel Admin cannot access global controls, Registry, or Rider approval actions", async ({ page }) => {
+  await signIn(page, "parcel.admin@blazing-way.test");
+  for (const id of [
+    "#adminAccountManagement", "#countryRegistryControl", "#globalOperationsControl",
+    "#commissionSettings", "#rideOperationsSettings", "#driverPaymentManagement",
+    "#parcelRiderManagement"
+  ]) await expect(page.locator(id)).toBeHidden();
+  await expect(page.locator("#parcelOrderManagement").getByRole("button")).toHaveCount(0);
+});
+
+test("System Admin diagnostics are read-only and all operational controls remain hidden", async ({ page }) => {
+  await signIn(page, "system.admin@blazing-way.test");
+  await expect(page.locator("#systemAdminPanel")).toBeVisible();
+  await expect(page.locator("#systemAdminPanel button, #systemAdminPanel input, #systemAdminPanel select, #systemAdminPanel textarea")).toHaveCount(0);
+  for (const id of [
+    "#adminAccountManagement", "#countryRegistryControl", "#globalOperationsControl",
+    "#commissionSettings", "#rideOperationsSettings", "#driverPaymentManagement",
+    "#rideBookingsCard", "#foodOrderMonitoring", "#parcelOrderManagement"
+  ]) await expect(page.locator(id)).toBeHidden();
+});
+
