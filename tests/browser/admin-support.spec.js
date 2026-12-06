@@ -131,13 +131,18 @@ test("Food Admin and Food Rider Admin cannot access global or financial controls
   }
 });
 
-test("Parcel Admin cannot access global controls, Registry, or Rider approval actions", async ({ page }) => {
+test("Parcel Admin sees only assigned-area orders and cannot read or approve unscoped Rider profiles", async ({ page }) => {
   await signIn(page, "parcel.admin@blazing-way.test");
   for (const id of [
     "#adminAccountManagement", "#countryRegistryControl", "#globalOperationsControl",
     "#commissionSettings", "#rideOperationsSettings", "#driverPaymentManagement",
     "#parcelRiderManagement"
   ]) await expect(page.locator(id)).toBeHidden();
+  const orders = page.locator("#parcelAdminOrders");
+  await expect(orders).toContainText("parcel-order-in-scope-e2e");
+  await expect(orders).toContainText("business-order-in-scope-e2e");
+  await expect(orders).not.toContainText("parcel-order-out-of-scope-e2e");
+  await expect(orders).not.toContainText("business-order-out-of-scope-e2e");
   await expect(page.locator("#parcelOrderManagement").getByRole("button")).toHaveCount(0);
 });
 
