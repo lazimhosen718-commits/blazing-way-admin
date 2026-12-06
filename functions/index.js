@@ -917,18 +917,24 @@ exports.reviewDriverWithdrawal = onCall(async (request) => {
   }
 
   const requestRef = db.collection("withdrawalRequests").doc(requestId);
+  const payoutReferenceRef = decision === "paid"
+    ? db.collection("withdrawalPayoutReferences").doc(crypto.createHash("sha256").update(payoutReference).digest("hex"))
+    : null;
   const auditRef = db.collection("adminAuditLogs").doc();
   let result;
 
   await db.runTransaction(async (tx) => {
     const requestReads = [tx.get(requestRef)];
     if (decision === "paid") {
-      requestReads.push(tx.get(db.collection("withdrawalRequests")
-        .where("payoutReference", "==", payoutReference).limit(1)));
+      requestReads.push(
+        tx.get(db.collection("withdrawalRequests").where("payoutReference", "==", payoutReference).limit(1)),
+        tx.get(payoutReferenceRef)
+      );
     }
-    const [requestSnap, duplicatePayoutReferenceSnap] = await Promise.all(requestReads);
+    const [requestSnap, duplicatePayoutReferenceSnap, payoutReferenceLockSnap] = await Promise.all(requestReads);
     if (!requestSnap.exists) throw new HttpsError("not-found", "Withdrawal Request পাওয়া যায়নি।");
-    if (duplicatePayoutReferenceSnap?.size) {
+    if (duplicatePayoutReferenceSnap?.size ||
+        (payoutReferenceLockSnap?.exists && payoutReferenceLockSnap.data()?.withdrawalRequestId !== requestId)) {
       throw new HttpsError("already-exists", "এই External Payout Reference আগে ব্যবহার করা হয়েছে।");
     }
     const withdrawal = requestSnap.data() || {};
@@ -949,6 +955,12 @@ exports.reviewDriverWithdrawal = onCall(async (request) => {
     }
 
     if (decision === "paid") {
+      tx.create(payoutReferenceRef, {
+        payoutReference,
+        withdrawalRequestId: requestId,
+        createdBy: actorUid,
+        createdAt: FieldValue.serverTimestamp()
+      });
       tx.update(requestRef, {
         status: "paid",
         reviewedBy: actorUid,
