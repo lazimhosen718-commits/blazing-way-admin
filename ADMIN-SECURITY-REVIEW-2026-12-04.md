@@ -171,3 +171,19 @@ Commits `572b6bb5b073675ef594a333a1a28e811a0c3710` and `6b85afcf4e92d1be6b2e51dd
 CI validation for the latest dashboard/listener commit is running; no final PASS claim is made here until all workflows complete.
 
 **Operational status:** no provider transfer, production deployment, live financial write, or PR merge was performed.
+
+## Driver Withdrawal request hardening — 2026-12-06
+
+Commits `566c80737e0250b31e158a8efed2e84d7a637228`, `7487d64be7ed498b635aff88766aec17876d0dde`, `1d4ccdce37295ec96142958fe4c7d0debaa16f20`, and `bc351e1b2557a9c2d1e9605f2606bb3ccb45022b` further harden the Driver withdrawal path:
+
+- Driver withdrawal must use the exact payout method and account number already saved in the Driver's server-side payout preference.
+- A request requires a client-generated idempotency key. The request document and ledger ID are deterministic for that key; retrying the same submission returns the original request and does not debit the wallet twice.
+- Reusing a key with different amount, method, or destination is rejected.
+- Amounts must be positive, finite, within the configured upper bound, and no more precise than two decimal places.
+- The withdrawal request, wallet debit, and ledger record are created atomically.
+- Driver Payment Management and Passenger Deposit Approval panels in the Admin Dashboard are now Super Admin-only while scoped Service Admin financial access remains fail-closed.
+- The Driver Wallet retains the same idempotency key after a failed request so a retry cannot accidentally create a second debit.
+
+New emulator assertions cover saved payout destination matching, successful withdrawal request, retry idempotency, and conflicting reuse of a key. CI for the newest application-code commit is running; no final PASS claim is made until all workflows finish.
+
+**Operational status:** no production deployment, automatic payout, external provider transfer, live wallet debit, or PR merge was performed.
