@@ -839,8 +839,8 @@ onAuthStateChanged(auth,async user=>{
  migratingBookings.clear();
 
  if(!user){
-  $("login").style.display="block";
-  $("dashboard").style.display="none";
+  setCardVisible("login",true);
+  setCardVisible("dashboard",false);
   return;
  }
 
@@ -861,15 +861,15 @@ onAuthStateChanged(auth,async user=>{
    }
   }
   if(currentIsSuperAdmin || currentAdminRoles.length){
-   $("login").style.display="none";
-   $("dashboard").style.display="block";
+   setCardVisible("login",false);
+   setCardVisible("dashboard",true);
    applyAdminRoleVisibility();
 
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
     loadApplications();loadOnlineDrivers();loadRideBookings();
    }
-   $("driverPaymentManagement").style.display=currentIsSuperAdmin?"block":"none";
-   $("passengerDepositApproval").style.display=currentIsSuperAdmin?"block":"none";
+   setCardVisible("driverPaymentManagement",currentIsSuperAdmin);
+   setCardVisible("passengerDepositApproval",currentIsSuperAdmin);
    if(currentIsSuperAdmin){
     loadPayments();loadDepositRequests();loadFinanceRideData();loadRideCommissionSettings();
    }
@@ -893,24 +893,24 @@ onAuthStateChanged(auth,async user=>{
    }
    if(currentIsSuperAdmin){
     loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();loadGlobalOperationsControl();loadCountryRegistryEditor();
-    $("customerCommunicationAdmin").style.display="block";
+    setCardVisible("customerCommunicationAdmin",true);
     loadCustomerCommunicationAdmin();
     loadSuperAdminSupportTickets();
    }else{
-    $("customerCommunicationAdmin").style.display="none";
+    setCardVisible("customerCommunicationAdmin",false);
     // Only Support Admins may subscribe to the scoped Support Ticket collection.
     if(currentAdminRoles.includes("support"))loadScopedSupportTickets();
    }
   }else{
    await signOut(auth);
-   $("login").style.display="block";
+   setCardVisible("login",true);
    $("message").textContent="এই অ্যাকাউন্টে Admin অনুমতি নেই।";
   }
 
  }catch(error){
   console.error(error);
   await signOut(auth);
-  $("login").style.display="block";
+  setCardVisible("login",true);
   $("message").textContent="Admin অনুমতি যাচাই করা যায়নি: "+(error.code||error.message);
  }
 });
