@@ -2358,7 +2358,9 @@ function renderFoodWalletReport(){
  });
 }
 function loadFoodDeliveryAdmin({food=false,foodRider=false,finance=false}={}){
- if(food){
+ // Profile collections do not yet have trusted market metadata and scoped queries.
+ // Keep these global listeners Super Admin-only; Service Admin panels remain fail-closed.
+ if(currentIsSuperAdmin&&food){
   stopFoodCustomers=onSnapshot(collection(db,"foodCustomerProfiles"),s=>{
    latestFoodCustomerDocs=s.docs;$("foodCustomerCount").textContent="মোট: "+s.size;renderFoodCustomers();
   },e=>{$("foodCustomers").textContent="Customer data load হয়নি: "+e.code;});
@@ -2366,7 +2368,7 @@ function loadFoodDeliveryAdmin({food=false,foodRider=false,finance=false}={}){
    latestMerchantDocs=s.docs;setFoodCount("merchantCount",s.docs);renderFoodProfiles(s.docs,"foodMerchants","merchantProfiles","merchant");
   },e=>{$("foodMerchants").textContent="Merchant data load হয়নি: "+e.code;});
  }
- if(foodRider){
+ if(currentIsSuperAdmin&&foodRider){
   stopFoodRiders=onSnapshot(collection(db,"foodRiderProfiles"),s=>{
    latestFoodRiderDocs=s.docs;setFoodCount("foodRiderCount",s.docs);renderFoodProfiles(s.docs,"foodRiders","foodRiderProfiles","rider");
   },e=>{$("foodRiders").textContent="Food Rider data load হয়নি: "+e.code;});
