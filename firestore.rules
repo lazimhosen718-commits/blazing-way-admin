@@ -629,18 +629,16 @@ service cloud.firestore {
     // SUPER ADMIN CONTROL: metadata is readable only by Super Admin.
     // All writes happen through trusted Admin SDK callable functions.
     match /adminAccounts/{adminId} {
-      // Super Admin manages all records; each signed-in user may read only their own role.
+      // Admin identity, role, status and scope are mutated only by audited Admin SDK callables.
+      // Even Super Admin browser clients must not bypass Auth claims, validation or audit writes.
       allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == adminId);
-      allow create, update: if isSuperAdmin();
-      allow delete: if false;
+      allow create, update, delete: if false;
     }
 
     match /adminAuditLogs/{logId} {
       allow read: if isSuperAdmin();
-      allow create: if isSuperAdmin()
-        && request.resource.data.actorUid == request.auth.uid
-        && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
+      // Audit events are server-authored; client-created events could be forged.
+      allow create, update, delete: if false;
     }
 
     match /platformSettings/{settingId} {
