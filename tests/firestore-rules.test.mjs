@@ -603,3 +603,52 @@ test("Wallet and payment records remain readable only by their owner or Super Ad
     }
   }
 });
+
+// Regression coverage for every scoped Admin order/ticket collection. A direct
+// document read alone is not enough: production dashboards must issue the
+// exact trusted market filters or Firestore Rules must reject the query.
+test("Ride, Food, Food Rider, Parcel and Support Admin queries require exact market tuples", async () => {
+  const marketFilters = (serviceKey) => [
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceKey", "==", serviceKey),
+    where("serviceAreaId", "==", "dhaka-core")
+  ];
+
+  await assertSucceeds(getDocs(query(
+    collection(dbByRole.ride, "rideBookings"),
+    ...marketFilters("bike_ride")
+  )));
+  await assertFails(getDocs(collection(dbByRole.ride, "rideBookings")));
+
+  await assertSucceeds(getDocs(query(
+    collection(dbByRole.food, "foodOrders"),
+    ...marketFilters("food")
+  )));
+  await assertFails(getDocs(collection(dbByRole.food, "foodOrders")));
+
+  await assertSucceeds(getDocs(query(
+    collection(dbByRole.food_rider, "foodOrders"),
+    ...marketFilters("food_delivery")
+  )));
+  await assertFails(getDocs(collection(dbByRole.food_rider, "foodOrders")));
+
+  await assertSucceeds(getDocs(query(
+    collection(dbByRole.parcel, "parcelOrders"),
+    ...marketFilters("parcel")
+  )));
+  await assertFails(getDocs(collection(dbByRole.parcel, "parcelOrders")));
+
+  await assertSucceeds(getDocs(query(
+    collection(dbByRole.parcel, "businessDeliveryOrders"),
+    ...marketFilters("business_delivery")
+  )));
+  await assertFails(getDocs(collection(dbByRole.parcel, "businessDeliveryOrders")));
+
+  await assertSucceeds(getDocs(query(
+    collection(dbByRole.support, "supportTickets"),
+    ...marketFilters("bike_ride")
+  )));
+  await assertFails(getDocs(collection(dbByRole.support, "supportTickets")));
+});
