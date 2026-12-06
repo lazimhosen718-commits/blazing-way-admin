@@ -478,7 +478,7 @@ let routeLine=null;
 function ensureHomeGpsMap(){
  if(homeGpsMap)return;
  const box=document.getElementById("homeLiveMap");
- if(!box||!window.L)return;
+ if(!box)return;
  homeGpsMap=L.map(box,{zoomControl:true}).setView([23.8103,90.4125],11);
  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
   maxZoom:19,attribution:"© OpenStreetMap contributors"
@@ -1163,7 +1163,6 @@ onAuthStateChanged(auth,async(user)=>{
    document.querySelectorAll("main > .card:not(#securityRestrictionNotice)").forEach(el=>el.style.display="none");
    return;
   }
-  requestAppLocation();
   const foodProfileRef=doc(db,"foodCustomerProfiles",user.uid);
   const foodProfileSnap=await getDoc(foodProfileRef);
   if(!foodProfileSnap.exists()) await setDoc(foodProfileRef,{uid:user.uid,fullName:profile.fullName||user.displayName||"Customer",email:user.email,phone:profile.phone||"",role:"food_customer",createdAt:serverTimestamp()});
@@ -1174,6 +1173,7 @@ onAuthStateChanged(auth,async(user)=>{
 
   passengerReady=true;
   bookingBtn.disabled=false;
+  requestAppLocation();
 
   const requestedService=new URLSearchParams(window.location.search).get("service");
   if(["bike","car","food","parcel","courier"].includes(requestedService)){
