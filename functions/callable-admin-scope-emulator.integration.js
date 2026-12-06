@@ -496,6 +496,18 @@ async function main() {
     .where("action", "==", "withdrawal_marked_paid")
     .where("targetId", "==", "withdrawal-paid-1").get();
   assert.equal(paidAudits.size, 1);
+  await db.collection("withdrawalRequests").doc("withdrawal-duplicate-reference").set({
+    userId: withdrawalDriverId, walletType: "driver", amount: 50, fee: 0,
+    totalDebited: 50, method: "bkash", accountNumber: "01700000001",
+    status: "pending", createdAt: FieldValue.serverTimestamp()
+  });
+  const reusedPayoutReference = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "withdrawal-duplicate-reference", decision: "paid", payoutReference: "EXT-PAYOUT-001"
+  });
+  assert.equal(reusedPayoutReference.status, 409);
+  assert.equal(reusedPayoutReference.body.error?.status, "ALREADY_EXISTS");
+  assert.equal((await db.collection("withdrawalRequests").doc("withdrawal-duplicate-reference").get()).data().status, "pending");
+
   const duplicatePaidWithdrawal = await call("reviewDriverWithdrawal", superToken, {
     requestId: "withdrawal-paid-1", decision: "paid", payoutReference: "EXT-PAYOUT-002"
   });
