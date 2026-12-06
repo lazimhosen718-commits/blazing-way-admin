@@ -132,3 +132,47 @@ test("aborts the whole transaction when the audit create is rejected", async () 
   assert.deepEqual([...store.entries()], [...before.entries()]);
   assert.ok(writes.some(([kind, path]) => kind === "set" && path === "platformConfig/countryServiceRegistry"));
 });
+
+
+test("v2 save removes deleted country shards and records an audit snapshot", async () => {
+  const previous = { countries: {
+    BD: { countryCode: "BD", status: "planned", services: {}, serviceAreas: [] },
+    US: { countryCode: "US", status: "paused", services: {}, serviceAreas: [] }
+  } };
+  const seed = {
+    "platformConfig/countryServiceRegistry": { schemaVersion: 2, countryCodes: ["BD", "US"] },
+    "platformConfig/countryServiceRegistryCountries/items/BD": { countryCode: "BD", country: previous.countries.BD },
+    "platformConfig/countryServiceRegistryCountries/items/US": { countryCode: "US", country: previous.countries.US }
+  };
+  const { db, tx, store } = fakeDb(seed);
+  const next = { countries: { BD: previous.countries.BD } };
+  const result = await writeCountryRegistryV2(tx, db, next, "super-admin",
+    { id: "save-audit", path: "adminAuditLogs/save-audit" }, "test_save", () => "server-time");
+  assert.deepEqual(result.previousCountryCodes, ["BD", "US"]);
+  assert.deepEqual(result.countryCodes, ["BD"]);
+  assert.equal(store.has("platformConfig/countryServiceRegistryCountries/items/US"), false);
+  assert.equal(store.get("platformConfig/countryServiceRegistry").schemaVersion, 2);
+  assert.equal(store.get("adminAuditLogs/save-audit").action, "test_save");
+});
+
+test("registry migration preserves paused country and service states without activating them", async () => {
+  const paused = { countries: {
+    BD: {
+      countryCode: "BD", status: "paused", currencyCode: "BDT",
+      launchGates: {}, phone: { countryCallingCode: "+880", otpProviderConfigRef: null },
+      paymentMethods: [], policyVersion: "draft",
+      serviceAreas: [{ areaId: "dhaka-core", status: "paused", serviceKeys: [] }],
+      services: { bike_ride: { enabled: false, status: "paused" } }
+    }
+  } };
+  const { db, tx, store } = fakeDb({
+    "platformConfig/countryServiceRegistry": { schemaVersion: 1, countries: paused.countries }
+  });
+  await writeCountryRegistryV2(tx, db, paused, "super-admin",
+    { id: "paused-migration" }, "test_migration", () => "server-time");
+  const migrated = store.get("platformConfig/countryServiceRegistryCountries/items/BD").country;
+  assert.equal(migrated.status, "paused");
+  assert.equal(migrated.services.bike_ride.enabled, false);
+  assert.equal(migrated.services.bike_ride.status, "paused");
+  assert.equal(migrated.serviceAreas[0].status, "paused");
+});
