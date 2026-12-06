@@ -549,8 +549,10 @@ async function main() {
   const backupCollection = db.collection("platformConfig").doc("countryServiceRegistryBackups")
     .collection("items");
   const backupSnapshot = await backupCollection.get();
-  assert.equal(backupSnapshot.size, 1);
-  const backupRef = backupSnapshot.docs[0].ref;
+  const legacyBackupDoc = backupSnapshot.docs.find((doc) =>
+    doc.data().legacyNote === legacyRegistry.legacyNote);
+  assert.ok(legacyBackupDoc, "expected exact legacy v1 backup to remain available");
+  const backupRef = legacyBackupDoc.ref;
   const currentRootRef = db.collection("platformConfig").doc("countryServiceRegistry");
   const currentShardRef = db.collection("platformConfig").doc("countryServiceRegistryCountries")
     .collection("items").doc("BD");
