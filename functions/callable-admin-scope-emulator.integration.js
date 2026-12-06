@@ -818,7 +818,7 @@ async function main() {
     requestId: "emulator-passenger-duplicate-ref", decision: "paid",
     payoutReference: "BW-EMU-PASS-PAID-001"
   });
-  assert.equal(duplicateReference.status, 400);
+  assert.equal(duplicateReference.status, 409);
   assert.equal(duplicateReference.body.error?.status, "ALREADY_EXISTS");
 
   const replayedReview = await call("reviewDriverWithdrawal", superToken, {
