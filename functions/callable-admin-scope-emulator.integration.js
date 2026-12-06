@@ -412,6 +412,68 @@ async function main() {
   assert.equal(overpaidDriverPayment.body.error?.status, "FAILED_PRECONDITION");
   assert.equal((await db.collection("driverPayments").where("driverId", "==", paymentDriverId).get()).size, 1);
 
+  // Driver withdrawal review: only Super Admin can mark paid or reject/refund.
+  const withdrawalDriverId = "driver-withdrawal-emulator";
+  await db.collection("driverApplications").doc(withdrawalDriverId).set({
+    fullName: "Withdrawal Driver", status: "approved", vehicleType: "bike"
+  });
+  await db.collection("driverWallets").doc(withdrawalDriverId).set({
+    driverId: withdrawalDriverId, balance: 500, updatedAt: FieldValue.serverTimestamp()
+  });
+  await db.collection("withdrawalRequests").doc("withdrawal-paid-1").set({
+    userId: withdrawalDriverId, walletType: "driver", amount: 100, fee: 0,
+    totalDebited: 100, method: "bkash", accountNumber: "01700000001",
+    status: "pending", createdAt: FieldValue.serverTimestamp()
+  });
+  const deniedWithdrawalReview = await call("reviewDriverWithdrawal", otherToken, {
+    requestId: "withdrawal-paid-1", decision: "paid", payoutReference: "EXT-PAYOUT-001"
+  });
+  assert.equal(deniedWithdrawalReview.status, 403);
+  const paidWithdrawal = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "withdrawal-paid-1", decision: "paid", payoutReference: "EXT-PAYOUT-001"
+  });
+  assert.equal(paidWithdrawal.status, 200, JSON.stringify(paidWithdrawal.body));
+  assert.equal(paidWithdrawal.body.result?.status, "paid");
+  assert.equal((await db.collection("driverWallets").doc(withdrawalDriverId).get()).data().balance, 500);
+  const paidWithdrawalDoc = await db.collection("withdrawalRequests").doc("withdrawal-paid-1").get();
+  assert.equal(paidWithdrawalDoc.data().status, "paid");
+  assert.equal(paidWithdrawalDoc.data().payoutReference, "EXT-PAYOUT-001");
+  const paidAudits = await db.collection("adminAuditLogs")
+    .where("action", "==", "withdrawal_marked_paid")
+    .where("targetId", "==", "withdrawal-paid-1").get();
+  assert.equal(paidAudits.size, 1);
+  const duplicatePaidWithdrawal = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "withdrawal-paid-1", decision: "paid", payoutReference: "EXT-PAYOUT-002"
+  });
+  assert.equal(duplicatePaidWithdrawal.status, 400);
+  assert.equal(duplicatePaidWithdrawal.body.error?.status, "FAILED_PRECONDITION");
+
+  await db.collection("withdrawalRequests").doc("withdrawal-reject-1").set({
+    userId: withdrawalDriverId, walletType: "driver", amount: 120, fee: 0,
+    totalDebited: 120, method: "nagad", accountNumber: "01800000002",
+    status: "pending", createdAt: FieldValue.serverTimestamp()
+  });
+  await db.collection("driverWallets").doc(withdrawalDriverId).update({ balance: 380 });
+  const rejectedWithdrawal = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "withdrawal-reject-1", decision: "rejected", reason: "Provider unavailable"
+  });
+  assert.equal(rejectedWithdrawal.status, 200, JSON.stringify(rejectedWithdrawal.body));
+  assert.equal(rejectedWithdrawal.body.result?.refunded, 120);
+  assert.equal((await db.collection("driverWallets").doc(withdrawalDriverId).get()).data().balance, 500);
+  assert.equal((await db.collection("withdrawalRequests").doc("withdrawal-reject-1").get()).data().status, "rejected");
+  const refundLedger = await db.collection("walletTransactions").doc("withdrawal_refund_withdrawal-reject-1").get();
+  assert.equal(refundLedger.exists, true);
+  assert.equal(refundLedger.data().amount, 120);
+  const rejectedAudits = await db.collection("adminAuditLogs")
+    .where("action", "==", "withdrawal_rejected_refunded")
+    .where("targetId", "==", "withdrawal-reject-1").get();
+  assert.equal(rejectedAudits.size, 1);
+  const duplicateRejectedWithdrawal = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "withdrawal-reject-1", decision: "rejected"
+  });
+  assert.equal(duplicateRejectedWithdrawal.status, 400);
+  assert.equal(duplicateRejectedWithdrawal.body.error?.status, "FAILED_PRECONDITION");
+
   // Backup-restore recovery drill: restore the exact pre-migration v1 payload
   // from the immutable backup in one emulator transaction. This is test-only
   // recovery validation; no public restore callable or production write is made.
