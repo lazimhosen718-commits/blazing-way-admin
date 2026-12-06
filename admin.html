@@ -456,6 +456,7 @@ function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, 
    where("marketMetadataSource","==","server_registry"),
    where("countryCode","==",tuple.countryCode),
    where(marketServiceField,"==",tuple.serviceKey),
+   ...(marketServiceField==="deliveryServiceKey"?[where("serviceKey","==","food")]:[]),
    where("serviceAreaId","==",tuple.serviceAreaId));
   stops.push(onSnapshot(q,snap=>{
    docsByTuple[tupleIndex].clear();
