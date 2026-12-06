@@ -215,6 +215,16 @@ button{border-radius:14px}
 </div>
 </section>
 
+<section class="card" id="securityRestrictionNotice" style="display:none;border:2px solid #b42318;background:#fff7f7">
+ <h2>🛡️ অ্যাকাউন্ট নিরাপত্তা যাচাই</h2>
+ <p id="securityRestrictionReason">আপনার অ্যাকাউন্ট সাময়িকভাবে সীমিত।</p>
+ <p class="small">VPN বা বিদেশি IP ব্যবহার একা Restriction-এর কারণ নয়। Customer Service প্রতিনিধি আপনার Appeal পর্যালোচনা করবেন।</p>
+ <label for="securityAppealText">আপনার বক্তব্য</label>
+ <textarea id="securityAppealText" maxlength="1000" placeholder="কেন Restriction পুনরায় যাচাই করা প্রয়োজন লিখুন (২–১০০০ অক্ষর)"></textarea>
+ <button type="button" id="submitSecurityAppeal">Review-এর আবেদন পাঠান</button>
+ <p id="securityAppealStatus" class="small"></p>
+</section>
+
 <div class="card" id="accountPanel">
 <h2>স্বাগতম!</h2>
 <p id="passengerName">তথ্য লোড হচ্ছে...</p>
@@ -1078,6 +1088,31 @@ onAuthStateChanged(auth,async(user)=>{
   }
 
   const profile=profileSnap.data();
+  const restrictionSnap=await getDoc(doc(db,"securityRestrictions",user.uid));
+  const restriction=restrictionSnap.exists()?restrictionSnap.data():null;
+  if(restriction?.status==="restricted"){
+   const notice=document.getElementById("securityRestrictionNotice");
+   notice.style.display="block";
+   document.getElementById("securityRestrictionReason").textContent="কারণ: "+(restriction.reason||"নিরাপত্তা যাচাই প্রয়োজন।");
+   bookingBtn.disabled=true;
+   passengerReady=false;
+   document.getElementById("submitSecurityAppeal").addEventListener("click",async()=>{
+    const body=document.getElementById("securityAppealText").value.trim();
+    const status=document.getElementById("securityAppealStatus");
+    const button=document.getElementById("submitSecurityAppeal");
+    if(body.length<2){status.textContent="কমপক্ষে ২ অক্ষরের বক্তব্য লিখুন।";return;}
+    button.disabled=true;status.textContent="Appeal পাঠানো হচ্ছে...";
+    try{
+     const result=await httpsCallable(functions,"submitSecurityReviewRequest")({body});
+     status.textContent="Appeal জমা হয়েছে। Ticket ID: "+result.data.ticketId+" | Customer Service Review করবে।";
+    }catch(error){status.textContent="Appeal জমা হয়নি: "+(error.message||error.code);}
+    finally{button.disabled=false;}
+   },{once:true});
+   document.getElementById("homeIntro").style.display="none";
+   document.getElementById("accountPanel").style.display="none";
+   document.querySelectorAll("main > .card:not(#securityRestrictionNotice)").forEach(el=>el.style.display="none");
+   return;
+  }
   requestAppLocation();
   const foodProfileRef=doc(db,"foodCustomerProfiles",user.uid);
   const foodProfileSnap=await getDoc(foodProfileRef);
