@@ -770,6 +770,22 @@ service cloud.firestore {
       allow delete: if signedIn() && request.auth.uid == userId;
     }
 
+
+    // Security restrictions are server-managed; users may read only their own status.
+    match /securityRestrictions/{userId} {
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == userId);
+      allow create, update, delete: if false;
+    }
+
+    // Customer security appeals are private; Support can read only tickets
+    // explicitly assigned by the Super Admin. All writes go through callables.
+    match /securityReviewTickets/{ticketId} {
+      allow read: if isSuperAdmin()
+        || (signedIn() && resource.data.customerUid == request.auth.uid)
+        || (isSupportAdmin() && resource.data.assignedSupportUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
     // DEFAULT DENY — all unspecified collections and operations.
     // ---------------------------------------------------------
     match /{document=**} {
