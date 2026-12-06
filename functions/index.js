@@ -10,7 +10,7 @@ const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope, validateAdminScopeAgainstRegistry } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { buildRegistryDryRunReport } = require("./country-registry-shard-preflight");
-const { readCountryRegistry, writeCountryRegistryV2 } = require("./country-registry-storage");
+const { readCountryRegistry, writeCountryRegistryV2, readRegistryBackup } = require("./country-registry-storage");
 const { resolveOrderMarketForPoint } = require("./order-market-scope");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
@@ -1649,6 +1649,78 @@ exports.migrateCountryServiceRegistryToV2 = onCall(async (request) => {
     throw error;
   }
   return { success: true, ...result, writePerformed: result.migrated === true, activationPerformed: false };
+});
+
+/**
+ * Super Admin-only backup preview. This is strictly read-only and verifies
+ * every country shard plus the canonical SHA-256 checksum before showing data.
+ */
+exports.previewCountryServiceRegistryRestore = onCall(async (request) => {
+  requireSuperAdmin(request);
+  const backupId = String(request.data?.backupId || "").trim();
+  const loaded = await db.runTransaction((tx) => readRegistryBackup(tx, db, backupId));
+  if (!loaded.valid) {
+    throw new HttpsError("failed-precondition", "Backup যাচাই করা যায়নি: " + loaded.reason);
+  }
+  const normalized = normalizeCountryServiceRegistry(loaded.registry);
+  if (!normalized.valid) {
+    throw new HttpsError("failed-precondition", "Backup Registry validation failed: " + normalized.reason);
+  }
+  const report = buildRegistryDryRunReport({
+    schemaVersion: loaded.registrySchemaVersion,
+    countries: normalized.registry.countries
+  });
+  if (!report.valid) throw new HttpsError("failed-precondition", "Backup preflight failed: " + report.reason);
+  return {
+    success: true, backupId: loaded.backupId, checksum: loaded.checksum,
+    countryCodes: loaded.countryCodes, createdBy: loaded.createdBy || null,
+    registrySchemaVersion: loaded.registrySchemaVersion, ...report,
+    writePerformed: false, activationPerformed: false
+  };
+});
+
+/**
+ * Restore only from a complete verified server-created backup. A matching
+ * checksum and explicit confirmation phrase are mandatory. The normal save
+ * writer snapshots the current live registry before replacing it, enabling
+ * a subsequent rollback. Disabled/paused states are copied without activation.
+ */
+exports.restoreCountryServiceRegistry = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const backupId = String(request.data?.backupId || "").trim();
+  const suppliedChecksum = String(request.data?.checksum || "").trim();
+  const confirmation = String(request.data?.confirmation || "");
+  if (!backupId || !suppliedChecksum || confirmation !== "RESTORE " + backupId) {
+    throw new HttpsError("invalid-argument", "Backup ID, Checksum এবং RESTORE confirmation phrase সঠিকভাবে দিন।");
+  }
+  const auditRef = db.collection("adminAuditLogs").doc();
+  let result;
+  try {
+    await db.runTransaction(async (tx) => {
+      const backup = await readRegistryBackup(tx, db, backupId);
+      if (!backup.valid) {
+        throw new HttpsError("failed-precondition", "Backup যাচাই করা যায়নি: " + backup.reason);
+      }
+      if (backup.checksum !== suppliedChecksum) {
+        throw new HttpsError("failed-precondition", "Backup Checksum মেলেনি; Restore বন্ধ রাখা হয়েছে।");
+      }
+      const normalized = normalizeCountryServiceRegistry(backup.registry);
+      if (!normalized.valid) {
+        throw new HttpsError("failed-precondition", "Backup Registry validation failed: " + normalized.reason);
+      }
+      result = await writeCountryRegistryV2(tx, db, normalized.registry, actorUid, auditRef,
+        "country_service_registry_restored_from_backup", () => FieldValue.serverTimestamp());
+      result.restoredFromBackupId = backupId;
+      result.rollbackBackupId = "snapshot-" + auditRef.id;
+      result.checksum = backup.checksum;
+    });
+  } catch (error) {
+    if (error.message && error.message.startsWith("country_shard_too_large_")) {
+      throw new HttpsError("failed-precondition", "Restore-এর Country Shard 700 KiB সীমা অতিক্রম করেছে।");
+    }
+    throw error;
+  }
+  return { success: true, ...result, writePerformed: true, activationPerformed: false };
 });
 
 exports.getCountryServiceRegistry = onCall(async (request) => {
