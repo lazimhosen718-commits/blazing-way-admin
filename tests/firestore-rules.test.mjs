@@ -158,6 +158,17 @@ test("Only Super Admin can read Admin audit logs", async () => {
   await assertSucceeds(getDoc(doc(superDb, "adminAuditLogs", "log-1")));
   await assertFails(getDoc(doc(dbByRole.support, "adminAuditLogs", "log-1")));
 });
+
+test("Even Super Admin browser clients cannot mutate Admin identity or forge audit events", async () => {
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertFails(setDoc(doc(superDb, "adminAccounts", "browser-created-admin"), {
+    uid: "browser-created-admin", role: "food", status: "active"
+  }));
+  await assertFails(updateDoc(doc(superDb, "adminAccounts", "ride-user"), { role: "super_admin", status: "active" }));
+  await assertFails(setDoc(doc(superDb, "adminAuditLogs", "forged-log"), {
+    actorUid: "fINwRzYnqVUy6to1ZBvHzvACyqm1", action: "forged", createdAt: serverTimestamp()
+  }));
+});
 test("Super Admin can read cross-division operational collections", async () => {
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
   await assertSucceeds(getDoc(doc(superDb, "driverApplications", "driver-1")));
