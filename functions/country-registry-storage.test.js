@@ -179,19 +179,17 @@ test("every v2 save creates a complete checksum-verifiable backup of the previou
 });
 
 test("verified backup reader rejects a missing or modified country shard", async () => {
-  const { db, tx, store } = fakeDb();
-  await writeCountryRegistryV2(tx, db, registry(), "super-admin", null, "test_initial", () => "server-time");
-  // Create a real snapshot through a second save, then tamper with its shard.
+  // Create a real snapshot through a save, then tamper with its country shard.
   const first = registry();
   const seed = {
     "platformConfig/countryServiceRegistry": { schemaVersion: 2, countryCodes: ["AA"] },
-    "platformConfig/countryServiceRegistryCountries/items/AA": { countryCode: "A0", country: first.countries.AA }
+    "platformConfig/countryServiceRegistryCountries/items/AA": { countryCode: "AA", country: first.countries.AA }
   };
   const second = fakeDb(seed);
   await writeCountryRegistryV2(second.tx, second.db, { countries: {} }, "super-admin",
     { id: "tamper-backup", path: "adminAuditLogs/tamper-backup" }, "test_save", () => "server-time");
-  second.store.set("platformConfig/countryServiceRegistryBackups/items/snapshot-tamper-backup/countries/A0",
-    { countryCode: "A0", country: { countryCode: "A0", status: "active" } });
+  second.store.set("platformConfig/countryServiceRegistryBackups/items/snapshot-tamper-backup/countries/AA",
+    { countryCode: "AA", country: { countryCode: "AA", status: "active" } });
   const invalid = await readRegistryBackup(second.tx, second.db, "snapshot-tamper-backup");
   assert.equal(invalid.valid, false);
   assert.equal(invalid.reason, "backup_checksum_mismatch");
