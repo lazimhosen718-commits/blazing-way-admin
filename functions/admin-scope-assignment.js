@@ -56,7 +56,7 @@ async function assignServiceAdminAccessScope({
   });
 
   return { success: true, ...result,
-    enforcementStatus: "read_scope_enforced_metadata_stamping_pending" };
+    enforcementStatus: "new_orders_server_registry_stamped_legacy_orders_fail_closed" };
 }
 
 module.exports = { assignServiceAdminAccessScope };
