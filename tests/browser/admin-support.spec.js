@@ -12,7 +12,13 @@ async function signIn(page, email) {
   await expect.poll(async () => {
     if (await page.locator("#dashboard").isVisible()) return "dashboard";
     const message = (await page.locator("#message").textContent())?.trim();
-    if (message) return "message: " + message;
+    // Login writes progress text before Firebase Auth's onAuthStateChanged callback
+    // finishes loading the admin profile. Do not mistake those transient messages
+    // for a terminal login failure.
+    if (message && !message.startsWith("Firebase-এর সঙ্গে সংযোগ করা হচ্ছে")
+      && !message.startsWith("Login সফল। Admin অনুমতি যাচাই হচ্ছে")) {
+      return "message: " + message;
+    }
     if (pageErrors.length) return "pageerror: " + pageErrors.join(" | ");
     return "waiting";
   }, { timeout: 20_000 }).toBe("dashboard");
