@@ -412,6 +412,49 @@ async function main() {
   assert.equal(overpaidDriverPayment.body.error?.status, "FAILED_PRECONDITION");
   assert.equal((await db.collection("driverPayments").where("driverId", "==", paymentDriverId).get()).size, 1);
 
+  // Driver withdrawal requests must use the saved payout destination and are idempotent.
+  const withdrawalRequestDriverId = "driver-withdrawal-request-emulator";
+  await resetAuthUser(withdrawalRequestDriverId, "withdrawal-driver@emulator.test");
+  const withdrawalDriverToken = await idTokenFor("withdrawal-driver@emulator.test");
+  await db.collection("driverApplications").doc(withdrawalRequestDriverId).set({
+    fullName: "Withdrawal Request Driver", status: "approved", vehicleType: "bike"
+  });
+  await db.collection("driverWallets").doc(withdrawalRequestDriverId).set({
+    driverId: withdrawalRequestDriverId, balance: 500
+  });
+  await db.collection("driverPayoutPreferences").doc(withdrawalRequestDriverId).set({
+    driverId: withdrawalRequestDriverId, preference: "instant", method: "bkash",
+    accountNumber: "01711111111", status: "saved"
+  });
+  const withdrawalRequestInput = {
+    amount: 100, method: "bkash", accountNumber: "01711111111", walletType: "driver",
+    idempotencyKey: "1234567890abcdef1234567890abcdef"
+  };
+  const mismatchedWithdrawalDestination = await call("requestWalletWithdrawal", withdrawalDriverToken, {
+    ...withdrawalRequestInput, accountNumber: "01822222222",
+    idempotencyKey: "2234567890abcdef1234567890abcdef"
+  });
+  assert.equal(mismatchedWithdrawalDestination.status, 400);
+  assert.equal(mismatchedWithdrawalDestination.body.error?.status, "FAILED_PRECONDITION");
+  const createdWithdrawalRequest = await call("requestWalletWithdrawal", withdrawalDriverToken, withdrawalRequestInput);
+  assert.equal(createdWithdrawalRequest.status, 200, JSON.stringify(createdWithdrawalRequest.body));
+  assert.equal(createdWithdrawalRequest.body.result?.totalDebited, 100);
+  const withdrawalRequestId = createdWithdrawalRequest.body.result.withdrawalRequestId;
+  assert.equal((await db.collection("driverWallets").doc(withdrawalRequestDriverId).get()).data().balance, 400);
+  assert.equal((await db.collection("withdrawalRequests").doc(withdrawalRequestId).get()).data().accountNumber, "01711111111");
+  const withdrawalRequestLedger = await db.collection("walletTransactions")
+    .doc("withdrawal_request_" + withdrawalRequestId).get();
+  assert.equal(withdrawalRequestLedger.exists, true);
+  const retriedWithdrawalRequest = await call("requestWalletWithdrawal", withdrawalDriverToken, withdrawalRequestInput);
+  assert.equal(retriedWithdrawalRequest.status, 200, JSON.stringify(retriedWithdrawalRequest.body));
+  assert.equal(retriedWithdrawalRequest.body.result?.withdrawalRequestId, withdrawalRequestId);
+  assert.equal((await db.collection("driverWallets").doc(withdrawalRequestDriverId).get()).data().balance, 400);
+  const reusedWithdrawalKey = await call("requestWalletWithdrawal", withdrawalDriverToken, {
+    ...withdrawalRequestInput, amount: 110
+  });
+  assert.equal(reusedWithdrawalKey.status, 409);
+  assert.equal(reusedWithdrawalKey.body.error?.status, "ALREADY_EXISTS");
+
   // Driver withdrawal review: only Super Admin can mark paid or reject/refund.
   const withdrawalDriverId = "driver-withdrawal-emulator";
   await db.collection("driverApplications").doc(withdrawalDriverId).set({
