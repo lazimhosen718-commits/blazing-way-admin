@@ -132,7 +132,7 @@ test("Legacy orders without server metadata are not visible to Service Admins", 
   await assertFails(getDoc(doc(dbByRole.parcel, "parcelOrders", "legacy-order")));
 });
 
-test("Food Admin and Food Rider Admin are restricted to their distinct service keys", async () => {
+test("Food Rider Admin reads only Food orders with server-stamped delivery scope", async () => {
   await assertSucceeds(getDoc(doc(dbByRole.food, "foodOrders", "food-order-1")));
   await assertFails(getDoc(doc(dbByRole.food_rider, "foodOrders", "food-order-1")));
   await assertSucceeds(getDoc(doc(dbByRole.food_rider, "foodOrders", "food-rider-order-1")));
