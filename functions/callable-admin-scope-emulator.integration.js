@@ -733,6 +733,52 @@ async function main() {
   assert.equal(rollbackSnapshot.exists, true);
   assert.equal(rollbackSnapshot.data().backupType, "country_service_registry_snapshot");
 
+  // Global operations controls: immutable Super Admin gate, strict input validation,
+  // preservation of omitted service switches, and an append-only audit per change.
+  const deniedGlobalControl = await call("updateGlobalPlatformControl", otherToken, {
+    platformEnabled: true, emergencyStop: false, serviceEnabled: {}
+  });
+  assert.equal(deniedGlobalControl.status, 403);
+  assert.equal(deniedGlobalControl.body.error?.status, "PERMISSION_DENIED");
+
+  const invalidGlobalControl = await call("updateGlobalPlatformControl", superToken, {
+    platformEnabled: true, emergencyStop: false, serviceEnabled: { unknown_service: false }
+  });
+  assert.equal(invalidGlobalControl.status, 400);
+  assert.equal(invalidGlobalControl.body.error?.status, "INVALID_ARGUMENT");
+
+  const missingGlobalFlags = await call("updateGlobalPlatformControl", superToken, {
+    platformEnabled: true, serviceEnabled: {}
+  });
+  assert.equal(missingGlobalFlags.status, 400);
+  assert.equal(missingGlobalFlags.body.error?.status, "INVALID_ARGUMENT");
+
+  const setServiceSwitch = await call("updateGlobalPlatformControl", superToken, {
+    platformEnabled: true, emergencyStop: false, serviceEnabled: { bike_ride: false }
+  });
+  assert.equal(setServiceSwitch.status, 200, JSON.stringify(setServiceSwitch.body));
+  assert.equal(setServiceSwitch.body.result?.control?.serviceEnabled?.bike_ride, false);
+  assert.equal(setServiceSwitch.body.result?.control?.serviceEnabled?.car_ride, true);
+  assert.equal(setServiceSwitch.body.result?.control?.serviceEnabled?.food, true);
+
+  const enableEmergencyStop = await call("updateGlobalPlatformControl", superToken, {
+    platformEnabled: true, emergencyStop: true, serviceEnabled: {}
+  });
+  assert.equal(enableEmergencyStop.status, 200, JSON.stringify(enableEmergencyStop.body));
+  assert.equal(enableEmergencyStop.body.result?.control?.emergencyStop, true);
+  assert.equal(enableEmergencyStop.body.result?.control?.serviceEnabled?.bike_ride, false);
+
+  const persistedGlobalControl = await db.collection("platformSettings").doc("globalOperations").get();
+  assert.equal(persistedGlobalControl.data().updatedBy, SUPER_ADMIN_UID);
+  assert.equal(persistedGlobalControl.data().emergencyStop, true);
+  assert.equal(persistedGlobalControl.data().serviceEnabled.bike_ride, false);
+  const globalControlAudits = await db.collection("adminAuditLogs")
+    .where("action", "==", "global_platform_control_updated").get();
+  assert.equal(globalControlAudits.size, 2);
+  assert.ok(globalControlAudits.docs.every(doc => doc.data().actorUid === SUPER_ADMIN_UID));
+  assert.equal(globalControlAudits.docs.find(doc => doc.data().previous?.emergencyStop === false)
+    ?.data().values.emergencyStop, true);
+
   console.log("Callable Admin Scope Emulator: PASS");
 }
 
