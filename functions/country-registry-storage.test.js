@@ -6,10 +6,12 @@ const { validateShardSizes, MAX_COUNTRY_SHARD_BYTES, readCountryRegistry, writeC
 
 function fakeDb(seed = {}) {
   const store = new Map(Object.entries(seed));
-  const ref = (path) => ({ path });
-  const collection = (name) => ({
-    doc: (id) => ({ path: name + "/" + id,
-      collection: (sub) => ({ doc: (child) => ref(name + "/" + id + "/" + sub + "/" + child) }) })
+  const ref = (path) => ({
+    path,
+    collection: (sub) => collection(path + "/" + sub)
+  });
+  const collection = (path) => ({
+    doc: (id) => ref(path + "/" + id)
   });
   const db = { collection, store };
   const tx = {
@@ -24,7 +26,7 @@ function fakeDb(seed = {}) {
 function registry(countryCount = 1) {
   const countries = {};
   for (let i = 0; i < countryCount; i++) {
-    const code = i.toString().padStart(2, "0").replace(/^0/, "A");
+    const code = "A" + String.fromCharCode(65 + i);
     countries[code] = { countryCode: code, status: "planned", serviceAreas: [] };
   }
   return { countries };
@@ -86,7 +88,7 @@ test("migrates legacy registry by writing country shards and root pointer atomic
   const root = store.get("platformConfig/countryServiceRegistry");
   assert.equal(root.schemaVersion, 2);
   assert.deepEqual(root.countryCodes, Object.keys(legacy.countries).sort());
-  assert.deepEqual(store.get("platformConfig/countryServiceRegistryCountries/items/A0").country, legacy.countries.A0);
+  assert.deepEqual(store.get("platformConfig/countryServiceRegistryCountries/items/AA").country, legacy.countries.AA);
   assert.equal(store.get("platformConfig/countryServiceRegistryBackups/items/v1-migration-1").schemaVersion, 1);
   assert.deepEqual(store.get("platformConfig/countryServiceRegistryBackups/items/v1-migration-1").countries, legacy.countries);
 });
@@ -182,8 +184,8 @@ test("verified backup reader rejects a missing or modified country shard", async
   // Create a real snapshot through a second save, then tamper with its shard.
   const first = registry();
   const seed = {
-    "platformConfig/countryServiceRegistry": { schemaVersion: 2, countryCodes: ["A0"] },
-    "platformConfig/countryServiceRegistryCountries/items/A0": { countryCode: "A0", country: first.countries.A0 }
+    "platformConfig/countryServiceRegistry": { schemaVersion: 2, countryCodes: ["AA"] },
+    "platformConfig/countryServiceRegistryCountries/items/AA": { countryCode: "A0", country: first.countries.AA }
   };
   const second = fakeDb(seed);
   await writeCountryRegistryV2(second.tx, second.db, { countries: {} }, "super-admin",
