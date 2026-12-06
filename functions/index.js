@@ -1051,6 +1051,9 @@ async function createScopedDeliveryOrder(uid, serviceKey, collectionName, payloa
       pickupLng: longitude,
       countryCode: market.countryCode,
       serviceKey: market.serviceKey,
+      // Food order intake is the Food service; its delivery workflow has a
+      // separate server-stamped service key for Food Rider Admin scoping.
+      deliveryServiceKey: "food_delivery",
       serviceAreaId: market.serviceAreaId,
       currencyCode: market.currencyCode,
       marketMetadataVersion: market.marketMetadataVersion,
