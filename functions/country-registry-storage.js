@@ -1,5 +1,7 @@
 "use strict";
 
+const crypto = require("node:crypto");
+
 const ROOT_COLLECTION = "platformConfig";
 const ROOT_DOCUMENT = "countryServiceRegistry";
 const SHARD_COLLECTION = "countryServiceRegistryCountries";
@@ -64,6 +66,84 @@ async function readCountryRegistry(tx, db) {
   };
 }
 
+function backupRootRef(db, backupId) {
+  return db.collection(ROOT_COLLECTION).doc("countryServiceRegistryBackups")
+    .collection("items").doc(backupId);
+}
+function backupCountryRef(db, backupId, code) {
+  return backupRootRef(db, backupId).collection("countries").doc(code);
+}
+function canonicalize(value) {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonicalize(value[key])]));
+}
+function registryChecksum(registry) {
+  return crypto.createHash("sha256")
+    .update(JSON.stringify(canonicalize(registry)), "utf8").digest("hex");
+}
+
+/** Queue a complete, verifiable snapshot before changing the live registry. */
+function createRegistryBackup(tx, db, loaded, actorUid, backupId, timestampFactory) {
+  if (!loaded || !loaded.exists || loaded.valid === false) {
+    throw new Error("registry_backup_source_unavailable");
+  }
+  const registry = loaded.registry;
+  const sizeCheck = validateShardSizes(registry);
+  if (!sizeCheck.valid) throw new Error(sizeCheck.reason);
+  const countryCodes = Object.keys(registry.countries).sort();
+  const checksum = registryChecksum(registry);
+  tx.create(backupRootRef(db, backupId), {
+    backupType: "country_service_registry_snapshot",
+    schemaVersion: 1,
+    registrySchemaVersion: loaded.schemaVersion,
+    countryCodes,
+    checksum,
+    createdBy: actorUid,
+    createdAt: timestampFactory()
+  });
+  for (const code of countryCodes) {
+    tx.create(backupCountryRef(db, backupId, code), {
+      countryCode: code,
+      country: registry.countries[code]
+    });
+  }
+  return { backupId, checksum, countryCodes, shardCount: countryCodes.length };
+}
+
+/** Read and checksum-verify a complete snapshot in the caller's transaction. */
+async function readRegistryBackup(tx, db, backupId) {
+  if (typeof backupId !== "string" || !/^[A-Za-z0-9_-]{6,120}$/.test(backupId)) {
+    return { valid: false, reason: "backup_id_invalid" };
+  }
+  const rootSnapshot = await tx.get(backupRootRef(db, backupId));
+  if (!rootSnapshot.exists) return { valid: false, reason: "backup_not_found" };
+  const root = rootSnapshot.data() || {};
+  if (root.backupType !== "country_service_registry_snapshot" ||
+      root.schemaVersion !== 1 || !validCountryCodes(root.countryCodes)) {
+    return { valid: false, reason: "backup_metadata_invalid" };
+  }
+  const countries = {};
+  for (const code of root.countryCodes) {
+    const snapshot = await tx.get(backupCountryRef(db, backupId, code));
+    if (!snapshot.exists) return { valid: false, reason: "backup_shard_missing_" + code };
+    const shard = snapshot.data() || {};
+    if (shard.countryCode !== code || !shard.country || shard.country.countryCode !== code) {
+      return { valid: false, reason: "backup_shard_invalid_" + code };
+    }
+    countries[code] = shard.country;
+  }
+  const registry = { countries };
+  const sizeCheck = validateShardSizes(registry);
+  if (!sizeCheck.valid) return { valid: false, reason: sizeCheck.reason };
+  const checksum = registryChecksum(registry);
+  if (typeof root.checksum !== "string" || checksum !== root.checksum) {
+    return { valid: false, reason: "backup_checksum_mismatch" };
+  }
+  return { valid: true, backupId, checksum, registry, countryCodes: root.countryCodes.slice(),
+    registrySchemaVersion: root.registrySchemaVersion, createdBy: root.createdBy, createdAt: root.createdAt };
+}
+
 function validateShardSizes(registry) {
   const countries = registry && registry.countries;
   if (!countries || typeof countries !== "object" || Array.isArray(countries)) {
@@ -96,6 +176,9 @@ async function writeCountryRegistryV2(tx, db, registry, actorUid, auditRef, acti
   if (!sizeCheck.valid) throw new Error(sizeCheck.reason);
   const nextCodes = Object.keys(registry.countries).sort();
   const previousCodes = loaded.countryCodes.slice().sort();
+  if (loaded.exists && auditRef) {
+    createRegistryBackup(tx, db, loaded, actorUid, "snapshot-" + auditRef.id, timestampFactory);
+  }
   if (loaded.schemaVersion === 1 && loaded.rootSnapshot && auditRef) {
     const backupRef = db.collection(ROOT_COLLECTION).doc("countryServiceRegistryBackups")
       .collection("items").doc("v1-" + auditRef.id);
@@ -136,5 +219,5 @@ async function writeCountryRegistryV2(tx, db, registry, actorUid, auditRef, acti
 module.exports = {
   ROOT_COLLECTION, ROOT_DOCUMENT, SHARD_COLLECTION, MAX_COUNTRIES,
   MAX_COUNTRY_SHARD_BYTES, readCountryRegistry, validateShardSizes,
-  writeCountryRegistryV2
+  writeCountryRegistryV2, createRegistryBackup, readRegistryBackup, registryChecksum
 };
