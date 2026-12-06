@@ -796,31 +796,65 @@ exports.setDriverPayoutPreference = onCall(async (request) => {
  */
 exports.requestWalletWithdrawal = onCall(async (request) => {
   const uid = requireUser(request);
-  const amount = money(request.data?.amount);
+  const rawAmount = Number(request.data?.amount);
+  const amount = money(rawAmount);
   const method = String(request.data?.method || "").trim().toLowerCase();
   const accountNumber = String(request.data?.accountNumber || "").trim();
   const walletType = String(request.data?.walletType || "passenger").trim();
+  const idempotencyKey = String(request.data?.idempotencyKey || "").trim();
 
   const methods = ["bkash", "nagad", "rocket", "bank"];
-  if (amount <= 0 || !methods.includes(method) || accountNumber.length < 5 || accountNumber.length > 80) {
-    throw new HttpsError("invalid-argument", "টাকার পরিমাণ, পেমেন্ট মাধ্যম ও অ্যাকাউন্ট নম্বর সঠিকভাবে দিন।");
+  if (!Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > 10000000 ||
+      Math.round(rawAmount * 100) !== rawAmount * 100 ||
+      !methods.includes(method) || accountNumber.length < 5 || accountNumber.length > 80 ||
+      !/^[a-f0-9-]{16,64}$/i.test(idempotencyKey)) {
+    throw new HttpsError("invalid-argument", "টাকার পরিমাণ, পেমেন্ট মাধ্যম, অ্যাকাউন্ট নম্বর ও Request Key সঠিকভাবে দিন।");
   }
   if (!["passenger", "driver"].includes(walletType)) throw new HttpsError("invalid-argument", "অবৈধ walletType।");
 
-  if (walletType === "driver") {
-    const driverSnap = await db.collection("driverApplications").doc(uid).get();
-    if (!driverSnap.exists || driverSnap.data()?.status !== "approved") {
-      throw new HttpsError("permission-denied", "অনুমোদিত Driver অ্যাকাউন্ট প্রয়োজন।");
-    }
-  }
-
+  const requestId = "withdrawal_" + uid + "_" + idempotencyKey;
+  const requestRef = db.collection("withdrawalRequests").doc(requestId);
   const walletRef = db.collection(walletType === "driver" ? "driverWallets" : "passengerWallets").doc(uid);
-  const requestRef = db.collection("withdrawalRequests").doc();
+  const ledgerRef = db.collection("walletTransactions").doc("withdrawal_request_" + requestId);
   const fee = walletType === "driver" ? 0 : 5;
   const totalDebit = money(amount + fee);
 
   await db.runTransaction(async (tx) => {
-    const walletSnap = await tx.get(walletRef);
+    const reads = [tx.get(requestRef), tx.get(walletRef)];
+    let profileRef = null;
+    if (walletType === "driver") {
+      profileRef = db.collection("driverApplications").doc(uid);
+      reads.push(tx.get(profileRef));
+      reads.push(tx.get(db.collection("driverPayoutPreferences").doc(uid)));
+    }
+    const snapshots = await Promise.all(reads);
+    const [existingRequestSnap, walletSnap] = snapshots;
+    if (existingRequestSnap.exists) {
+      const previous = existingRequestSnap.data() || {};
+      if (previous.userId !== uid || previous.walletType !== walletType ||
+          Number(previous.amount) !== amount || previous.method !== method ||
+          previous.accountNumber !== accountNumber) {
+        throw new HttpsError("already-exists", "এই Request Key অন্য Withdrawal-এর জন্য ব্যবহার হয়েছে।");
+      }
+      return;
+    }
+
+    if (walletType === "driver") {
+      const driverSnap = snapshots[2];
+      const preferenceSnap = snapshots[3];
+      if (!driverSnap.exists || driverSnap.data()?.status !== "approved") {
+        throw new HttpsError("permission-denied", "অনুমোদিত Driver অ্যাকাউন্ট প্রয়োজন।");
+      }
+      if (!preferenceSnap.exists) {
+        throw new HttpsError("failed-precondition", "আগে Driver Wallet-এ নিজের Payout Preference সংরক্ষণ করুন।");
+      }
+      const preference = preferenceSnap.data() || {};
+      if (preference.status !== "saved" || preference.method !== method ||
+          preference.accountNumber !== accountNumber) {
+        throw new HttpsError("failed-precondition", "Withdrawal-এর মাধ্যম ও Account অবশ্যই সংরক্ষিত Payout Preference-এর সঙ্গে মিলতে হবে।");
+      }
+    }
+
     if (!walletSnap.exists) throw new HttpsError("failed-precondition", "Wallet পাওয়া যায়নি।");
     const balance = money(walletSnap.data().balance || 0);
     if (balance < totalDebit) {
@@ -833,7 +867,7 @@ exports.requestWalletWithdrawal = onCall(async (request) => {
       balance: money(balance - totalDebit),
       updatedAt: FieldValue.serverTimestamp()
     });
-    tx.set(requestRef, {
+    tx.create(requestRef, {
       userId: uid,
       walletType,
       amount,
@@ -841,16 +875,20 @@ exports.requestWalletWithdrawal = onCall(async (request) => {
       totalDebited: totalDebit,
       method,
       accountNumber,
+      idempotencyKey,
       status: "pending",
       createdAt: FieldValue.serverTimestamp()
     });
-    tx.set(db.collection("walletTransactions").doc(), {
+    tx.create(ledgerRef, {
       userId: uid,
+      ...(walletType === "driver" ? { driverId: uid } : { passengerId: uid }),
+      walletType,
       type: "withdrawal_requested",
       amount,
       fee,
       totalDebited: totalDebit,
       withdrawalRequestId: requestRef.id,
+      idempotencyKey,
       createdAt: FieldValue.serverTimestamp()
     });
   });
