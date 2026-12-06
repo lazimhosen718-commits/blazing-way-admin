@@ -920,8 +920,16 @@ exports.reviewDriverWithdrawal = onCall(async (request) => {
   let result;
 
   await db.runTransaction(async (tx) => {
-    const requestSnap = await tx.get(requestRef);
+    const requestReads = [tx.get(requestRef)];
+    if (decision === "paid") {
+      requestReads.push(tx.get(db.collection("withdrawalRequests")
+        .where("payoutReference", "==", payoutReference).limit(1)));
+    }
+    const [requestSnap, duplicatePayoutReferenceSnap] = await Promise.all(requestReads);
     if (!requestSnap.exists) throw new HttpsError("not-found", "Withdrawal Request পাওয়া যায়নি।");
+    if (duplicatePayoutReferenceSnap?.size) {
+      throw new HttpsError("already-exists", "এই External Payout Reference আগে ব্যবহার করা হয়েছে।");
+    }
     const withdrawal = requestSnap.data() || {};
     if (withdrawal.status !== "pending") {
       throw new HttpsError("failed-precondition", "এই Withdrawal Request আগেই Review করা হয়েছে।");
