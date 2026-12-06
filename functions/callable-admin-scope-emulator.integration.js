@@ -19,6 +19,7 @@ const OTHER_UID = "other-admin-emulator";
 const CUSTOMER_UID = "support-customer-emulator";
 const OUTSIDER_UID = "support-outsider-emulator";
 const FOOD_RIDER_UID = "food-rider-otp-emulator";
+const OTHER_FOOD_RIDER_UID = "other-food-rider-otp-emulator";
 const PASSWORD = "EmulatorPass123!";
 
 if (!getApps().length) initializeApp({ projectId: PROJECT_ID });
@@ -39,7 +40,9 @@ async function seed() {
   await resetAuthUser(CUSTOMER_UID, "support-customer@emulator.test");
   await resetAuthUser(OUTSIDER_UID, "support-outsider@emulator.test");
   await resetAuthUser(FOOD_RIDER_UID, "food-rider-otp@emulator.test");
+  await resetAuthUser(OTHER_FOOD_RIDER_UID, "other-food-rider-otp@emulator.test");
   await db.collection("foodRiderProfiles").doc(FOOD_RIDER_UID).set({ uid: FOOD_RIDER_UID, role: "food_rider", status: "approved" });
+  await db.collection("foodRiderProfiles").doc(OTHER_FOOD_RIDER_UID).set({ uid: OTHER_FOOD_RIDER_UID, role: "food_rider", status: "approved" });
   await db.collection("adminAccounts").doc(TARGET_UID).set({
     uid: TARGET_UID, email: "food-admin@emulator.test", displayName: "Food Admin",
     role: "food", status: "active"
@@ -89,16 +92,21 @@ async function main() {
   const customerToken = await idTokenFor("support-customer@emulator.test");
   const outsiderToken = await idTokenFor("support-outsider@emulator.test");
   const foodRiderToken = await idTokenFor("food-rider-otp@emulator.test");
+  const otherFoodRiderToken = await idTokenFor("other-food-rider-otp@emulator.test");
   const makeFoodOrder = async (orderId) => db.collection("foodOrders").doc(orderId).set({
     customerId: CUSTOMER_UID, riderId: FOOD_RIDER_UID, assignedRiderId: FOOD_RIDER_UID,
     riderAcceptedAt: new Date(), status: "picked_up", createdAt: FieldValue.serverTimestamp()
   });
   await makeFoodOrder("food-otp-valid-order");
   await makeFoodOrder("food-otp-lock-order");
+  await makeFoodOrder("food-otp-expired-order");
+  await makeFoodOrder("food-otp-wrong-rider-order");
 
   const ownOtp = await call("createFoodDeliveryOtp", customerToken, { orderId: "food-otp-valid-order" });
   assert.equal(ownOtp.status, 200, JSON.stringify(ownOtp.body));
   assert.match(ownOtp.body.result?.otp || "", /^\d{6}$/);
+  const cooldownOtp = await call("createFoodDeliveryOtp", customerToken, { orderId: "food-otp-valid-order" });
+  assert.equal(cooldownOtp.status, 429, JSON.stringify(cooldownOtp.body));
   const outsiderOtp = await call("createFoodDeliveryOtp", outsiderToken, { orderId: "food-otp-valid-order" });
   assert.equal(outsiderOtp.status, 403);
   const noOtpDelivered = await call("updateFoodDeliveryStatus", foodRiderToken, { orderId: "food-otp-valid-order", status: "delivered" });
@@ -127,6 +135,29 @@ async function main() {
   assert.equal((await db.collection("foodDeliveryCompletionSecrets").doc("food-otp-lock-order").get()).exists, false);
   const afterLock = await db.collection("foodOrders").doc("food-otp-lock-order").get();
   assert.equal(afterLock.data().status, "picked_up");
+
+  // An OTP is bound to the assigned rider; another approved rider cannot use it.
+  const wrongRiderOtp = await call("createFoodDeliveryOtp", customerToken, { orderId: "food-otp-wrong-rider-order" });
+  assert.equal(wrongRiderOtp.status, 200, JSON.stringify(wrongRiderOtp.body));
+  const wrongRiderAttempt = await call("completeFoodDeliveryWithOtp", otherFoodRiderToken, {
+    orderId: "food-otp-wrong-rider-order", otp: wrongRiderOtp.body.result.otp
+  });
+  assert.equal(wrongRiderAttempt.status, 403, JSON.stringify(wrongRiderAttempt.body));
+  const assignedRiderCompletion = await call("completeFoodDeliveryWithOtp", foodRiderToken, {
+    orderId: "food-otp-wrong-rider-order", otp: wrongRiderOtp.body.result.otp
+  });
+  assert.equal(assignedRiderCompletion.status, 200, JSON.stringify(assignedRiderCompletion.body));
+
+  // Expired OTPs are rejected and their secret is deleted.
+  const expiredOtp = await call("createFoodDeliveryOtp", customerToken, { orderId: "food-otp-expired-order" });
+  assert.equal(expiredOtp.status, 200, JSON.stringify(expiredOtp.body));
+  await db.collection("foodDeliveryCompletionSecrets").doc("food-otp-expired-order").update({ expiresAtMs: Date.now() - 1 });
+  const expiredAttempt = await call("completeFoodDeliveryWithOtp", foodRiderToken, {
+    orderId: "food-otp-expired-order", otp: expiredOtp.body.result.otp
+  });
+  assert.equal(expiredAttempt.body.error?.status, "DEADLINE_EXCEEDED", JSON.stringify(expiredAttempt.body));
+  assert.equal((await db.collection("foodDeliveryCompletionSecrets").doc("food-otp-expired-order").get()).exists, false);
+  assert.equal((await db.collection("foodOrders").doc("food-otp-expired-order").get()).data().status, "picked_up");
 
   const validScope = { countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: { BD: ["dhaka-core"] } };
 
