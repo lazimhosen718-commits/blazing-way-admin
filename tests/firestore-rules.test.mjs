@@ -618,6 +618,7 @@ test("Ride, Food, Food Rider, Parcel and Support Admin queries require exact mar
 
   await assertSucceeds(getDocs(query(
     collection(dbByRole.ride, "rideBookings"),
+    where("vehicleType", "==", "bike"),
     ...marketFilters("bike_ride")
   )));
   await assertFails(getDocs(collection(dbByRole.ride, "rideBookings")));
