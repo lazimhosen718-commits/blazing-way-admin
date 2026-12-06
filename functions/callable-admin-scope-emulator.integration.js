@@ -18,6 +18,7 @@ const TARGET_UID = "food-admin-emulator";
 const OTHER_UID = "other-admin-emulator";
 const CUSTOMER_UID = "support-customer-emulator";
 const OUTSIDER_UID = "support-outsider-emulator";
+const FOOD_RIDER_UID = "food-rider-otp-emulator";
 const PASSWORD = "EmulatorPass123!";
 
 if (!getApps().length) initializeApp({ projectId: PROJECT_ID });
@@ -37,6 +38,8 @@ async function seed() {
   await resetAuthUser(OTHER_UID, "other-admin@emulator.test");
   await resetAuthUser(CUSTOMER_UID, "support-customer@emulator.test");
   await resetAuthUser(OUTSIDER_UID, "support-outsider@emulator.test");
+  await resetAuthUser(FOOD_RIDER_UID, "food-rider-otp@emulator.test");
+  await db.collection("foodRiderProfiles").doc(FOOD_RIDER_UID).set({ uid: FOOD_RIDER_UID, role: "food_rider", status: "approved" });
   await db.collection("adminAccounts").doc(TARGET_UID).set({
     uid: TARGET_UID, email: "food-admin@emulator.test", displayName: "Food Admin",
     role: "food", status: "active"
@@ -85,6 +88,44 @@ async function main() {
   const otherToken = await idTokenFor("other-admin@emulator.test");
   const customerToken = await idTokenFor("support-customer@emulator.test");
   const outsiderToken = await idTokenFor("support-outsider@emulator.test");
+  const foodRiderToken = await idTokenFor("food-rider-otp@emulator.test");
+  const makeFoodOrder = async (orderId) => db.collection("foodOrders").doc(orderId).set({
+    customerId: CUSTOMER_UID, riderId: FOOD_RIDER_UID, assignedRiderId: FOOD_RIDER_UID,
+    riderAcceptedAt: new Date(), status: "picked_up", createdAt: FieldValue.serverTimestamp()
+  });
+  await makeFoodOrder("food-otp-valid-order");
+  await makeFoodOrder("food-otp-lock-order");
+
+  const ownOtp = await call("createFoodDeliveryOtp", customerToken, { orderId: "food-otp-valid-order" });
+  assert.equal(ownOtp.status, 200, JSON.stringify(ownOtp.body));
+  assert.match(ownOtp.body.result?.otp || "", /^\\d{6}$/);
+  const outsiderOtp = await call("createFoodDeliveryOtp", outsiderToken, { orderId: "food-otp-valid-order" });
+  assert.equal(outsiderOtp.status, 403);
+  const noOtpDelivered = await call("updateFoodDeliveryStatus", foodRiderToken, { orderId: "food-otp-valid-order", status: "delivered" });
+  assert.equal(noOtpDelivered.status, 400, JSON.stringify(noOtpDelivered.body));
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const wrong = await call("completeFoodDeliveryWithOtp", foodRiderToken, { orderId: "food-otp-valid-order", otp: "000000" });
+    assert.equal(wrong.status, 403);
+  }
+  const correctOtp = await call("completeFoodDeliveryWithOtp", foodRiderToken, {
+    orderId: "food-otp-valid-order", otp: ownOtp.body.result.otp
+  });
+  assert.equal(correctOtp.status, 200, JSON.stringify(correctOtp.body));
+  assert.equal(correctOtp.body.result?.status, "delivered");
+  const completedFoodOrder = await db.collection("foodOrders").doc("food-otp-valid-order").get();
+  assert.equal(completedFoodOrder.data().completionMethod, "customer_otp");
+  assert.equal((await db.collection("foodDeliveryCompletionSecrets").doc("food-otp-valid-order").get()).exists, false);
+
+  const lockOtp = await call("createFoodDeliveryOtp", customerToken, { orderId: "food-otp-lock-order" });
+  assert.equal(lockOtp.status, 200, JSON.stringify(lockOtp.body));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const wrong = await call("completeFoodDeliveryWithOtp", foodRiderToken, { orderId: "food-otp-lock-order", otp: "000000" });
+    assert.equal(wrong.status, 403);
+  }
+  assert.equal((await db.collection("foodDeliveryCompletionSecrets").doc("food-otp-lock-order").get()).exists, false);
+  const afterLock = await db.collection("foodOrders").doc("food-otp-lock-order").get();
+  assert.equal(afterLock.data().status, "picked_up");
+
   const validScope = { countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: { BD: ["dhaka-core"] } };
 
   const success = await call("setServiceAdminAccessScope", superToken, { uid: TARGET_UID, accessScope: validScope });
