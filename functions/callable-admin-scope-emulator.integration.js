@@ -103,8 +103,9 @@ async function main() {
   assert.equal(outsiderOtp.status, 403);
   const noOtpDelivered = await call("updateFoodDeliveryStatus", foodRiderToken, { orderId: "food-otp-valid-order", status: "delivered" });
   assert.equal(noOtpDelivered.status, 400, JSON.stringify(noOtpDelivered.body));
+  const wrongOtp = ownOtp.body.result.otp === "999999" ? "999998" : "999999";
   for (let attempt = 0; attempt < 4; attempt++) {
-    const wrong = await call("completeFoodDeliveryWithOtp", foodRiderToken, { orderId: "food-otp-valid-order", otp: "000000" });
+    const wrong = await call("completeFoodDeliveryWithOtp", foodRiderToken, { orderId: "food-otp-valid-order", otp: wrongOtp });
     assert.equal(wrong.status, 403);
   }
   const correctOtp = await call("completeFoodDeliveryWithOtp", foodRiderToken, {
@@ -118,8 +119,9 @@ async function main() {
 
   const lockOtp = await call("createFoodDeliveryOtp", customerToken, { orderId: "food-otp-lock-order" });
   assert.equal(lockOtp.status, 200, JSON.stringify(lockOtp.body));
+  const lockWrongOtp = lockOtp.body.result.otp === "999999" ? "999998" : "999999";
   for (let attempt = 0; attempt < 5; attempt++) {
-    const wrong = await call("completeFoodDeliveryWithOtp", foodRiderToken, { orderId: "food-otp-lock-order", otp: "000000" });
+    const wrong = await call("completeFoodDeliveryWithOtp", foodRiderToken, { orderId: "food-otp-lock-order", otp: lockWrongOtp });
     assert.equal(wrong.status, 403);
   }
   assert.equal((await db.collection("foodDeliveryCompletionSecrets").doc("food-otp-lock-order").get()).exists, false);
