@@ -203,3 +203,24 @@ The current PR head now supports **both Passenger and Driver withdrawal review**
 - Emulator integration coverage on PR head `c978030d6995294c21386de15a63db75cb2d8bde` exercises Passenger Paid/Rejected, Driver Paid/Rejected, refund balances and ledgers, duplicate payout reference, replay protection, and non-Super Admin denial. The five PR CI workflows on that head completed successfully.
 
 This supersedes earlier paragraphs in this document that described Passenger withdrawal review as a future workflow. It does **not** add automatic bKash/Nagad/Rocket/Bank transfer or scheduled 24-hour payout.
+
+
+## Android screenshot and casual-copy hardening — 2026-12-06
+
+The Customer Android wrapper (used by customer and provider-facing flows in that app) and the Super Admin Android wrapper now:
+- set Android `FLAG_SECURE` on the app window to request OS-level blocking of screenshots and screen recording while the app window is visible;
+- disable WebView long-press selection/context-menu interaction to reduce casual copying;
+- set `android:allowBackup="false"` to prevent standard Android app backup of app data.
+
+This is a **deterrent, not absolute copy protection**. It does not stop photographing the screen with another device, rooted/compromised devices, all OEM/OS capture paths, browser-based use of the web app, or extraction of information already delivered to a user's device. Long-press restrictions are not a substitute for server-side authorization.
+
+The Android changes have been committed to the Draft PR. They still require successful Customer and Super Admin Android builds and testing on physical devices, including screenshot, screen-recording, clipboard/selection, navigation, GPS, and login regression checks.
+
+### Security controls not yet implemented or verified
+
+- No blanket VPN blocking has been added. VPN use alone is not proof of malicious activity; blocking all VPNs can lock out legitimate users. Risk-based IP reputation, proxy/Tor signals, velocity limits, and abuse review need a server-side design with false-positive handling.
+- Firebase App Check enforcement has **not** been enabled. It must be rolled out only after App Check providers/tokens are initialized in every supported Android and web client and callable/Firestore enforcement is tested; enabling enforcement prematurely can lock out all customers and providers.
+- No claim is made that the platform is immune to cyberattacks. Rate limiting/abuse throttling, monitoring/alerting, incident response, dependency updates, and independent penetration testing remain required.
+- Role restrictions must be enforced by Firestore Rules and trusted Cloud Functions, not by hiding UI controls alone. Customer, Driver, Food Rider, Parcel Rider, Merchant, and Admin actions require role-specific allow/deny tests before production release.
+
+**Operational status:** no Firebase Rules/Functions deployment, VPN/IP blocking, App Check enforcement, PR merge, or production release was performed.
