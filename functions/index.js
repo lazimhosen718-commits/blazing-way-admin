@@ -1552,8 +1552,8 @@ exports.updateFoodDeliveryStatus = onCall(async (request) => {
   const uid = requireUser(request);
   const orderId = String(request.data?.orderId || "").trim();
   const nextStatus = String(request.data?.status || "").trim();
-  if (!orderId || orderId.includes("/") || !["picked_up", "delivered"].includes(nextStatus)) {
-    throw new HttpsError("invalid-argument", "সঠিক orderId এবং picked_up/delivered status দিন।");
+  if (!orderId || orderId.includes("/") || nextStatus !== "picked_up") {
+    throw new HttpsError("invalid-argument", "Food Delivery-তে শুধু picked_up আপডেট করা যাবে; Delivered করতে Customer OTP প্রয়োজন।");
   }
 
   const orderRef = db.collection("foodOrders").doc(orderId);
@@ -1587,6 +1587,108 @@ exports.updateFoodDeliveryStatus = onCall(async (request) => {
   return { success: true, orderId, status: nextStatus };
 });
 
+
+/**
+ * FOOD DELIVERY completion OTP.
+ * Customer can issue a short-lived OTP only for their own picked-up order.
+ * Only the assigned, approved Food Rider can consume it. The old status
+ * callable intentionally cannot mark an order delivered without this flow.
+ */
+const FOOD_DELIVERY_OTP_TTL_MS = 10 * 60 * 1000;
+const FOOD_DELIVERY_OTP_MAX_ATTEMPTS = 5;
+
+exports.createFoodDeliveryOtp = onCall(async (request) => {
+  const customerId = requireUser(request);
+  const orderId = String(request.data?.orderId || "").trim();
+  if (!orderId || orderId.includes("/")) {
+    throw new HttpsError("invalid-argument", "সঠিক Food Order ID দিন।");
+  }
+  const orderRef = db.collection("foodOrders").doc(orderId);
+  const secretRef = db.collection("foodDeliveryCompletionSecrets").doc(orderId);
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+  const now = Date.now();
+
+  await db.runTransaction(async (tx) => {
+    const [orderSnap, secretSnap] = await Promise.all([tx.get(orderRef), tx.get(secretRef)]);
+    if (!orderSnap.exists) throw new HttpsError("not-found", "Food Order পাওয়া যায়নি।");
+    const order = orderSnap.data();
+    if (order.customerId !== customerId) {
+      throw new HttpsError("permission-denied", "শুধু নিজের Food Order-এর OTP নিতে পারবেন।");
+    }
+    if (order.status !== "picked_up" || !order.riderId || !order.riderAcceptedAt) {
+      throw new HttpsError("failed-precondition", "Rider খাবার Pickup করার পরই OTP নেওয়া যাবে।");
+    }
+    if (secretSnap.exists && now - Number(secretSnap.data().issuedAtMs || 0) < 60000) {
+      throw new HttpsError("resource-exhausted", "নতুন OTP নেওয়ার আগে ১ মিনিট অপেক্ষা করুন।");
+    }
+    tx.set(secretRef, {
+      orderId, customerId, assignedRiderId: order.riderId,
+      otpHash: hashOtp(code), issuedAtMs: now, expiresAtMs: now + FOOD_DELIVERY_OTP_TTL_MS,
+      attempts: 0, createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, otp: code, expiresInSeconds: 600, message: "খাবার হাতে পাওয়ার পর Rider-কে OTP দিন।" };
+});
+
+exports.completeFoodDeliveryWithOtp = onCall(async (request) => {
+  const riderId = requireUser(request);
+  const orderId = String(request.data?.orderId || "").trim();
+  const otp = String(request.data?.otp || "").trim();
+  if (!orderId || orderId.includes("/") || !/^\\d{6}$/.test(otp)) {
+    throw new HttpsError("invalid-argument", "Food Order ID ও ৬ সংখ্যার OTP দিন।");
+  }
+  const profileSnap = await db.collection("foodRiderProfiles").doc(riderId).get();
+  if (!profileSnap.exists || profileSnap.data().role !== "food_rider" || profileSnap.data().status !== "approved") {
+    throw new HttpsError("permission-denied", "অনুমোদিত Food Rider হতে হবে।");
+  }
+
+  const orderRef = db.collection("foodOrders").doc(orderId);
+  const secretRef = db.collection("foodDeliveryCompletionSecrets").doc(orderId);
+  const result = await db.runTransaction(async (tx) => {
+    const [orderSnap, secretSnap] = await Promise.all([tx.get(orderRef), tx.get(secretRef)]);
+    if (!orderSnap.exists || !secretSnap.exists) return "missing";
+    const order = orderSnap.data();
+    const secret = secretSnap.data();
+    if (order.riderId !== riderId || secret.assignedRiderId !== riderId) return "not_assigned";
+    if (order.status !== "picked_up" || !order.riderAcceptedAt) return "wrong_status";
+    if (Number(secret.expiresAtMs || 0) < Date.now()) {
+      tx.delete(secretRef);
+      return "expired";
+    }
+    const attempts = Number(secret.attempts || 0);
+    if (attempts >= FOOD_DELIVERY_OTP_MAX_ATTEMPTS) {
+      tx.delete(secretRef);
+      return "locked";
+    }
+    const suppliedHash = Buffer.from(hashOtp(otp), "hex");
+    const storedHash = Buffer.from(String(secret.otpHash || ""), "hex");
+    const valid = suppliedHash.length === storedHash.length && crypto.timingSafeEqual(suppliedHash, storedHash);
+    if (!valid) {
+      if (attempts + 1 >= FOOD_DELIVERY_OTP_MAX_ATTEMPTS) tx.delete(secretRef);
+      else tx.update(secretRef, { attempts: attempts + 1, lastAttemptAt: FieldValue.serverTimestamp() });
+      return attempts + 1 >= FOOD_DELIVERY_OTP_MAX_ATTEMPTS ? "locked" : "invalid_otp";
+    }
+    tx.update(orderRef, {
+      status: "delivered", deliveredAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(), completionMethod: "customer_otp"
+    });
+    tx.delete(secretRef);
+    tx.create(db.collection("foodOrderEvents").doc(), {
+      orderId, actorUid: riderId, actorRole: "food_rider",
+      event: "delivered", completionMethod: "customer_otp",
+      createdAt: FieldValue.serverTimestamp()
+    });
+    return "completed";
+  });
+
+  if (result === "missing") throw new HttpsError("failed-precondition", "Customer-এর নতুন OTP প্রয়োজন।");
+  if (result === "not_assigned") throw new HttpsError("permission-denied", "এই Food Delivery আপনার নামে নয়।");
+  if (result === "wrong_status") throw new HttpsError("failed-precondition", "Food Order Pickup করা হয়নি বা গ্রহণ করা হয়নি।");
+  if (result === "expired") throw new HttpsError("deadline-exceeded", "OTP-এর মেয়াদ শেষ। Customer-এর কাছ থেকে নতুন OTP নিন।");
+  if (result === "locked") throw new HttpsError("permission-denied", "৫ বার ভুল OTP দেওয়ায় কোড বাতিল হয়েছে। Customer নতুন OTP নিতে পারবেন।");
+  if (result === "invalid_otp") throw new HttpsError("permission-denied", "OTP সঠিক নয়।");
+  return { success: true, orderId, status: "delivered", completionMethod: "customer_otp" };
+});
 
 /**
  * ADMIN CONTROL: Only the existing Super Admin (legacy admin custom claim)
