@@ -98,7 +98,7 @@ async function main() {
 
   const ownOtp = await call("createFoodDeliveryOtp", customerToken, { orderId: "food-otp-valid-order" });
   assert.equal(ownOtp.status, 200, JSON.stringify(ownOtp.body));
-  assert.match(ownOtp.body.result?.otp || "", /^\\d{6}$/);
+  assert.match(ownOtp.body.result?.otp || "", /^\d{6}$/);
   const outsiderOtp = await call("createFoodDeliveryOtp", outsiderToken, { orderId: "food-otp-valid-order" });
   assert.equal(outsiderOtp.status, 403);
   const noOtpDelivered = await call("updateFoodDeliveryStatus", foodRiderToken, { orderId: "food-otp-valid-order", status: "delivered" });
