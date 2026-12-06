@@ -65,6 +65,12 @@ before(async () => {
     await setDoc(doc(db, "platformSettings", "rideOperations"), { gpsEnabled: true });
     await setDoc(doc(db, "platformOffers", "offer-1"), { active: true, title: "Offer" });
     await setDoc(doc(db, "adminAuditLogs", "log-1"), { actorUid: "super-admin" });
+    await setDoc(doc(db, "securityRestrictions", "restricted-customer"), {
+      status: "restricted", reason: "Suspicious repeated activity", updatedAt: new Date()
+    });
+    await setDoc(doc(db, "securityReviewTickets", "appeal-restricted-customer"), {
+      customerUid: "restricted-customer", status: "pending", assignedSupportUid: null
+    });
   });
   for (const [role, uid] of [
     ["ride", "ride-user"], ["food", "food-user"], ["food_rider", "food-rider-user"],
@@ -761,5 +767,32 @@ test("Only Super Admin can directly adjust Merchant and Food Rider wallet balanc
   }));
   await assertSucceeds(updateDoc(doc(superDb, "foodRiderWallets", "food-rider-1"), {
     balance: 76, updatedAt: serverTimestamp()
+  }));
+});
+
+
+test("Restricted customer is blocked from direct Firestore app reads and writes but can read restriction status and own appeal", async () => {
+  const restricted = env.authenticatedContext("restricted-customer").firestore();
+
+  // The restricted user must be able to see the reason and track the appeal.
+  const restriction = await assertSucceeds(getDoc(doc(restricted, "securityRestrictions", "restricted-customer")));
+  assert.equal(restriction.data().status, "restricted");
+  await assertSucceeds(getDoc(doc(restricted, "securityReviewTickets", "appeal-restricted-customer")));
+
+  // Ordinary application paths are denied even when the user owns the record.
+  await assertFails(getDoc(doc(restricted, "rideBookings", "ride-order-1")));
+  await assertFails(getDoc(doc(restricted, "customerInbox", "restricted-customer", "messages", "any-message")));
+  await assertFails(getDoc(doc(restricted, "userPreferences", "restricted-customer", "apps", "customer")));
+  await assertFails(setDoc(doc(restricted, "userPreferences", "restricted-customer", "apps", "customer"), {
+    uid: "restricted-customer", app: "customer", language: "bn", country: "BD",
+    currency: "BDT", updatedAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(restricted, "customerInbox", "restricted-customer", "messages", "blocked-message"), {
+    senderUid: "restricted-customer", senderRole: "customer", body: "Hello",
+    read: false, createdAt: serverTimestamp()
+  }));
+  // Appeal records remain server-managed; direct client forgery is denied.
+  await assertFails(setDoc(doc(restricted, "securityReviewTickets", "forged-appeal"), {
+    customerUid: "restricted-customer", status: "pending"
   }));
 });
