@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceRequest;
@@ -42,7 +43,12 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Best-effort Android protection: block screenshots and screen capture for this app window.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         webView = new WebView(this);
+        // Reduce casual copying through WebView long-press selection/context menus.
+        webView.setLongClickable(false);
+        webView.setOnLongClickListener(view -> true);
         setContentView(webView);
 
         WebSettings settings = webView.getSettings();
