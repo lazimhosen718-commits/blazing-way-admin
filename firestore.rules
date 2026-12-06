@@ -15,7 +15,9 @@ service cloud.firestore {
     function signedIn() {
       let restrictionPath = /databases/$(database)/documents/securityRestrictions/$(request.auth.uid);
       return authenticated()
-        && (!exists(restrictionPath) || get(restrictionPath).data.status != 'restricted');
+        // The fixed Super Admin identity is never locked out by customer risk restrictions.
+        && (request.auth.uid == 'fINwRzYnqVUy6to1ZBvHzvACyqm1'
+          || !exists(restrictionPath) || get(restrictionPath).data.status != 'restricted');
     }
 
     // Super Admin bootstrap: this UID belongs to lazimhosen01731@gmail.com.
