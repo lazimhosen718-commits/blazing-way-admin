@@ -249,8 +249,15 @@ test("Customer cannot read another customer's Inbox message", async () => {
 });
 
 test("Unassigned Parcel Rider cannot read a pending Parcel order", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "parcelOrders", "unassigned-pending-order"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
+      countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core", serviceKey: "parcel",
+      customerId: "customer-2", assignedRiderId: null, status: "pending"
+    });
+  });
   const db = env.authenticatedContext("parcel-rider-1").firestore();
-  await assertFails(getDoc(doc(db, "parcelOrders", "parcel-order-1")));
+  await assertFails(getDoc(doc(db, "parcelOrders", "unassigned-pending-order")));
 });
 
 test("Parcel Admin cannot read Food wallet ledger", async () => {
