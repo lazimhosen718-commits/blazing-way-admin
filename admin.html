@@ -804,6 +804,7 @@ onAuthStateChanged(auth,async user=>{
  if(stopPresence)stopPresence();
  if(stopBookings)stopBookings();
  if(stopPayments)stopPayments();
+ if(stopWithdrawals)stopWithdrawals();
  if(stopDeposits)stopDeposits();
  if(stopFoodCustomers)stopFoodCustomers();
  if(stopMerchants)stopMerchants();
@@ -814,6 +815,8 @@ onAuthStateChanged(auth,async user=>{
  if(stopFoodLedger)stopFoodLedger();
 
  stopApplications=stopPresence=stopBookings=stopPayments=stopDeposits=null;
+ stopWithdrawals=null;
+ latestWithdrawalDocs=[];
  stopFoodCustomers=stopMerchants=stopFoodRiders=stopFoodOrders=null;
  stopMerchantWallets=stopFoodRiderWallets=stopFoodLedger=null;
  if(stopAdminAccounts)stopAdminAccounts();
