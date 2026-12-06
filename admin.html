@@ -765,7 +765,11 @@ function loadAdminAccounts(){
 }
 
 function setCardVisible(id,visible){
- const node=$(id);if(node)node.style.display=visible?"":"none";
+ const node=$(id);
+ if(!node)return;
+ // The dashboard has a stylesheet-level display:none, so clearing the
+ // inline style does not reveal it. Explicitly restore its block layout.
+ node.style.display=visible?(id==="dashboard"?"block":""):"none";
 }
 function applyAdminRoleVisibility(){
  const ride=currentIsSuperAdmin||currentAdminRoles.includes("ride");
