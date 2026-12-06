@@ -102,6 +102,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <div id="adminCustomerMessages">Scoped Support Ticket Dashboard সংযোগ যাচাইাধীন। নিরাপত্তার কারণে পুরোনো Inbox access বন্ধ থাকবে।</div>
 </div>
 
+<div class="card" id="securityReviewAdminCard" style="display:none">
+ <h2>🛡️ Security Review — Customer Appeals</h2>
+ <p class="small">শুধু Super Admin সব Pending Appeal দেখবেন ও Support প্রতিনিধি Assign করবেন। Support Admin শুধু নিজের কাছে Assign করা Ticket Review করতে পারবেন। VPN/বিদেশি IP একা Restriction-এর কারণ নয়।</p>
+ <div id="securityReviewQueue">Review Queue লোড হচ্ছে...</div>
+</div>
+
 <div class="grid">
 
 <div class="card" id="driverApplicationsSummary">
@@ -793,6 +799,63 @@ function applyAdminRoleVisibility(){
  if(welcome)welcome.textContent=currentIsSuperAdmin?"স্বাগতম, Super Admin!":"স্বাগতম, Service Admin!";
 }
 
+
+let stopSecurityReviewQueue=null;
+let stopSecurityReviewAdmins=null;
+let activeSecuritySupportAdmins=[];
+function loadSecurityReviewQueue(){
+ if(stopSecurityReviewQueue)stopSecurityReviewQueue();
+ if(stopSecurityReviewAdmins)stopSecurityReviewAdmins();
+ const card=$("securityReviewAdminCard"),box=$("securityReviewQueue");
+ const canReview=currentIsSuperAdmin||currentAdminRoles.includes("support");
+ card.style.display=canReview?"block":"none";
+ if(!canReview)return;
+ box.textContent="Security Appeal লোড হচ্ছে...";
+ const render=docs=>{
+  box.replaceChildren();
+  if(!docs.length){box.textContent="এখনো কোনো Pending Security Appeal নেই।";return;}
+  docs.forEach(ticketDoc=>{
+   const ticket=ticketDoc.data(),ticketId=ticketDoc.id;
+   const row=document.createElement("section");row.className="application";
+   const heading=document.createElement("strong");heading.textContent="Appeal: "+ticketId;
+   const detail=document.createElement("p");
+   detail.textContent="Customer UID: "+(ticket.customerUid||"")+" | Status: "+(ticket.status||"pending")+" | Assigned: "+(ticket.assignedSupportUid||"নির্ধারিত নয়");
+   const reason=document.createElement("p");reason.textContent="Customer-এর বক্তব্য: "+(ticket.reason||"");
+   row.append(heading,detail,reason);
+   if(currentIsSuperAdmin&&!ticket.assignedSupportUid){
+    const select=document.createElement("select");
+    select.setAttribute("aria-label","Support প্রতিনিধি নির্বাচন");
+    const empty=document.createElement("option");empty.value="";empty.textContent="Support প্রতিনিধি নির্বাচন";select.append(empty);
+    activeSecuritySupportAdmins.forEach(admin=>{
+     const option=document.createElement("option");option.value=admin.uid;option.textContent=(admin.name||admin.email||admin.uid)+" — "+admin.uid;select.append(option);
+    });
+    const assign=document.createElement("button");assign.className="assignBtn";assign.textContent="Assign করুন";
+    assign.onclick=async()=>{if(!select.value){alert("সক্রিয় Support প্রতিনিধি নির্বাচন করুন।");return;}assign.disabled=true;try{await httpsCallable(functions,"assignSecurityReviewRequest")({ticketId,supportUid:select.value});}catch(e){alert("Assign হয়নি: "+(e.message||e.code));}finally{assign.disabled=false;}};
+    row.append(select,assign);
+   }
+   if(currentIsSuperAdmin||(ticket.assignedSupportUid===auth.currentUser?.uid)){
+    const note=document.createElement("textarea");note.maxLength=1000;note.placeholder="Review-এর কারণ/নোট (কমপক্ষে ২ অক্ষর)";
+    const actions=document.createElement("div");
+    [["restore","অ্যাকাউন্ট চালু করুন"],["monitor","Monitoring-এ রাখুন"],["keep_restricted","Restriction বহাল রাখুন"]].forEach(([decision,label])=>{
+     const button=document.createElement("button");button.textContent=label;button.className=decision==="keep_restricted"?"rejectBtn":"approveBtn";
+     button.onclick=async()=>{if(note.value.trim().length<2){alert("Review নোট লিখুন।");return;}button.disabled=true;try{await httpsCallable(functions,"reviewSecurityReviewRequest")({ticketId,decision,note:note.value.trim()});alert("Security Review সংরক্ষিত হয়েছে।");}catch(e){alert("Review হয়নি: "+(e.message||e.code));}finally{button.disabled=false;}};
+     actions.append(button);
+    });
+    row.append(note,actions);
+   }
+   box.append(row);
+  });
+ };
+ if(currentIsSuperAdmin){
+  stopSecurityReviewAdmins=onSnapshot(query(collection(db,"adminAccounts"),where("role","==","support"),where("status","==","active")),snap=>{
+   activeSecuritySupportAdmins=snap.docs.map(d=>({uid:d.id,...d.data()}));
+  },err=>{console.warn("Support roster unavailable",err.code);});
+  stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Appeal Queue পড়া যায়নি: "+(err.code||err.message);});
+ }else{
+  stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("assignedSupportUid","==",auth.currentUser.uid),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Assigned Appeal পড়া যায়নি: "+(err.code||err.message);});
+ }
+}
+
 // AUTH CHECK
 onAuthStateChanged(auth,async user=>{
 
@@ -802,6 +865,10 @@ onAuthStateChanged(auth,async user=>{
  if(stopBusinessOrders)stopBusinessOrders();
  stopParcelRiders=stopParcelOrders=stopBusinessOrders=null;
  if(stopSuperAdminSupportTickets)stopSuperAdminSupportTickets();
+ if(stopSecurityReviewQueue)stopSecurityReviewQueue();
+ if(stopSecurityReviewAdmins)stopSecurityReviewAdmins();
+ stopSecurityReviewQueue=stopSecurityReviewAdmins=null;
+ activeSecuritySupportAdmins=[];
  if(stopApplications)stopApplications();
  if(stopPresence)stopPresence();
  if(stopBookings)stopBookings();
@@ -896,10 +963,11 @@ onAuthStateChanged(auth,async user=>{
     setCardVisible("customerCommunicationAdmin",true);
     loadCustomerCommunicationAdmin();
     loadSuperAdminSupportTickets();
+    loadSecurityReviewQueue();
    }else{
     setCardVisible("customerCommunicationAdmin",false);
     // Only Support Admins may subscribe to the scoped Support Ticket collection.
-    if(currentAdminRoles.includes("support"))loadScopedSupportTickets();
+    if(currentAdminRoles.includes("support")){loadScopedSupportTickets();loadSecurityReviewQueue();}
    }
   }else{
    await signOut(auth);
