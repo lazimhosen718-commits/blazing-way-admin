@@ -425,6 +425,17 @@ async function main() {
     totalDebited: 100, method: "bkash", accountNumber: "01700000001",
     status: "pending", createdAt: FieldValue.serverTimestamp()
   });
+  await db.collection("withdrawalRequests").doc("withdrawal-passenger-unsupported").set({
+    userId: CUSTOMER_UID, walletType: "passenger", amount: 50, fee: 5,
+    totalDebited: 55, method: "bkash", accountNumber: "01700000003",
+    status: "pending", createdAt: FieldValue.serverTimestamp()
+  });
+  const unsupportedPassengerReview = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "withdrawal-passenger-unsupported", decision: "paid", payoutReference: "EXT-PAYOUT-PASSENGER"
+  });
+  assert.equal(unsupportedPassengerReview.status, 400);
+  assert.equal(unsupportedPassengerReview.body.error?.status, "FAILED_PRECONDITION");
+
   const deniedWithdrawalReview = await call("reviewDriverWithdrawal", otherToken, {
     requestId: "withdrawal-paid-1", decision: "paid", payoutReference: "EXT-PAYOUT-001"
   });
