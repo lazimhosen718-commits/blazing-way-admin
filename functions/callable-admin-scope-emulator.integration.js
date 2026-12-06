@@ -876,8 +876,9 @@ async function main() {
     .where("action", "==", "global_platform_control_updated").get();
   assert.equal(globalControlAudits.size, 2);
   assert.ok(globalControlAudits.docs.every(doc => doc.data().actorUid === SUPER_ADMIN_UID));
-  assert.equal(globalControlAudits.docs.find(doc => doc.data().previous?.emergencyStop === false)
-    ?.data().values.emergencyStop, true);
+  assert.ok(globalControlAudits.docs.some(doc =>
+    doc.data().previous?.emergencyStop === false && doc.data().values?.emergencyStop === true),
+    "expected an audit entry recording emergencyStop false -> true");
 
   console.log("Callable Admin Scope Emulator: PASS");
 }
