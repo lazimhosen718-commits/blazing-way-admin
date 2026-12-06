@@ -10,15 +10,10 @@ on:
       - 'tests/browser/**'
       - 'playwright.config.js'
       - '.github/workflows/validate-admin-browser.yml'
-  push:
-    branches: [security/market-scope-enforcement]
-    paths:
-      - 'admin.html'
-      - 'firestore.rules'
-      - 'functions/**'
-      - 'tests/browser/**'
-      - 'playwright.config.js'
-      - '.github/workflows/validate-admin-browser.yml'
+
+concurrency:
+  group: admin-browser-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
