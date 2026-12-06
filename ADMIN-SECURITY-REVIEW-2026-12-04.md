@@ -224,3 +224,14 @@ The Android changes have been committed to the Draft PR. They still require succ
 - Role restrictions must be enforced by Firestore Rules and trusted Cloud Functions, not by hiding UI controls alone. Customer, Driver, Food Rider, Parcel Rider, Merchant, and Admin actions require role-specific allow/deny tests before production release.
 
 **Operational status:** no Firebase Rules/Functions deployment, VPN/IP blocking, App Check enforcement, PR merge, or production release was performed.
+
+
+## Risk-based Security Review workflow (2026-12-06)
+
+- VPN, foreign-country IP and paid/mobile carrier networks are not standalone abuse indicators and must not trigger an automatic restriction.
+- A server-managed `securityRestrictions/{uid}` record is checked by authenticated Cloud Functions. A `restricted` account is denied normal callable actions; the security appeal callable remains available.
+- Customers can submit a private `securityReviewTickets` appeal. Super Admin can assign it to an active Support Admin. Only the customer, Super Admin and specifically assigned Support Admin can read the ticket; client-side writes are denied by Firestore Rules.
+- Support Admin review decisions are allowlisted: restore, keep restricted, or monitor. Every restriction, assignment and review is audit logged.
+- Current risk scoring helper is a policy/unit-test scaffold only. It intentionally ignores VPN/foreign-IP/paid-network flags. It is NOT yet wired to trusted IP reputation, App Check attestation, rate-limit telemetry, automated risk scoring or a customer-facing UI.
+- The callable restriction gate does not by itself block direct Firestore writes or every external endpoint. Those require separate Firestore Rules integration and complete endpoint coverage.
+- No Firebase deployment, App Check enforcement, IP blocking, automatic restriction or production customer-support rollout has been performed. Validate all emulator workflows and implement UI before launch.
