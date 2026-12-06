@@ -1028,7 +1028,9 @@ async function loadFoodOrders(){
  snap.forEach(d=>{const x=d.data(),el=document.createElement("div");el.className="booking-item";
  const h=document.createElement("b");h.textContent=(x.merchantName||"Merchant")+" — ৳"+x.subtotal;
  const p=document.createElement("p");p.textContent="Order: "+d.id+" | Status: "+x.status+" | "+(x.items||[]).map(i=>i.itemName+" × "+i.quantity).join(", ");
- el.append(h,p);box.append(el);});
+ el.append(h,p);
+ if(x.status==="picked_up"&&x.riderId&&x.riderAcceptedAt){const otpBtn=document.createElement("button");otpBtn.type="button";otpBtn.textContent="Delivery OTP নিন";otpBtn.onclick=async()=>{otpBtn.disabled=true;try{const result=await httpsCallable(functions,"createFoodDeliveryOtp")({orderId:d.id});const code=String(result.data.otp||"");const note=document.createElement("p");note.textContent="আপনার Delivery OTP: "+code+" (১০ মিনিটের মধ্যে খাবার হাতে পাওয়ার পর Rider-কে দিন।)";note.setAttribute("role","status");el.append(note);otpBtn.textContent="OTP তৈরি হয়েছে";}catch(error){otpBtn.disabled=false;foodSay(error.message||"OTP নেওয়া যায়নি।");}};el.append(otpBtn);}
+ box.append(el);});
  }catch(e){box.textContent="অর্ডার লোড করা যায়নি: "+e.message;}
 }
 document.getElementById("foodBackBtn").onclick=()=>{
