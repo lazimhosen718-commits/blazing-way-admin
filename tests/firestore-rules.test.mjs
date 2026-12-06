@@ -678,6 +678,7 @@ test("Ride, Food, Food Rider, Parcel and Support Admin queries require exact mar
     where("marketMetadataSource", "==", "server_registry"),
     where("countryCode", "==", "BD"),
     where(serviceField, "==", serviceKey),
+    ...(serviceField === "deliveryServiceKey" ? [where("serviceKey", "==", "food")] : []),
     where("serviceAreaId", "==", "dhaka-core")
   ];
 
