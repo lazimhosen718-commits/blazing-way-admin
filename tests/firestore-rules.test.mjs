@@ -142,6 +142,53 @@ test("Food Admin and Food Rider Admin are restricted to their distinct service k
 test("Service Admin cannot create or change another Admin account", async () => {
   await assertFails(setDoc(doc(dbByRole.ride, "adminAccounts", "new-admin"), { role: "food", status: "active" }));
 });
+test("Ride Admin may assign an approved driver only on an in-scope Ride booking", async () => {
+  await assertSucceeds(updateDoc(doc(dbByRole.ride, "rideBookings", "ride-order-1"), {
+    status: "accepted", driverId: "driver-1", assignedAt: serverTimestamp()
+  }));
+});
+
+test("Ride Admin cannot rewrite passenger or fare fields", async () => {
+  await assertFails(updateDoc(doc(dbByRole.ride, "rideBookings", "ride-order-1"), {
+    passengerId: "attacker", fare: 1
+  }));
+});
+
+test("Food and Food Rider Admin browser writes to Food orders are denied; trusted callables own mutations", async () => {
+  await assertFails(updateDoc(doc(dbByRole.food, "foodOrders", "food-order-1"), { status: "accepted" }));
+  await assertFails(updateDoc(doc(dbByRole.food_rider, "foodOrders", "food-rider-order-1"), { status: "accepted" }));
+});
+
+test("Parcel Admin may assign an approved Parcel Rider within scope", async () => {
+  await assertSucceeds(updateDoc(doc(dbByRole.parcel, "parcelOrders", "parcel-order-1"), {
+    assignedRiderId: "parcel-rider-1", status: "assigned", assignedAt: serverTimestamp()
+  }));
+});
+
+test("Parcel Admin cannot rewrite customer or delivery address fields", async () => {
+  await assertFails(updateDoc(doc(dbByRole.parcel, "parcelOrders", "parcel-order-1"), {
+    customerId: "attacker", deliveryAddress: "attacker address"
+  }));
+});
+
+test("Support and System Admin cannot mutate operational orders", async () => {
+  await assertFails(updateDoc(doc(dbByRole.support, "parcelOrders", "parcel-order-1"), { status: "assigned" }));
+  await assertFails(updateDoc(doc(dbByRole.system, "parcelOrders", "parcel-order-1"), { status: "assigned" }));
+});
+
+test("Parcel Admin cannot assign an order outside its market scope", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "parcelOrders", "outside-write"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", countryCode: "BD",
+      serviceKey: "parcel", serviceAreaId: "outside-area", customerId: "customer-2",
+      assignedRiderId: null, status: "pending"
+    });
+  });
+  await assertFails(updateDoc(doc(dbByRole.parcel, "parcelOrders", "outside-write"), {
+    assignedRiderId: "parcel-rider-1", status: "assigned", assignedAt: serverTimestamp()
+  }));
+});
+
 test("Service Admin cannot read private Ride commission settings", async () => {
   await assertFails(getDoc(doc(dbByRole.ride, "platformSettings", "rideCommission")));
 });
