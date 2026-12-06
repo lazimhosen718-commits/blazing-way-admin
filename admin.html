@@ -803,6 +803,7 @@ function applyAdminRoleVisibility(){
 let stopSecurityReviewQueue=null;
 let stopSecurityReviewAdmins=null;
 let activeSecuritySupportAdmins=[];
+let latestSecurityReviewDocs=[];
 function loadSecurityReviewQueue(){
  if(stopSecurityReviewQueue)stopSecurityReviewQueue();
  if(stopSecurityReviewAdmins)stopSecurityReviewAdmins();
@@ -812,6 +813,7 @@ function loadSecurityReviewQueue(){
  if(!canReview)return;
  box.textContent="Security Appeal লোড হচ্ছে...";
  const render=docs=>{
+  latestSecurityReviewDocs=docs;
   box.replaceChildren();
   if(!docs.length){box.textContent="এখনো কোনো Pending Security Appeal নেই।";return;}
   docs.forEach(ticketDoc=>{
@@ -849,6 +851,7 @@ function loadSecurityReviewQueue(){
  if(currentIsSuperAdmin){
   stopSecurityReviewAdmins=onSnapshot(query(collection(db,"adminAccounts"),where("role","==","support"),where("status","==","active")),snap=>{
    activeSecuritySupportAdmins=snap.docs.map(d=>({uid:d.id,...d.data()}));
+   if(latestSecurityReviewDocs.length)render(latestSecurityReviewDocs);
   },err=>{console.warn("Support roster unavailable",err.code);});
   stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Appeal Queue পড়া যায়নি: "+(err.code||err.message);});
  }else{
@@ -869,6 +872,7 @@ onAuthStateChanged(auth,async user=>{
  if(stopSecurityReviewAdmins)stopSecurityReviewAdmins();
  stopSecurityReviewQueue=stopSecurityReviewAdmins=null;
  activeSecuritySupportAdmins=[];
+ latestSecurityReviewDocs=[];
  if(stopApplications)stopApplications();
  if(stopPresence)stopPresence();
  if(stopBookings)stopBookings();
