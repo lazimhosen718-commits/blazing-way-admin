@@ -1717,7 +1717,7 @@ function loadDriverWithdrawalRequests(){
  if(!currentIsSuperAdmin){area.textContent="শুধু Super Admin এই তালিকা দেখতে পারবেন।";return;}
  area.textContent="Withdrawal Request লোড হচ্ছে...";
  stopWithdrawals=onSnapshot(collection(db,"withdrawalRequests"),snapshot=>{
-  latestWithdrawalDocs=snapshot.docs.filter(x=>x.data()?.walletType==="driver");
+  latestWithdrawalDocs=snapshot.docs.filter(x=>["driver","passenger"].includes(x.data()?.walletType));
   renderDriverWithdrawalRequests();
  },error=>{
   console.error("Driver withdrawals:",error);
@@ -1731,16 +1731,17 @@ function renderDriverWithdrawalRequests(){
  const docs=[...latestWithdrawalDocs].sort((a,b)=>
   (b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0)
  );
- if(!docs.length){area.textContent="কোনো Driver Withdrawal Request নেই।";return;}
+ if(!docs.length){area.textContent="কোনো Passenger বা Driver Withdrawal Request নেই।";return;}
  docs.forEach(item=>{
   const d=item.data();
   const card=document.createElement("div");card.className="paymentCard";
-  const h=document.createElement("h3");h.textContent="Driver Withdrawal — ৳"+money(d.amount);
+  const walletLabel=d.walletType==="driver"?"Driver":"Passenger";
+   const h=document.createElement("h3");h.textContent=walletLabel+" Withdrawal — ৳"+money(d.amount);
   const status=document.createElement("p");status.textContent="অবস্থা: "+(d.status||"unknown");
   status.className=d.status==="paid"?"approved":d.status==="pending"?"pending":"rejected";
   function line(k,v){const p=document.createElement("p");p.textContent=k+": "+String(v??"—");return p;}
   const date=d.createdAt?.toDate?d.createdAt.toDate().toLocaleString("bn-BD"):"সময় পাওয়া যায়নি";
-  card.append(h,line("Request ID",item.id),line("Driver UID",d.userId),line("Amount","৳"+money(d.amount)),
+  card.append(h,line("Request ID",item.id),line(walletLabel+" UID",d.userId),line("Amount","৳"+money(d.amount)),
    line("আগে Wallet থেকে কাটা","৳"+money(d.totalDebited)),line("Payment Method",d.method),
    line("Account",d.accountNumber),line("Request time",date),status);
   if(d.status==="paid")card.appendChild(line("Payout Reference",d.payoutReference||"—"));
@@ -1764,7 +1765,7 @@ async function reviewDriverWithdrawal(requestId,decision,paidButton,rejectButton
  if(decision==="paid"){
   payoutReference=prompt("External payout-এর Transaction/Bank Reference দিন (টাকা পাঠানো সম্পন্ন হওয়ার পর):")||"";
   if(payoutReference.trim().length<2){alert("সঠিক payout reference ছাড়া Paid করা যাবে না।");return;}
- }else if(!confirm("এই Request Reject করলে ৳"+money(item.data().totalDebited)+" Driver Wallet-এ ফেরত যাবে। নিশ্চিত?"))return;
+ }else if(!confirm("এই Request Reject করলে ৳"+money(item.data().totalDebited)+" সংশ্লিষ্ট Wallet-এ ফেরত যাবে। নিশ্চিত?"))return;
  paidButton.disabled=true;rejectButton.disabled=true;
  $("driverWithdrawalMessage").textContent="Withdrawal Request আপডেট হচ্ছে...";
  try{
