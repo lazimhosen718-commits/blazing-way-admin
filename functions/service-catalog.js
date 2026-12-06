@@ -28,7 +28,13 @@ const ROLE_SERVICE_KEYS = Object.freeze({
     "emergency_grocery",
     "emergency_products"
   ],
-  support: ["customer_support"],
+  // Support Admins are scoped to the underlying service categories they handle.
+  // This lets a Support account serve tickets for rides, food, parcel and delivery
+  // without granting it operational permissions in those divisions.
+  support: [
+    "bike_ride", "car_ride", "food", "food_delivery", "parcel", "business_delivery",
+    "emergency_medicine", "emergency_grocery", "emergency_products"
+  ],
   system: ["system"]
 });
 

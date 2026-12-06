@@ -337,7 +337,7 @@ button{border-radius:14px}
 <!-- PARCEL & BUSINESS DELIVERY -->
 <section class="card" id="parcelSection" style="display:none">
  <h2>📦 Parcel Delivery</h2>
- <p class="small">ব্যক্তিগত পার্সেল পাঠানোর বুকিং। Pickup ও Delivery তথ্য দিন।</p>
+ <p class="small">ব্যক্তিগত পার্সেল পাঠানোর বুকিং। Pickup ও Delivery তথ্য দিন। বুকিংয়ের সময় Pickup GPS দিয়ে সার্ভার Area যাচাই করবে।</p>
  <button type="button" id="parcelBackBtn" style="background:#475569">Home-এ ফিরুন</button>
  <label>Pickup Address</label><input id="parcelPickup" placeholder="যেখান থেকে পার্সেল নেওয়া হবে">
  <label>Delivery Address</label><input id="parcelDrop" placeholder="যেখানে পৌঁছে দিতে হবে">
@@ -641,28 +641,39 @@ function renderDeliveryOrders(queryRef,boxId,label){
   });
  },err=>{box.textContent="বুকিং লোড হয়নি: "+err.code;});
 }
+async function getVerifiedPickupGps(){
+ if(!navigator.geolocation)throw new Error("এই ডিভাইসে GPS পাওয়া যাচ্ছে না।");
+ return new Promise((resolve,reject)=>{
+  navigator.geolocation.getCurrentPosition(
+   pos=>resolve({pickupLat:pos.coords.latitude,pickupLng:pos.coords.longitude}),
+   err=>reject(new Error("Pickup GPS পাওয়া যায়নি। Location Permission চালু করে আবার চেষ্টা করুন।")),
+   {enableHighAccuracy:true,maximumAge:15000,timeout:15000}
+  );
+ });
+}
 async function submitParcelBooking(){
  const user=auth.currentUser;if(!user){parcelMsg("parcelMessage","প্রথমে Customer Login করুন।");return;}
  const pickup=document.getElementById("parcelPickup").value.trim(),drop=document.getElementById("parcelDrop").value.trim();
  const receiver=document.getElementById("parcelReceiver").value.trim(),phone=document.getElementById("parcelReceiverPhone").value.trim(),description=document.getElementById("parcelDescription").value.trim();
  if(pickup.length<4||drop.length<4||receiver.length<2||!/^01[3-9][0-9]{8}$/.test(phone)||description.length<2){parcelMsg("parcelMessage","সব তথ্য সঠিকভাবে পূরণ করুন।");return;}
- const b=document.getElementById("parcelBookBtn");b.disabled=true;
+ const b=document.getElementById("parcelBookBtn");b.disabled=true;parcelMsg("parcelMessage","GPS ও সার্ভিস Area যাচাই করা হচ্ছে...");
  try{
-  const profile=(await getDoc(doc(db,"passengerProfiles",user.uid))).data()||{};
-  const ref=await addDoc(collection(db,"parcelOrders"),{customerId:user.uid,customerName:profile.fullName||user.displayName||"Customer",customerPhone:profile.phone||"",pickupAddress:pickup,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
-  parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+ref.id,true);
+  const gps=await getVerifiedPickupGps();
+  const result=await httpsCallable(functions,"placeParcelOrder")({...gps,pickupAddress:pickup,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description});
+  parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+result.data.orderId,true);
   ["parcelPickup","parcelDrop","parcelReceiver","parcelReceiverPhone","parcelDescription"].forEach(id=>document.getElementById(id).value="");
- }catch(e){parcelMsg("parcelMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
+ }catch(e){parcelMsg("parcelMessage","বুকিং হয়নি: "+(e.message||e.code));}finally{b.disabled=false;}
 }
 async function submitBusinessBooking(){
  const user=auth.currentUser;if(!user){parcelMsg("businessMessage","প্রথমে Customer Login করুন।");return;}
  const business=document.getElementById("businessName").value.trim(),contact=document.getElementById("businessContact").value.trim(),phone=document.getElementById("businessPhone").value.trim(),pickup=document.getElementById("businessPickup").value.trim(),drop=document.getElementById("businessDrop").value.trim(),description=document.getElementById("businessDescription").value.trim();
  if(business.length<2||contact.length<2||!/^01[3-9][0-9]{8}$/.test(phone)||pickup.length<4||drop.length<4||description.length<2){parcelMsg("businessMessage","সব তথ্য সঠিকভাবে পূরণ করুন।");return;}
- const b=document.getElementById("businessBookBtn");b.disabled=true;
+ const b=document.getElementById("businessBookBtn");b.disabled=true;parcelMsg("businessMessage","GPS ও সার্ভিস Area যাচাই করা হচ্ছে...");
  try{
-  const ref=await addDoc(collection(db,"businessDeliveryOrders"),{customerId:user.uid,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,deliveryAddress:drop,productDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
-  parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+ref.id,true);
- }catch(e){parcelMsg("businessMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
+  const gps=await getVerifiedPickupGps();
+  const result=await httpsCallable(functions,"placeBusinessDeliveryOrder")({...gps,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,deliveryAddress:drop,productDescription:description});
+  parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+result.data.orderId,true);
+ }catch(e){parcelMsg("businessMessage","বুকিং হয়নি: "+(e.message||e.code));}finally{b.disabled=false;}
 }
 document.getElementById("parcelBookBtn").addEventListener("click",submitParcelBooking);
 document.getElementById("businessBookBtn").addEventListener("click",submitBusinessBooking);
@@ -1017,7 +1028,9 @@ async function loadFoodOrders(){
  snap.forEach(d=>{const x=d.data(),el=document.createElement("div");el.className="booking-item";
  const h=document.createElement("b");h.textContent=(x.merchantName||"Merchant")+" — ৳"+x.subtotal;
  const p=document.createElement("p");p.textContent="Order: "+d.id+" | Status: "+x.status+" | "+(x.items||[]).map(i=>i.itemName+" × "+i.quantity).join(", ");
- el.append(h,p);box.append(el);});
+ el.append(h,p);
+ if(x.status==="picked_up"&&x.riderId&&x.riderAcceptedAt){const otpBtn=document.createElement("button");otpBtn.type="button";otpBtn.textContent="Delivery OTP নিন";otpBtn.onclick=async()=>{otpBtn.disabled=true;try{const result=await httpsCallable(functions,"createFoodDeliveryOtp")({orderId:d.id});const code=String(result.data.otp||"");const note=document.createElement("p");note.textContent="আপনার Delivery OTP: "+code+" (১০ মিনিটের মধ্যে খাবার হাতে পাওয়ার পর Rider-কে দিন।)";note.setAttribute("role","status");el.append(note);otpBtn.textContent="OTP তৈরি হয়েছে";}catch(error){otpBtn.disabled=false;foodSay(error.message||"OTP নেওয়া যায়নি।");}};el.append(otpBtn);}
+ box.append(el);});
  }catch(e){box.textContent="অর্ডার লোড করা যায়নি: "+e.message;}
 }
 document.getElementById("foodBackBtn").onclick=()=>{
@@ -1185,52 +1198,38 @@ bookingBtn.addEventListener("click",async()=>{
   await buildRideRoute();
   result=calculateFare();
   let pickupGps = currentRoute?.pickup || currentGps;
-  if (!pickupGps && navigator.geolocation && window.confirm("বর্তমান GPS-কে Pickup হিসেবে ব্যবহার করতে চান? OK চাপুন।")) {
-   try {
-    pickupGps = await new Promise((resolve, reject) => {
-     navigator.geolocation.getCurrentPosition(
-      pos => resolve({lat:pos.coords.latitude,lng:pos.coords.longitude}),
-      reject,
-      {enableHighAccuracy:true,maximumAge:30000,timeout:10000}
-     );
-    });
-    currentGps=pickupGps;
-   } catch (gpsError) {
-    console.warn("Pickup GPS unavailable; dispatch will use fallback mode.",gpsError);
-   }
+  if (!pickupGps) {
+   if (!navigator.geolocation) throw new Error("এই ডিভাইসে GPS পাওয়া যাচ্ছে না। Ride বুক করতে Pickup GPS প্রয়োজন।");
+   pickupGps = await new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+     pos => resolve({lat:pos.coords.latitude,lng:pos.coords.longitude}),
+     () => reject(new Error("Pickup GPS পাওয়া যায়নি। Location Permission চালু করে আবার চেষ্টা করুন।")),
+     {enableHighAccuracy:true,maximumAge:15000,timeout:15000}
+    );
+   });
+   currentGps=pickupGps;
   }
 
-  const bookingData={
-   passengerId:auth.currentUser.uid,
-   pickup:pickup,
-   destination:destination,
-   vehicleType:result.vehicle,
-   distanceKm:result.distance,
-   estimatedFare:result.total,
-   ...(pickupGps ? {pickupLat:pickupGps.lat,pickupLng:pickupGps.lng} : {}),
-   ...(currentRoute?.destination ? {destinationLat:currentRoute.destination.lat,destinationLng:currentRoute.destination.lng} : {}),
-   routeDistanceKm:result.distance,
-   status:"pending",
-   createdAt:serverTimestamp()
-  };
-
-  const bookingRef=await addDoc(
-   collection(db,"rideBookings"),
-   bookingData
-  );
+  const createRide=httpsCallable(functions,"createRideBooking");
+  const created=await createRide({
+   pickup, destination, vehicleType:result.vehicle, distanceKm:result.distance,
+   estimatedFare:result.total, pickupLat:pickupGps.lat, pickupLng:pickupGps.lng,
+   ...(currentRoute?.destination ? {destinationLat:currentRoute.destination.lat,destinationLng:currentRoute.destination.lng} : {})
+  });
+  const bookingId=created.data.rideId;
 
   bookingMessage.style.color="#8a5a00";
   bookingMessage.textContent="Ride Request কাছাকাছি Online Driver-দের কাছে পাঠানো হচ্ছে...";
   try{
-   const dispatch=await httpsCallable(functions,"dispatchRideRequest")({rideId:bookingRef.id});
+   const dispatch=await httpsCallable(functions,"dispatchRideRequest")({rideId:bookingId});
    bookingMessage.style.color="green";
    bookingMessage.textContent=dispatch.data.offersSent>0
-    ? (dispatch.data.dispatchMode==="nearest_gps" ? "নিকটতম "+dispatch.data.offersSent+" জন উপযুক্ত Driver-এর কাছে Request পাঠানো হয়েছে। প্রথম Accept করা Driver Ride পাবেন। Booking: " : "Pickup GPS না থাকায় উপযুক্ত Online Driver-দের কাছে Request পাঠানো হয়েছে। Booking: ")+bookingRef.id
-    : "Booking হয়েছে, কিন্তু এখন কোনো উপযুক্ত Online Driver পাওয়া যায়নি। পরে আবার চেষ্টা করুন। Booking: "+bookingRef.id;
+    ? (dispatch.data.dispatchMode==="nearest_gps" ? "নিকটতম "+dispatch.data.offersSent+" জন উপযুক্ত Driver-এর কাছে Request পাঠানো হয়েছে। প্রথম Accept করা Driver Ride পাবেন। Booking: " : "Pickup GPS না থাকায় উপযুক্ত Online Driver-দের কাছে Request পাঠানো হয়েছে। Booking: ")+bookingId
+    : "Booking হয়েছে, কিন্তু এখন কোনো উপযুক্ত Online Driver পাওয়া যায়নি। পরে আবার চেষ্টা করুন। Booking: "+bookingId;
   }catch(dispatchError){
    console.error("Ride dispatch failed:",dispatchError);
    bookingMessage.style.color="#b42318";
-   bookingMessage.textContent="Booking হয়েছে, কিন্তু Driver Request পাঠানো যায়নি। Support-এ Booking ID দিন: "+bookingRef.id;
+   bookingMessage.textContent="Booking হয়েছে, কিন্তু Driver Request পাঠানো যায়নি। Support-এ Booking ID দিন: "+bookingId;
   }
 
   document.getElementById("pickup").value="";
@@ -1248,7 +1247,7 @@ bookingBtn.addEventListener("click",async()=>{
 
   bookingMessage.style.color="#b42318";
   bookingMessage.textContent=
-   "বুকিং করা যায়নি। আবার চেষ্টা করুন। Error: "+error.code;
+   "বুকিং করা যায়নি। আবার চেষ্টা করুন। Error: "+(error.message||error.code||"unknown");
 
  }finally{
 

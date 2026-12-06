@@ -2,6 +2,7 @@ package com.blazingway.superadmin;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -17,7 +18,12 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        // Best-effort Android protection: block screenshots and screen capture for this app window.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         web = new WebView(this);
+        // Reduce casual copying through WebView long-press selection/context menus.
+        web.setLongClickable(false);
+        web.setOnLongClickListener(view -> true);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
