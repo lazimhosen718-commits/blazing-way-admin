@@ -191,3 +191,15 @@ New emulator assertions cover saved payout destination matching, successful with
 ### External payout reference uniqueness
 
 Commits `61e6c2e21f2b9d892be58edd036be076d7263ece` and `7cd095e8157e082807c5d861cf0a5c6eb84592bb` add a transaction-level duplicate check for external payout references before a Driver withdrawal can be marked paid. A reference already attached to another withdrawal cannot be reused; the new request remains pending. Emulator regression coverage verifies this rejection. CI for this newest code is pending.
+
+## Withdrawal policy correction — 2026-12-06
+
+The current PR head now supports **both Passenger and Driver withdrawal review** through the Super Admin-only `reviewDriverWithdrawal` callable (the callable name is retained for compatibility, but the implementation accepts `walletType: passenger` and `walletType: driver`).
+
+- Both wallet types can be marked `paid` only after an external payout has actually been sent; the callable records the payout reference and audit event but does not transfer money.
+- Both wallet types can be `rejected`; the callable atomically refunds the recorded `totalDebited` to the matching wallet and creates an immutable refund ledger entry.
+- Passenger withdrawal requests retain the configured BDT 5 fee; Driver withdrawal requests use a zero fee.
+- Duplicate review and duplicate external payout references are rejected.
+- Emulator integration coverage on PR head `c978030d6995294c21386de15a63db75cb2d8bde` exercises Passenger Paid/Rejected, Driver Paid/Rejected, refund balances and ledgers, duplicate payout reference, replay protection, and non-Super Admin denial. The five PR CI workflows on that head completed successfully.
+
+This supersedes earlier paragraphs in this document that described Passenger withdrawal review as a future workflow. It does **not** add automatic bKash/Nagad/Rocket/Bank transfer or scheduled 24-hour payout.
