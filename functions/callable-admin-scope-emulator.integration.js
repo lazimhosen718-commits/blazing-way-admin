@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const { initializeApp, getApps } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
@@ -559,6 +560,10 @@ async function main() {
   assert.equal(paidPassengerWithdrawalDoc.data().status, "paid");
   assert.equal(paidPassengerWithdrawalDoc.data().walletType, "passenger");
   assert.equal(paidPassengerWithdrawalDoc.data().payoutReference, "EXT-PAYOUT-PASSENGER");
+  const passengerPayoutLockId = crypto.createHash("sha256").update("EXT-PAYOUT-PASSENGER").digest("hex");
+  const passengerPayoutLock = await db.collection("withdrawalPayoutReferences").doc(passengerPayoutLockId).get();
+  assert.equal(passengerPayoutLock.exists, true);
+  assert.equal(passengerPayoutLock.data().withdrawalRequestId, "withdrawal-passenger-paid-1");
 
   const deniedWithdrawalReview = await call("reviewDriverWithdrawal", otherToken, {
     requestId: "withdrawal-paid-1", decision: "paid", payoutReference: "EXT-PAYOUT-001"
@@ -588,6 +593,30 @@ async function main() {
   assert.equal(reusedPayoutReference.status, 409);
   assert.equal(reusedPayoutReference.body.error?.status, "ALREADY_EXISTS");
   assert.equal((await db.collection("withdrawalRequests").doc("withdrawal-duplicate-reference").get()).data().status, "pending");
+
+  // Concurrent Super Admin reviews cannot claim the same external payout reference.
+  for (const requestId of ["withdrawal-race-a", "withdrawal-race-b"]) {
+    await db.collection("withdrawalRequests").doc(requestId).set({
+      userId: withdrawalDriverId, walletType: "driver", amount: 25, fee: 0,
+      totalDebited: 25, method: "bkash", accountNumber: "01700000001",
+      status: "pending", createdAt: FieldValue.serverTimestamp()
+    });
+  }
+  const concurrentPayoutReviews = await Promise.all([
+    call("reviewDriverWithdrawal", superToken, {
+      requestId: "withdrawal-race-a", decision: "paid", payoutReference: "EXT-PAYOUT-RACE"
+    }),
+    call("reviewDriverWithdrawal", superToken, {
+      requestId: "withdrawal-race-b", decision: "paid", payoutReference: "EXT-PAYOUT-RACE"
+    })
+  ]);
+  assert.equal(concurrentPayoutReviews.filter((response) => response.status === 200).length, 1);
+  assert.equal(concurrentPayoutReviews.filter((response) => response.status === 409).length, 1);
+  const raceStatuses = await Promise.all(["withdrawal-race-a", "withdrawal-race-b"].map(async (requestId) =>
+    (await db.collection("withdrawalRequests").doc(requestId).get()).data().status
+  ));
+  assert.equal(raceStatuses.filter((status) => status === "paid").length, 1);
+  assert.equal(raceStatuses.filter((status) => status === "pending").length, 1);
 
   const duplicatePaidWithdrawal = await call("reviewDriverWithdrawal", superToken, {
     requestId: "withdrawal-paid-1", decision: "paid", payoutReference: "EXT-PAYOUT-002"
