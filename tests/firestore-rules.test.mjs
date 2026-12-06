@@ -740,22 +740,19 @@ test("Ride, Food, Food Rider, Parcel and Support Admin queries require exact mar
 });
 
 
-test("Only Super Admin can adjust Merchant and Food Rider wallet balances", async () => {
+test("Direct client writes to Merchant and Food Rider wallet balances are denied", async () => {
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
   const foodDb = dbByRole.food;
   const foodRiderDb = dbByRole.food_rider;
 
-  await assertFails(updateDoc(doc(foodDb, "merchantWallets", "merchant-1"), {
-    balance: 999, updatedAt: serverTimestamp()
-  }));
-  await assertFails(updateDoc(doc(foodRiderDb, "foodRiderWallets", "food-rider-1"), {
-    balance: 999, updatedAt: serverTimestamp()
-  }));
-
-  await assertSucceeds(updateDoc(doc(superDb, "merchantWallets", "merchant-1"), {
-    balance: 101, updatedAt: serverTimestamp()
-  }));
-  await assertSucceeds(updateDoc(doc(superDb, "foodRiderWallets", "food-rider-1"), {
-    balance: 76, updatedAt: serverTimestamp()
-  }));
+  // Wallet balance changes must use trusted, audited server operations;
+  // even Super Admin browser clients cannot write balances directly.
+  for (const clientDb of [foodDb, foodRiderDb, superDb]) {
+    await assertFails(updateDoc(doc(clientDb, "merchantWallets", "merchant-1"), {
+      balance: 999, updatedAt: serverTimestamp()
+    }));
+    await assertFails(updateDoc(doc(clientDb, "foodRiderWallets", "food-rider-1"), {
+      balance: 999, updatedAt: serverTimestamp()
+    }));
+  }
 });
