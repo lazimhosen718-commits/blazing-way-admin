@@ -96,6 +96,24 @@ async function main() {
     countryCode: "BD", serviceKey: "parcel", serviceAreaId: "chattogram-core",
     marketMetadataVersion: 1, marketMetadataSource: "server_registry"
   });
+  await db.collection("businessDeliveryOrders").doc("business-order-out-of-scope-e2e").set({
+    customerId: "business-customer-outside-1", pickupAddress: "Chattogram", deliveryAddress: "Port",
+    status: "pending", assignedRiderId: null,
+    countryCode: "BD", serviceKey: "business_delivery", serviceAreaId: "chattogram-core",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry"
+  });
+  await db.collection("foodOrders").doc("food-order-in-scope-e2e").set({
+    customerId: "food-customer-1", customerName: "Food E2E Customer", merchantId: "merchant-e2e-1",
+    status: "pending", subtotal: 250, serviceKey: "food", deliveryServiceKey: "food_delivery",
+    countryCode: "BD", serviceAreaId: "dhaka-core", marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry"
+  });
+  await db.collection("foodOrders").doc("food-order-out-of-scope-e2e").set({
+    customerId: "food-customer-outside-1", customerName: "Outside Food Customer", merchantId: "merchant-outside-1",
+    status: "pending", subtotal: 300, serviceKey: "food", deliveryServiceKey: "food_delivery",
+    countryCode: "BD", serviceAreaId: "chattogram-core", marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry"
+  });
   const updatedAt = Timestamp.fromDate(new Date("2026-12-05T12:00:00.000Z"));
   const tickets = [
     { id: "ticket-in-scope-e2e", customerId: "customer-e2e-1", countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core" },
