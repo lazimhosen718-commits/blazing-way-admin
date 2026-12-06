@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { validateShardSizes, MAX_COUNTRY_SHARD_BYTES, readCountryRegistry, writeCountryRegistryV2 } = require("./country-registry-storage");
+const { validateShardSizes, MAX_COUNTRY_SHARD_BYTES, readCountryRegistry, writeCountryRegistryV2, readRegistryBackup } = require("./country-registry-storage");
 
 function fakeDb(seed = {}) {
   const store = new Map(Object.entries(seed));
@@ -153,6 +153,47 @@ test("v2 save removes deleted country shards and records an audit snapshot", asy
   assert.equal(store.has("platformConfig/countryServiceRegistryCountries/items/US"), false);
   assert.equal(store.get("platformConfig/countryServiceRegistry").schemaVersion, 2);
   assert.equal(store.get("adminAuditLogs/save-audit").action, "test_save");
+});
+
+test("every v2 save creates a complete checksum-verifiable backup of the previous registry", async () => {
+  const previous = { countries: {
+    BD: { countryCode: "BD", status: "paused", services: { bike_ride: { enabled: false } }, serviceAreas: [] },
+    US: { countryCode: "US", status: "planned", services: {}, serviceAreas: [] }
+  } };
+  const seed = {
+    "platformConfig/countryServiceRegistry": { schemaVersion: 2, countryCodes: ["BD", "US"] },
+    "platformConfig/countryServiceRegistryCountries/items/BD": { countryCode: "BD", country: previous.countries.BD },
+    "platformConfig/countryServiceRegistryCountries/items/US": { countryCode: "US", country: previous.countries.US }
+  };
+  const { db, tx, store } = fakeDb(seed);
+  const next = { countries: { BD: previous.countries.BD } };
+  await writeCountryRegistryV2(tx, db, next, "super-admin",
+    { id: "backup-check-1", path: "adminAuditLogs/backup-check-1" }, "test_save", () => "server-time");
+  const backup = await readRegistryBackup(tx, db, "snapshot-backup-check-1");
+  assert.equal(backup.valid, true);
+  assert.deepEqual(backup.registry, previous);
+  assert.equal(backup.registry.countries.BD.services.bike_ride.enabled, false);
+  assert.equal(store.get("platformConfig/countryServiceRegistryBackups/items/snapshot-backup-check-1").checksum, backup.checksum);
+});
+
+test("verified backup reader rejects a missing or modified country shard", async () => {
+  const { db, tx, store } = fakeDb();
+  await writeCountryRegistryV2(tx, db, registry(), "super-admin", null, "test_initial", () => "server-time");
+  // Create a real snapshot through a second save, then tamper with its shard.
+  const first = registry();
+  const seed = {
+    "platformConfig/countryServiceRegistry": { schemaVersion: 2, countryCodes: ["A0"] },
+    "platformConfig/countryServiceRegistryCountries/items/A0": { countryCode: "A0", country: first.countries.A0 }
+  };
+  const second = fakeDb(seed);
+  await writeCountryRegistryV2(second.tx, second.db, { countries: {} }, "super-admin",
+    { id: "tamper-backup", path: "adminAuditLogs/tamper-backup" }, "test_save", () => "server-time");
+  second.store.set("platformConfig/countryServiceRegistryBackups/items/snapshot-tamper-backup/countries/A0",
+    { countryCode: "A0", country: { countryCode: "A0", status: "active" } });
+  const invalid = await readRegistryBackup(second.tx, second.db, "snapshot-tamper-backup");
+  assert.equal(invalid.valid, false);
+  assert.equal(invalid.reason, "backup_checksum_mismatch");
+  assert.equal((await readRegistryBackup(second.tx, second.db, "missing-backup")).reason, "backup_not_found");
 });
 
 test("registry migration preserves paused country and service states without activating them", async () => {
