@@ -737,6 +737,102 @@ async function main() {
   assert.equal(rollbackSnapshot.exists, true);
   assert.equal(rollbackSnapshot.data().backupType, "country_service_registry_snapshot");
 
+  // Wallet withdrawal review: exercise Passenger and Driver paid/rejected paths
+  // through the callable emulator, including fee validation, refund ledger and replay guards.
+  const withdrawalSeed = async ({ id, userId, walletType, amount, fee, balance }) => {
+    const totalDebited = Number((amount + fee).toFixed(2));
+    const walletCollection = walletType === "driver" ? "driverWallets" : "passengerWallets";
+    await db.collection(walletCollection).doc(userId).set({ balance });
+    await db.collection("withdrawalRequests").doc(id).set({
+      userId, walletType, amount, fee, totalDebited,
+      method: "bkash", accountNumber: "01712345678",
+      status: "pending", createdAt: FieldValue.serverTimestamp()
+    });
+    return { totalDebited, walletCollection };
+  };
+  const passengerPaid = await withdrawalSeed({
+    id: "emulator-passenger-paid", userId: "withdraw-passenger-paid",
+    walletType: "passenger", amount: 100, fee: 5, balance: 20
+  });
+  const passengerPaidResult = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "emulator-passenger-paid", decision: "paid", payoutReference: "BW-EMU-PASS-PAID-001"
+  });
+  assert.equal(passengerPaidResult.status, 200, JSON.stringify(passengerPaidResult.body));
+  assert.equal(passengerPaidResult.body.result?.status, "paid");
+  const passengerPaidDoc = await db.collection("withdrawalRequests").doc("emulator-passenger-paid").get();
+  assert.equal(passengerPaidDoc.data().walletType, "passenger");
+  assert.equal(passengerPaidDoc.data().payoutReference, "BW-EMU-PASS-PAID-001");
+
+  const passengerRejected = await withdrawalSeed({
+    id: "emulator-passenger-rejected", userId: "withdraw-passenger-rejected",
+    walletType: "passenger", amount: 100, fee: 5, balance: 10
+  });
+  const passengerRejectedResult = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "emulator-passenger-rejected", decision: "rejected", reason: "Emulator refund test"
+  });
+  assert.equal(passengerRejectedResult.status, 200, JSON.stringify(passengerRejectedResult.body));
+  assert.equal(passengerRejectedResult.body.result?.refunded, 105);
+  assert.equal((await db.collection(passengerRejected.walletCollection).doc("withdraw-passenger-rejected").get()).data().balance, 115);
+  assert.equal((await db.collection("withdrawalRequests").doc("emulator-passenger-rejected").get()).data().status, "rejected");
+  const passengerRefund = await db.collection("walletTransactions").doc("withdrawal_refund_emulator-passenger-rejected").get();
+  assert.equal(passengerRefund.data().passengerId, "withdraw-passenger-rejected");
+  assert.equal(passengerRefund.data().amount, 105);
+
+  await db.collection("driverApplications").doc("withdraw-driver-paid").set({ status: "approved" });
+  const driverPaid = await withdrawalSeed({
+    id: "emulator-driver-paid", userId: "withdraw-driver-paid",
+    walletType: "driver", amount: 250, fee: 0, balance: 0
+  });
+  const driverPaidResult = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "emulator-driver-paid", decision: "paid", payoutReference: "BW-EMU-DRIVER-PAID-001"
+  });
+  assert.equal(driverPaidResult.status, 200, JSON.stringify(driverPaidResult.body));
+  assert.equal(driverPaidResult.body.result?.status, "paid");
+
+  await db.collection("driverApplications").doc("withdraw-driver-rejected").set({ status: "approved" });
+  const driverRejected = await withdrawalSeed({
+    id: "emulator-driver-rejected", userId: "withdraw-driver-rejected",
+    walletType: "driver", amount: 250, fee: 0, balance: 15
+  });
+  const driverRejectedResult = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "emulator-driver-rejected", decision: "rejected", reason: "Driver refund emulator test"
+  });
+  assert.equal(driverRejectedResult.status, 200, JSON.stringify(driverRejectedResult.body));
+  assert.equal(driverRejectedResult.body.result?.refunded, 250);
+  assert.equal((await db.collection(driverRejected.walletCollection).doc("withdraw-driver-rejected").get()).data().balance, 265);
+  const driverRefund = await db.collection("walletTransactions").doc("withdrawal_refund_emulator-driver-rejected").get();
+  assert.equal(driverRefund.data().driverId, "withdraw-driver-rejected");
+  assert.equal(driverRefund.data().amount, 250);
+
+  const invalidPayoutReference = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "emulator-passenger-paid", decision: "paid", payoutReference: "x"
+  });
+  assert.equal(invalidPayoutReference.status, 400);
+  assert.equal(invalidPayoutReference.body.error?.status, "INVALID_ARGUMENT");
+
+  const duplicateReferenceSeed = await withdrawalSeed({
+    id: "emulator-passenger-duplicate-ref", userId: "withdraw-passenger-duplicate",
+    walletType: "passenger", amount: 50, fee: 5, balance: 0
+  });
+  const duplicateReference = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "emulator-passenger-duplicate-ref", decision: "paid",
+    payoutReference: "BW-EMU-PASS-PAID-001"
+  });
+  assert.equal(duplicateReference.status, 400);
+  assert.equal(duplicateReference.body.error?.status, "ALREADY_EXISTS");
+
+  const replayedReview = await call("reviewDriverWithdrawal", superToken, {
+    requestId: "emulator-passenger-paid", decision: "paid", payoutReference: "BW-EMU-PASS-PAID-REPLAY"
+  });
+  assert.equal(replayedReview.status, 400);
+  assert.equal(replayedReview.body.error?.status, "FAILED_PRECONDITION");
+
+  const nonSuperWithdrawalReview = await call("reviewDriverWithdrawal", otherToken, {
+    requestId: "emulator-passenger-paid", decision: "rejected"
+  });
+  assert.equal(nonSuperWithdrawalReview.status, 403);
+  assert.equal(nonSuperWithdrawalReview.body.error?.status, "PERMISSION_DENIED");
+
   // Global operations controls: immutable Super Admin gate, strict input validation,
   // preservation of omitted service switches, and an append-only audit per change.
   const deniedGlobalControl = await call("updateGlobalPlatformControl", otherToken, {
