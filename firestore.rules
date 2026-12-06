@@ -49,6 +49,29 @@ service cloud.firestore {
         && resource.data.serviceAreaId is string
         && resource.data.serviceAreaId in account.accessScope.serviceAreas[resource.data.countryCode];
     }
+    // Food order intake is keyed to "food"; delivery dispatch is a
+    // distinct workflow and carries its own server-stamped deliveryServiceKey.
+    function hasAdminFoodDeliveryMarketScope() {
+      let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
+      let account = get(adminPath).data;
+      return signedIn()
+        && exists(adminPath)
+        && account.status == 'active'
+        && account.role == 'food_rider'
+        && account.accessScope is map
+        && account.accessScope.countryCodes is list
+        && account.accessScope.serviceKeys is list
+        && account.accessScope.serviceAreas is map
+        && resource.data.marketMetadataVersion == 1
+        && resource.data.marketMetadataSource == 'server_registry'
+        && resource.data.countryCode is string
+        && resource.data.countryCode in account.accessScope.countryCodes
+        && resource.data.deliveryServiceKey == 'food_delivery'
+        && 'food_delivery' in account.accessScope.serviceKeys
+        && resource.data.serviceAreaId is string
+        && resource.data.serviceAreaId in account.accessScope.serviceAreas[resource.data.countryCode];
+    }
+
     function hasAdminTicketMarketScope(ticket) {
       let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
       let account = get(adminPath).data;
@@ -515,7 +538,7 @@ service cloud.firestore {
     match /foodOrders/{orderId} {
       allow read: if isSuperAdmin()
         || (isFoodAdmin() && hasAdminOrderMarketScope('food'))
-        || (isFoodRiderAdmin() && hasAdminOrderMarketScope('food_delivery'))
+        || (isFoodRiderAdmin() && hasAdminFoodDeliveryMarketScope())
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.merchantId == request.auth.uid && isApprovedMerchant(request.auth.uid))
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedFoodRider(request.auth.uid))
