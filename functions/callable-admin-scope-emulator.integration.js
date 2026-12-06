@@ -578,6 +578,85 @@ async function main() {
   assert.equal(restoreAudit.exists, true);
   assert.equal(restoreAudit.data().action, "country_service_registry_backup_restore_drill");
 
+  // Exercise the public Super Admin restore callables: role gate, confirmation,
+  // checksum, missing/corrupt backup rejection, audit, and rollback snapshot.
+  const snapshotBackups = await backupCollection.where("backupType", "==", "country_service_registry_snapshot").get();
+  const legacySnapshot = snapshotBackups.docs.find((doc) => doc.data().registrySchemaVersion === 1);
+  assert.ok(legacySnapshot, "expected migration to create a v1 registry snapshot");
+  const restoreBackupId = legacySnapshot.id;
+  const restoreBackupRoot = legacySnapshot.data();
+  const restorePreviewDenied = await call("previewCountryServiceRegistryRestore", otherToken, { backupId: restoreBackupId });
+  assert.equal(restorePreviewDenied.status, 403);
+  assert.equal(restorePreviewDenied.body.error?.status, "PERMISSION_DENIED");
+  const restorePreview = await call("previewCountryServiceRegistryRestore", superToken, { backupId: restoreBackupId });
+  assert.equal(restorePreview.status, 200, JSON.stringify(restorePreview.body));
+  assert.equal(restorePreview.body.result?.writePerformed, false);
+  assert.equal(restorePreview.body.result?.activationPerformed, false);
+  assert.deepEqual(restorePreview.body.result?.countryCodes, ["BD"]);
+
+  const restoreDenied = await call("restoreCountryServiceRegistry", otherToken, {
+    backupId: restoreBackupId, checksum: restoreBackupRoot.checksum,
+    confirmation: "RESTORE " + restoreBackupId
+  });
+  assert.equal(restoreDenied.status, 403);
+  assert.equal(restoreDenied.body.error?.status, "PERMISSION_DENIED");
+
+  const badConfirmation = await call("restoreCountryServiceRegistry", superToken, {
+    backupId: restoreBackupId, checksum: restoreBackupRoot.checksum,
+    confirmation: "RESTORE WRONG-ID"
+  });
+  assert.equal(badConfirmation.status, 400);
+  assert.equal(badConfirmation.body.error?.status, "INVALID_ARGUMENT");
+
+  const badChecksum = await call("restoreCountryServiceRegistry", superToken, {
+    backupId: restoreBackupId, checksum: "0".repeat(64),
+    confirmation: "RESTORE " + restoreBackupId
+  });
+  assert.equal(badChecksum.status, 400);
+  assert.equal(badChecksum.body.error?.status, "FAILED_PRECONDITION");
+
+  const missingRestoreBackup = await call("restoreCountryServiceRegistry", superToken, {
+    backupId: "missing-restore-backup", checksum: "0".repeat(64),
+    confirmation: "RESTORE missing-restore-backup"
+  });
+  assert.equal(missingRestoreBackup.status, 400);
+  assert.equal(missingRestoreBackup.body.error?.status, "FAILED_PRECONDITION");
+
+  const restoreShardRef = backupCollection.doc(restoreBackupId).collection("countries").doc("BD");
+  const restoreShardSnapshot = await restoreShardRef.get();
+  assert.equal(restoreShardSnapshot.exists, true);
+  await restoreShardRef.update({ country: { ...restoreShardSnapshot.data().country, status: "tampered" } });
+  const corruptRestoreBackup = await call("restoreCountryServiceRegistry", superToken, {
+    backupId: restoreBackupId, checksum: restoreBackupRoot.checksum,
+    confirmation: "RESTORE " + restoreBackupId
+  });
+  assert.equal(corruptRestoreBackup.status, 400);
+  assert.equal(corruptRestoreBackup.body.error?.status, "FAILED_PRECONDITION");
+  await restoreShardRef.set(restoreShardSnapshot.data());
+
+  const restoreResult = await call("restoreCountryServiceRegistry", superToken, {
+    backupId: restoreBackupId, checksum: restoreBackupRoot.checksum,
+    confirmation: "RESTORE " + restoreBackupId
+  });
+  assert.equal(restoreResult.status, 200, JSON.stringify(restoreResult.body));
+  assert.equal(restoreResult.body.result?.writePerformed, true);
+  assert.equal(restoreResult.body.result?.activationPerformed, false);
+  assert.equal(restoreResult.body.result?.restoredFromBackupId, restoreBackupId);
+  assert.ok(restoreResult.body.result?.rollbackBackupId);
+  const restoredByCallable = await currentRootRef.get();
+  assert.equal(restoredByCallable.data().schemaVersion, 2);
+  const restoredCountryShard = await currentShardRef.get();
+  assert.equal(restoredCountryShard.exists, true);
+  assert.equal(restoredCountryShard.data().country.serviceAreas[0].label, "Legacy draft area");
+  assert.equal(restoredCountryShard.data().country.serviceAreas[0].status, "planned");
+  const restoreAuditQuery = await db.collection("adminAuditLogs")
+    .where("action", "==", "country_service_registry_restored_from_backup").get();
+  assert.equal(restoreAuditQuery.size, 1);
+  assert.equal(restoreAuditQuery.docs[0].data().actorUid, SUPER_ADMIN_UID);
+  const rollbackSnapshot = await backupCollection.doc(restoreResult.body.result.rollbackBackupId).get();
+  assert.equal(rollbackSnapshot.exists, true);
+  assert.equal(rollbackSnapshot.data().backupType, "country_service_registry_snapshot");
+
   console.log("Callable Admin Scope Emulator: PASS");
 }
 
