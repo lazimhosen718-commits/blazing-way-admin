@@ -163,3 +163,11 @@ Emulator coverage added for:
 The implementation/test commits are 611de2085467423daae6059a1ee1c007971787f6, da86c3e3a43f562362a6d4250f1f2fe54c619908, 7f982cd0f8a84041bd4f1a23827266be89ada838, and 734f7dd7a4d55bf427b81ae8da88ca24bc469201. CI results for the latest code are not yet confirmed in this review entry.
 
 **Operational status:** PR #4 remains Draft and unmerged. No Firebase deployment, provider payout, production migration, or live financial data change was performed.
+
+## Driver Withdrawal Dashboard follow-up — 2026-12-06
+
+Commits `572b6bb5b073675ef594a333a1a28e811a0c3710` and `6b85afcf4e92d1be6b2e51ddcb501d9f4c38d2d3` add a Super Admin-only Driver Withdrawal panel to the Admin Dashboard. It lists Driver withdrawal requests, displays the destination and amounts, permits marking a request paid only with an externally supplied payout reference, or rejecting it through the refund callable. The Firestore listener is stopped on auth changes and logout. Service Admins do not start this listener or see the panel.
+
+CI validation for the latest dashboard/listener commit is running; no final PASS claim is made here until all workflows complete.
+
+**Operational status:** no provider transfer, production deployment, live financial write, or PR merge was performed.
