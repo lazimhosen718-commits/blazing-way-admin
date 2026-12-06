@@ -896,7 +896,7 @@ exports.reviewDriverWithdrawal = onCall(async (request) => {
     const totalDebited = Number(withdrawal.totalDebited);
     const method = String(withdrawal.method || "");
     const accountNumber = String(withdrawal.accountNumber || "");
-    if (!userId || userId.includes("/") || !["passenger", "driver"].includes(walletType) ||
+    if (!userId || userId.includes("/") || walletType !== "driver" ||
         !Number.isInteger(amount) && !Number.isFinite(amount) ||
         amount <= 0 || !Number.isFinite(fee) || fee < 0 ||
         !Number.isFinite(totalDebited) || totalDebited !== money(amount + fee) ||
