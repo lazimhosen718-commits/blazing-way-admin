@@ -65,6 +65,7 @@ test("Parcel Admin sees only scoped Parcel and Business Delivery orders without 
   await expect(panel).toContainText("parcel-order-in-scope-e2e");
   await expect(panel).toContainText("business-order-in-scope-e2e");
   await expect(panel).not.toContainText("parcel-order-out-of-scope-e2e");
+  await expect(panel).not.toContainText("business-order-out-of-scope-e2e");
   await expect(page.locator("#parcelRiderManagement")).toBeHidden();
   await expect(panel.getByRole("button", { name: "Rider Assign করুন" })).toHaveCount(0);
 });
@@ -85,6 +86,17 @@ test("Food Rider Admin sees Food Order monitoring without merchant, customer or 
   await expect(page.locator("#merchantManagement")).toBeHidden();
   await expect(page.locator("#foodRiderManagement")).toBeHidden();
   await expect(page.locator("#foodWalletReport")).toBeHidden();
+});
+
+test("Food Admin and Food Rider Admin see only Food orders in their assigned area", async ({ page }) => {
+  for (const email of ["food.admin@blazing-way.test", "food.rider.admin@blazing-way.test"]) {
+    await signIn(page, email);
+    const panel = page.locator("#foodOrderMonitoring");
+    await expect(panel).toContainText("food-order-in-scope-e2e");
+    await expect(panel).not.toContainText("food-order-out-of-scope-e2e");
+    await page.locator("#logoutBtn").click();
+    await expect(page.locator("#login")).toBeVisible();
+  }
 });
 
 test("System Admin receives only the limited read-only diagnostics panel", async ({ page }) => {
