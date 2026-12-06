@@ -25,7 +25,7 @@ async function requireUser(request, options = {}) {
   if (!request.auth) throw new HttpsError("unauthenticated", "লগইন করুন।");
   const uid = request.auth.uid;
   // The fixed Super Admin identity must retain full platform access even if a risk record is misapplied.
-  if (uid !== SUPER_ADMIN_UID && !options.allowRestricted) {
+  if (!isSuperAdminUid(uid) && !options.allowRestricted) {
     const restriction = await db.collection("securityRestrictions").doc(uid).get();
     if (restriction.exists && restriction.data()?.status === "restricted") {
       throw new HttpsError("permission-denied", "নিরাপত্তাজনিত কারণে অ্যাকাউন্টের কিছু কাজ সাময়িক সীমিত। Customer Service-এ Review Request দিন।");
