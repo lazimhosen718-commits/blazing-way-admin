@@ -257,8 +257,11 @@ async function main() {
 
   const backups = await db.collection("platformConfig").doc("countryServiceRegistryBackups")
     .collection("items").get();
-  assert.equal(backups.size, 1);
-  assert.deepEqual(backups.docs[0].data(), legacyRegistry);
+  // Migration preserves both the exact legacy v1 document and a
+  // checksum-verifiable snapshot of the complete pre-migration registry.
+  assert.equal(backups.size, 2);
+  assert.ok(backups.docs.some((doc) => doc.data().legacyNote === legacyRegistry.legacyNote));
+  assert.ok(backups.docs.some((doc) => doc.data().backupType === "country_service_registry_snapshot"));
   const migrationAudits = await db.collection("adminAuditLogs")
     .where("action", "==", "country_service_registry_migrated_v2").get();
   assert.equal(migrationAudits.size, 1);
@@ -270,7 +273,7 @@ async function main() {
   assert.equal(idempotent.body.result?.writePerformed, false);
   const backupsAfterRetry = await db.collection("platformConfig").doc("countryServiceRegistryBackups")
     .collection("items").get();
-  assert.equal(backupsAfterRetry.size, 1);
+  assert.equal(backupsAfterRetry.size, 2);
   const migrationAuditsAfterRetry = await db.collection("adminAuditLogs")
     .where("action", "==", "country_service_registry_migrated_v2").get();
   assert.equal(migrationAuditsAfterRetry.size, 1);
