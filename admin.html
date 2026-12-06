@@ -871,11 +871,14 @@ onAuthStateChanged(auth,async user=>{
    if(currentIsSuperAdmin){
     loadPayments();loadDepositRequests();loadFinanceRideData();loadRideCommissionSettings();
    }
-   if(currentIsSuperAdmin){
-    $("driverWithdrawalReview").style.display="block";
-    loadDriverWithdrawalRequests();
-   }else{
-    $("driverWithdrawalReview").style.display="none";
+   const withdrawalReviewPanel=$("driverWithdrawalReview");
+   if(withdrawalReviewPanel){
+    if(currentIsSuperAdmin){
+     withdrawalReviewPanel.style.display="block";
+     loadDriverWithdrawalRequests();
+    }else{
+     withdrawalReviewPanel.style.display="none";
+    }
    }
    if(currentIsSuperAdmin){loadParcelRiderApplications();loadParcelOrders();}
    else if(currentAdminRoles.includes("parcel")){loadParcelOrders();}
