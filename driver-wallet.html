@@ -79,7 +79,7 @@ const savePayoutPreference=httpsCallable(functions,"setDriverPayoutPreference");
 const requestWalletWithdrawal=httpsCallable(functions,"requestWalletWithdrawal");
 
 const money=n=>"৳"+Number(n||0).toFixed(2);
-let stopRides=null,stopPayments=null,rides=[],payments=[],uid=null;
+let stopRides=null,stopPayments=null,rides=[],payments=[],uid=null,pendingWithdrawalKey=null;
 function stopAll(){if(stopRides)stopRides();if(stopPayments)stopPayments();stopRides=stopPayments=null}
 $("requestInstant").addEventListener("click",async()=>{
  const amount=Number($("withdrawAmount").value);
@@ -87,9 +87,11 @@ $("requestInstant").addEventListener("click",async()=>{
  const accountNumber=$("payoutAccount").value.trim();
  const btn=$("requestInstant");btn.disabled=true;$("withdrawMessage").textContent="অনুরোধ পাঠানো হচ্ছে...";
  try{
-  const result=await requestWalletWithdrawal({amount,method,accountNumber,walletType:"driver"});
+  if(!pendingWithdrawalKey)pendingWithdrawalKey=crypto.randomUUID();
+  const result=await requestWalletWithdrawal({amount,method,accountNumber,walletType:"driver",idempotencyKey:pendingWithdrawalKey});
   $("withdrawMessage").textContent="অনুরোধ Pending হয়েছে। Request ID: "+result.data.withdrawalRequestId+" | চার্জ: ৳"+Number(result.data.fee||0).toFixed(2);
   $("withdrawAmount").value="";
+  pendingWithdrawalKey=null;
  }catch(e){$("withdrawMessage").textContent="অনুরোধ হয়নি: "+(e.message||e.code);}
  finally{btn.disabled=false;}
 });
