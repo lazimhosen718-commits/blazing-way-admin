@@ -6,6 +6,7 @@ const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const crypto = require("node:crypto");
 const { calculateRideCommissionSplit } = require("./ride-settlement");
+const { normalizeWithdrawalReviewRecord } = require("./withdrawal-review");
 const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope, validateAdminScopeAgainstRegistry } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
@@ -935,21 +936,11 @@ exports.reviewDriverWithdrawal = onCall(async (request) => {
       throw new HttpsError("failed-precondition", "এই Withdrawal Request আগেই Review করা হয়েছে।");
     }
 
-    const userId = String(withdrawal.userId || "");
-    const walletType = String(withdrawal.walletType || "");
-    const amount = Number(withdrawal.amount);
-    const fee = Number(withdrawal.fee || 0);
-    const totalDebited = Number(withdrawal.totalDebited);
-    const method = String(withdrawal.method || "");
-    const accountNumber = String(withdrawal.accountNumber || "");
-    if (!userId || userId.includes("/") || walletType !== "driver" ||
-        !Number.isInteger(amount) && !Number.isFinite(amount) ||
-        amount <= 0 || !Number.isFinite(fee) || fee < 0 ||
-        !Number.isFinite(totalDebited) || totalDebited !== money(amount + fee) ||
-        !["bkash", "nagad", "rocket", "bank"].includes(method) ||
-        accountNumber.length < 5 || accountNumber.length > 80) {
-      throw new HttpsError("failed-precondition", "Withdrawal Request-এর তথ্য যাচাই করা যায়নি।");
+    const normalizedWithdrawal = normalizeWithdrawalReviewRecord(withdrawal);
+    if (!normalizedWithdrawal) {
+      throw new HttpsError("failed-precondition", "Withdrawal Request-এর তথ্য বা নির্ধারিত Fee যাচাই করা যায়নি।");
     }
+    const { userId, walletType, amount, fee, totalDebited, method, accountNumber } = normalizedWithdrawal;
     if (walletType === "driver") {
       const driverSnap = await tx.get(db.collection("driverApplications").doc(userId));
       if (!driverSnap.exists || driverSnap.data()?.status !== "approved") {
