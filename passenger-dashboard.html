@@ -185,7 +185,7 @@ button{border-radius:14px}
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
 <style>
-.live-map{height:280px;width:100%;border-radius:10px;border:1px solid #cbd5e1;margin-top:10px}
+.live-map{height:280px;width:100%;border-radius:10px;border:1px solid #cbd5e1;margin-top:10px}#homeLiveMap{height:250px;background:#e8eef3}#gpsCoordinates{line-height:1.5;overflow-wrap:anywhere}
 .track-panel{background:#eff6ff;border:1px solid #bfdbfe;padding:12px;border-radius:10px;margin-top:12px}
 .track-btn{background:#087443;color:white;border:0;padding:11px;border-radius:7px;width:100%;margin-top:8px}
 .track-note{font-size:13px;color:#475569;line-height:1.5}
@@ -229,8 +229,10 @@ button{border-radius:14px}
 <h2>স্বাগতম!</h2>
 <p id="passengerName">তথ্য লোড হচ্ছে...</p>
 <p id="passengerEmail"></p>
-<div id="gpsStatus" class="notice" style="margin:12px 0">📍 আপনার বর্তমান অবস্থান নেওয়ার জন্য GPS অনুমতি চাওয়া হবে...</div>
-<button type="button" id="gpsRetryBtn" style="background:#087443">📍 GPS আবার চালু করুন</button>
+<div id="gpsStatus" class="notice" style="margin:12px 0">📍 অ্যাপ চালু হলে GPS অনুমতি চাওয়া হবে...</div>
+<div id="homeLiveMap" class="live-map" role="region" aria-label="আপনার বর্তমান অবস্থানের মানচিত্র"></div>
+<p id="gpsCoordinates" class="small" aria-live="polite">আপনার অবস্থান এখনো পাওয়া যায়নি।</p>
+<button type="button" id="gpsRetryBtn" style="background:#087443">📍 GPS চালু / আবার চেষ্টা করুন</button>
 <button class="logout" id="logoutBtn">Logout</button>
 <a href="passenger-wallet.html" style="display:block;text-align:center;background:#087443;color:white;text-decoration:none;padding:13px;border-radius:7px;margin-top:10px">💳 আমার Wallet খুলুন</a>
 <a href="language-settings.html?app=customer" style="display:block;text-align:center;background:#edf5ff;color:#1456a0;text-decoration:none;padding:12px;border-radius:9px;margin-top:10px">🌐 Language & Country Settings</a>
@@ -466,29 +468,77 @@ let passengerReady=false;
 let unsubscribeBookings=null;
 let currentGps=null;
 let gpsRequested=false;
+let gpsWatchId=null;
+let homeGpsMap=null;
+let homeGpsMarker=null;
+let homeGpsAccuracy=null;
 let currentRoute=null;
 let routeMap=null;
 let routeLine=null;
+function ensureHomeGpsMap(){
+ if(homeGpsMap)return;
+ const box=document.getElementById("homeLiveMap");
+ if(!box||!window.L)return;
+ homeGpsMap=L.map(box,{zoomControl:true}).setView([23.8103,90.4125],11);
+ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+  maxZoom:19,attribution:"© OpenStreetMap contributors"
+ }).addTo(homeGpsMap);
+ setTimeout(()=>homeGpsMap.invalidateSize(),150);
+}
+function updateHomeGps(pos){
+ currentGps={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy||0};
+ const lat=currentGps.lat,lng=currentGps.lng;
+ const status=document.getElementById("gpsStatus");
+ const coords=document.getElementById("gpsCoordinates");
+ status.textContent="✅ Live GPS চালু — আপনার অবস্থান আপডেট হচ্ছে।";
+ coords.textContent="অক্ষাংশ: "+lat.toFixed(6)+" • দ্রাঘিমাংশ: "+lng.toFixed(6)+" • নির্ভুলতা প্রায় "+Math.round(currentGps.accuracy)+" মিটার";
+ document.getElementById("recentPlace").textContent="📍 আপনার বর্তমান GPS অবস্থান পাওয়া গেছে।";
+ if(!document.getElementById("pickup").value.trim()){
+  document.getElementById("pickup").value=lat.toFixed(6)+", "+lng.toFixed(6);
+ }
+ ensureHomeGpsMap();
+ if(homeGpsMap){
+  const point=[lat,lng];
+  if(homeGpsMarker)homeGpsMarker.setLatLng(point);
+  else homeGpsMarker=L.marker(point).addTo(homeGpsMap).bindPopup("আপনার বর্তমান অবস্থান");
+  if(homeGpsAccuracy)homeGpsAccuracy.setLatLng(point).setRadius(Math.max(10,currentGps.accuracy));
+  else homeGpsAccuracy=L.circle(point,{radius:Math.max(10,currentGps.accuracy),color:"#087443",weight:1,fillOpacity:0.08}).addTo(homeGpsMap);
+  homeGpsMap.setView(point,Math.max(homeGpsMap.getZoom(),15));
+ }
+}
+function stopAppGpsWatch(){
+ if(gpsWatchId!==null&&navigator.geolocation){
+  navigator.geolocation.clearWatch(gpsWatchId);
+  gpsWatchId=null;
+ }
+}
 function requestAppLocation(){
- if(gpsRequested)return;
+ if(gpsRequested||!passengerReady)return;
  gpsRequested=true;
  const status=document.getElementById("gpsStatus");
- if(!navigator.geolocation){status.textContent="এই ব্রাউজারে GPS সুবিধা পাওয়া যাচ্ছে না।";return;}
- status.textContent="📍 আপনার অবস্থানের অনুমতি দিন...";
- navigator.geolocation.getCurrentPosition(pos=>{
-  currentGps={lat:pos.coords.latitude,lng:pos.coords.longitude};
-  status.textContent="✅ GPS চালু হয়েছে। আপনার বর্তমান অবস্থান পাওয়া গেছে।";
-  document.getElementById("recentPlace").textContent="📍 GPS-এ আপনার বর্তমান অবস্থান পাওয়া গেছে।";
- },err=>{
+ if(!navigator.geolocation){
+  status.textContent="এই ব্রাউজারে GPS সুবিধা পাওয়া যাচ্ছে না। ঠিকানা লিখে Ride বুক করতে পারবেন।";
+  return;
+ }
+ status.textContent="📍 আপনার অবস্থানের অনুমতি দিন; GPS চালু করা হচ্ছে...";
+ ensureHomeGpsMap();
+ gpsWatchId=navigator.geolocation.watchPosition(updateHomeGps,err=>{
+  gpsRequested=false;
   currentGps=null;
   status.textContent=err.code===1
-   ?"GPS অনুমতি দেওয়া হয়নি। Ride বুকিংয়ের সময় Pickup Location লিখতে পারবেন।"
-   :"বর্তমান GPS পাওয়া যায়নি। ফোনের Location চালু করে আবার চেষ্টা করুন।";
- },{enableHighAccuracy:true,maximumAge:30000,timeout:15000});
+   ?"GPS অনুমতি দেওয়া হয়নি। ফোনের Settings থেকে Location অনুমতি দিন, অথবা ঠিকানা লিখুন।"
+   :"GPS সিগন্যাল পাওয়া যায়নি। ফোনের Location চালু করে আবার চেষ্টা করুন।";
+  document.getElementById("gpsCoordinates").textContent="বর্তমান অবস্থান পাওয়া যায়নি।";
+ },{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
 }
 document.getElementById("gpsRetryBtn").addEventListener("click",()=>{
- gpsRequested=false;requestAppLocation();
+ stopAppGpsWatch();gpsRequested=false;requestAppLocation();
 });
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden)stopAppGpsWatch();
+ else if(passengerReady){gpsRequested=false;requestAppLocation();}
+});
+window.addEventListener("pagehide",stopAppGpsWatch);
 ["pickup","destination"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{
  currentRoute=null;
  document.getElementById("distance").value="";
