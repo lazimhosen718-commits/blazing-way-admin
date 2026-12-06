@@ -21,9 +21,16 @@ const db = getFirestore();
 
 setGlobalOptions({ region: "asia-south1", maxInstances: 10 });
 
-function requireUser(request) {
+async function requireUser(request, options = {}) {
   if (!request.auth) throw new HttpsError("unauthenticated", "লগইন করুন।");
-  return request.auth.uid;
+  const uid = request.auth.uid;
+  if (!options.allowRestricted) {
+    const restriction = await db.collection("securityRestrictions").doc(uid).get();
+    if (restriction.exists && restriction.data()?.status === "restricted") {
+      throw new HttpsError("permission-denied", "নিরাপত্তাজনিত কারণে অ্যাকাউন্টের কিছু কাজ সাময়িক সীমিত। Customer Service-এ Review Request দিন।");
+    }
+  }
+  return uid;
 }
 
 /**
@@ -2185,3 +2192,115 @@ exports.sendSupportTicketMessage = onCall(async (request) => {
   });
   return { success: true, ticketId, senderRole };
 });
+
+
+/**
+ * Security review workflow. VPN, foreign IP and paid networks alone never
+ * create restrictions. Only Super Admin can impose a restriction; customers
+ * can appeal while restricted; an assigned Support representative can review.
+ */
+exports.submitSecurityReviewRequest = onCall(async (request) => {
+  const uid = await requireUser(request, { allowRestricted: true });
+  const body = normalizeSupportMessage(request.data?.body || "আমার অ্যাকাউন্টের নিরাপত্তা সীমাবদ্ধতা যাচাই করুন।");
+  if (!body) throw new HttpsError("invalid-argument", "২-১০০০ অক্ষরের বার্তা দিন।");
+  const restrictionRef = db.collection("securityRestrictions").doc(uid);
+  const ticketRef = db.collection("securityReviewTickets").doc();
+  const restriction = await restrictionRef.get();
+  if (!restriction.exists || restriction.data()?.status !== "restricted") {
+    throw new HttpsError("failed-precondition", "আপনার অ্যাকাউন্টে বর্তমানে Security Restriction নেই।");
+  }
+  await ticketRef.set({
+    customerUid: uid, restrictionId: uid, reason: body,
+    status: "pending", createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, ticketId: ticketRef.id, status: "pending" };
+});
+
+exports.setSecurityRestriction = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const targetUid = String(request.data?.targetUid || "").trim();
+  const action = String(request.data?.action || "");
+  const reason = normalizeSupportMessage(request.data?.reason || "");
+  if (!targetUid || targetUid === actorUid || !["restrict", "restore", "monitor"].includes(action) || !reason) {
+    throw new HttpsError("invalid-argument", "Target UID, সঠিক Action এবং কারণ দিন।");
+  }
+  const ref = db.collection("securityRestrictions").doc(targetUid);
+  const nextStatus = action === "restrict" ? "restricted" : action === "monitor" ? "monitoring" : "restored";
+  const auditRef = db.collection("adminAuditLogs").doc();
+  await db.runTransaction(async tx => {
+    tx.set(ref, {
+      uid: targetUid, status: nextStatus, reason,
+      updatedBy: actorUid, updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    tx.create(auditRef, {
+      actorUid, targetUid, action: "security_restriction_" + action,
+      reason, createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, targetUid, status: nextStatus };
+});
+
+exports.assignSecurityReviewRequest = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const ticketId = String(request.data?.ticketId || "").trim();
+  const supportUid = String(request.data?.supportUid || "").trim();
+  if (!ticketId || !supportUid) throw new HttpsError("invalid-argument", "Ticket ও Support প্রতিনিধি নির্বাচন করুন।");
+  const support = await db.collection("adminAccounts").doc(supportUid).get();
+  if (!support.exists || support.data()?.role !== "support" || support.data()?.status !== "active") {
+    throw new HttpsError("failed-precondition", "সক্রিয় Support Admin নির্বাচন করুন।");
+  }
+  const ref = db.collection("securityReviewTickets").doc(ticketId);
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.data()?.status !== "pending") throw new HttpsError("not-found", "Pending Review Ticket পাওয়া যায়নি।");
+    tx.update(ref, { assignedSupportUid: supportUid, assignedBy: actorUid, assignedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    tx.create(db.collection("adminAuditLogs").doc(), {
+      actorUid, targetId: ticketId, action: "security_review_assigned",
+      supportUid, createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, ticketId, assignedSupportUid: supportUid };
+});
+
+exports.reviewSecurityReviewRequest = onCall(async (request) => {
+  const reviewerUid = await requireUser(request);
+  const ticketId = String(request.data?.ticketId || "").trim();
+  const decision = String(request.data?.decision || "");
+  const note = normalizeSupportMessage(request.data?.note || "");
+  if (!ticketId || !["restore", "keep_restricted", "monitor"].includes(decision) || !note) {
+    throw new HttpsError("invalid-argument", "Ticket, সিদ্ধান্ত ও ২-১০০০ অক্ষরের নোট দিন।");
+  }
+  const superAdmin = isSuperAdminUid(reviewerUid);
+  const adminSnap = superAdmin ? null : await db.collection("adminAccounts").doc(reviewerUid).get();
+  if (!superAdmin && (!adminSnap?.exists || adminSnap.data()?.role !== "support" || adminSnap.data()?.status !== "active")) {
+    throw new HttpsError("permission-denied", "শুধু Super Admin বা সক্রিয় Support প্রতিনিধি Review করতে পারবেন।");
+  }
+  const ticketRef = db.collection("securityReviewTickets").doc(ticketId);
+  await db.runTransaction(async tx => {
+    const ticketSnap = await tx.get(ticketRef);
+    if (!ticketSnap.exists) throw new HttpsError("not-found", "Review Ticket পাওয়া যায়নি।");
+    const ticket = ticketSnap.data();
+    if (ticket.status !== "pending") throw new HttpsError("failed-precondition", "এই Ticket আগেই Review করা হয়েছে।");
+    if (!superAdmin && ticket.assignedSupportUid !== reviewerUid) {
+      throw new HttpsError("permission-denied", "Ticketটি আপনাকে Assign করা হয়নি।");
+    }
+    const restrictionRef = db.collection("securityRestrictions").doc(ticket.customerUid);
+    const nextStatus = decision === "restore" ? "restored" : decision === "monitor" ? "monitoring" : "restricted";
+    tx.set(restrictionRef, {
+      uid: ticket.customerUid, status: nextStatus, reason: ticket.reason,
+      reviewNote: note, reviewedBy: reviewerUid, updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    tx.update(ticketRef, {
+      status: "reviewed", decision, reviewNote: note, reviewedBy: reviewerUid,
+      reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+    });
+    tx.create(db.collection("adminAuditLogs").doc(), {
+      actorUid: reviewerUid, targetUid: ticket.customerUid,
+      targetId: ticketId, action: "security_review_" + decision,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, ticketId, decision };
+});
+
