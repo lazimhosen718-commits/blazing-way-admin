@@ -866,7 +866,9 @@ onAuthStateChanged(auth,async user=>{
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
     loadApplications();loadOnlineDrivers();loadRideBookings();
    }
-   if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
+   $("driverPaymentManagement").style.display=currentIsSuperAdmin?"block":"none";
+   $("passengerDepositApproval").style.display=currentIsSuperAdmin?"block":"none";
+   if(currentIsSuperAdmin){
     loadPayments();loadDepositRequests();loadFinanceRideData();loadRideCommissionSettings();
    }
    if(currentIsSuperAdmin){
