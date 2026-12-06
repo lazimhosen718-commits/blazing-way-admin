@@ -3,10 +3,19 @@ import { test, expect } from "@playwright/test";
 const password = "TestOnly-Password-123!";
 
 async function signIn(page, email) {
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
   await page.goto("/admin.html?emulator=1");
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
   await page.locator("#loginBtn").click();
+  await expect.poll(async () => {
+    if (await page.locator("#dashboard").isVisible()) return "dashboard";
+    const message = (await page.locator("#message").textContent())?.trim();
+    if (message) return "message: " + message;
+    if (pageErrors.length) return "pageerror: " + pageErrors.join(" | ");
+    return "waiting";
+  }, { timeout: 20_000 }).toBe("dashboard");
   await expect(page.locator("#dashboard")).toBeVisible();
 }
 
