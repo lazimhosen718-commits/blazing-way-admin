@@ -426,7 +426,7 @@ let currentIsSuperAdmin=false;
 let currentAdminAccessScope=null;
 
 // Service Admin order listeners are split into exact market tuples. Never load a whole order collection.
-function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, onError){
+function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, onError, marketServiceField="serviceKey"){
  if(currentIsSuperAdmin){
   return onSnapshot(collection(db,collectionName),snap=>onDocs(snap.docs),onError);
  }
@@ -455,7 +455,7 @@ function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, 
    where("marketMetadataVersion","==",1),
    where("marketMetadataSource","==","server_registry"),
    where("countryCode","==",tuple.countryCode),
-   where("serviceKey","==",tuple.serviceKey),
+   where(marketServiceField,"==",tuple.serviceKey),
    where("serviceAreaId","==",tuple.serviceAreaId));
   stops.push(onSnapshot(q,snap=>{
    docsByTuple[tupleIndex].clear();
@@ -2376,7 +2376,7 @@ function loadFoodDeliveryAdmin({food=false,foodRider=false,finance=false}={}){
   stopFoodOrders=subscribeAdminMarketOrders("foodOrders",foodServices,s=>{
    latestFoodOrderDocs=s;const pending=s.filter(x=>["pending","accepted","ready","rider_assigned","picked_up"].includes(x.data().status)).length;
    $("foodOrderCount").textContent="মোট: "+s.length+" | চলমান: "+pending;renderFoodOrders();
-  },e=>{$("foodOrders").textContent="Food Order load হয়নি: "+(e.code||e.message);});
+  },e=>{$("foodOrders").textContent="Food Order load হয়নি: "+(e.code||e.message);},foodRider&&!food?"deliveryServiceKey":"serviceKey");
  }
  if(finance){
   stopMerchantWallets=onSnapshot(collection(db,"merchantWallets"),s=>{
