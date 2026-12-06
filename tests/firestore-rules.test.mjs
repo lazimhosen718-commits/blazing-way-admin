@@ -68,6 +68,10 @@ before(async () => {
     await setDoc(doc(db, "securityRestrictions", "restricted-customer"), {
       status: "restricted", reason: "Suspicious repeated activity", updatedAt: new Date()
     });
+    // Deliberately seed a stale restriction to prove the fixed Super Admin identity is never locked out.
+    await setDoc(doc(db, "securityRestrictions", "fINwRzYnqVUy6to1ZBvHzvACyqm1"), {
+      status: "restricted", reason: "E2E Super Admin bypass fixture", updatedAt: new Date()
+    });
     await setDoc(doc(db, "securityReviewTickets", "appeal-restricted-customer"), {
       customerUid: "restricted-customer", status: "pending", assignedSupportUid: null
     });
@@ -794,5 +798,17 @@ test("Restricted customer is blocked from direct Firestore app reads and writes 
   // Appeal records remain server-managed; direct client forgery is denied.
   await assertFails(setDoc(doc(restricted, "securityReviewTickets", "forged-appeal"), {
     customerUid: "restricted-customer", status: "pending"
+  }));
+});
+
+
+test("Super Admin retains global Firestore read/write access even if a stale restriction record exists", async () => {
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(getDoc(doc(superDb, "rideBookings", "ride-order-1")));
+  await assertSucceeds(getDoc(doc(superDb, "foodOrders", "food-order-1")));
+  await assertSucceeds(getDoc(doc(superDb, "parcelOrders", "parcel-order-1")));
+  await assertSucceeds(getDoc(doc(superDb, "adminAccounts", "ride-user")));
+  await assertSucceeds(updateDoc(doc(superDb, "merchantWallets", "merchant-1"), {
+    balance: 125, updatedAt: serverTimestamp()
   }));
 });
