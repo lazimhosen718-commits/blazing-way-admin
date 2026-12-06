@@ -140,3 +140,18 @@ test("System Admin diagnostics are read-only and all operational controls remain
   ]) await expect(page.locator(id)).toBeHidden();
 });
 
+
+
+test("Ride Admin can update an in-scope Bike booking but cannot see another area booking", async ({ page }) => {
+  await signIn(page, "ride.admin@blazing-way.test");
+  page.on("dialog", async dialog => { await dialog.accept(); });
+  const panel = page.locator("#rideBookings");
+  await expect(panel).toContainText("ride-order-in-scope-e2e");
+  await expect(panel).not.toContainText("ride-order-out-of-scope-e2e");
+  const booking = panel.locator(".booking").filter({ hasText: "ride-order-in-scope-e2e" });
+  await expect(booking.getByRole("button", { name: "Accept Booking" })).toBeVisible();
+  await booking.getByRole("button", { name: "Accept Booking" }).click();
+  await expect(booking).toContainText("Booking Status: accepted");
+  await expect(page.locator("#rideOperationsSettings")).toBeHidden();
+  await expect(page.locator("#commissionSettings")).toBeHidden();
+});
