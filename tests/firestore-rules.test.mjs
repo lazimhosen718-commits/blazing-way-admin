@@ -699,6 +699,25 @@ test("Ride, Food, Food Rider, Parcel and Support Admin queries require exact mar
     collection(dbByRole.food_rider, "foodOrders"),
     ...marketFilters("food_delivery", "deliveryServiceKey")
   )));
+  // deliveryServiceKey alone is insufficient: Rules also require serviceKey=food.
+  await assertFails(getDocs(query(
+    collection(dbByRole.food_rider, "foodOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("deliveryServiceKey", "==", "food_delivery"),
+    where("serviceAreaId", "==", "dhaka-core")
+  )));
+  // A contradictory intake service must never satisfy the delivery Admin rule.
+  await assertFails(getDocs(query(
+    collection(dbByRole.food_rider, "foodOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("deliveryServiceKey", "==", "food_delivery"),
+    where("serviceKey", "==", "parcel"),
+    where("serviceAreaId", "==", "dhaka-core")
+  )));
   await assertFails(getDocs(collection(dbByRole.food_rider, "foodOrders")));
 
   await assertSucceeds(getDocs(query(
