@@ -187,3 +187,7 @@ Commits `566c80737e0250b31e158a8efed2e84d7a637228`, `7487d64be7ed498b635aff88766
 New emulator assertions cover saved payout destination matching, successful withdrawal request, retry idempotency, and conflicting reuse of a key. CI for the newest application-code commit is running; no final PASS claim is made until all workflows finish.
 
 **Operational status:** no production deployment, automatic payout, external provider transfer, live wallet debit, or PR merge was performed.
+
+### External payout reference uniqueness
+
+Commits `61e6c2e21f2b9d892be58edd036be076d7263ece` and `7cd095e8157e082807c5d861cf0a5c6eb84592bb` add a transaction-level duplicate check for external payout references before a Driver withdrawal can be marked paid. A reference already attached to another withdrawal cannot be reused; the new request remains pending. Emulator regression coverage verifies this rejection. CI for this newest code is pending.
