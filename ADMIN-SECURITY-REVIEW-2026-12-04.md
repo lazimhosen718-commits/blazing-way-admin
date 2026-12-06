@@ -138,3 +138,28 @@ The Firestore index file also includes the composite index needed for the server
 **Remaining withdrawal limitation:** this change does not yet add the Super Admin withdrawal review/mark-paid/reject-and-refund workflow, nor connect bKash/Nagad/Rocket/Bank payout APIs or a real 24-hour scheduler. A withdrawal request is currently debited when submitted and remains pending until that review workflow exists. Do not treat this as completed payout automation.
 
 **Operational status:** PR #4 remains Draft and unmerged. No Firebase deployment, production migration, real Driver Payment recording, withdrawal settlement, or live financial data change was performed.
+
+## Validation addendum — 2026-12-06 (Driver withdrawal review)
+
+The latest implementation extends the financial fail-closed model to Driver withdrawals:
+
+- requestWalletWithdrawal now verifies that a Driver withdrawal belongs to an approved Driver before debiting the Driver Wallet.
+- Added Super Admin-only reviewDriverWithdrawal.
+- paid is a settlement-state record for an already executed external payout; it does not call bKash, Nagad, Rocket, or Bank APIs and does not debit the wallet a second time.
+- rejected atomically refunds the previously debited totalDebited amount, closes the request, creates an immutable refund ledger entry, and writes an audit event.
+- Repeated review of a non-pending request is rejected.
+- Passenger withdrawal requests are deliberately not handled by the Driver-only review callable; they remain a separate future workflow.
+- Firestore Rules continue to deny direct client create/update/delete for withdrawalRequests, driverWallets, and walletTransactions, including direct Super Admin browser writes.
+
+Emulator coverage added for:
+- non-Super Admin denial;
+- passenger-request rejection by the Driver-only review callable;
+- successful Driver payout marking without a second wallet debit;
+- duplicate paid review rejection;
+- rejected Driver withdrawal refund;
+- refund ledger and audit creation;
+- duplicate rejection without a second refund.
+
+The implementation/test commits are 611de2085467423daae6059a1ee1c007971787f6, da86c3e3a43f562362a6d4250f1f2fe54c619908, 7f982cd0f8a84041bd4f1a23827266be89ada838, and 734f7dd7a4d55bf427b81ae8da88ca24bc469201. CI results for the latest code are not yet confirmed in this review entry.
+
+**Operational status:** PR #4 remains Draft and unmerged. No Firebase deployment, provider payout, production migration, or live financial data change was performed.
