@@ -807,6 +807,13 @@ exports.requestWalletWithdrawal = onCall(async (request) => {
   }
   if (!["passenger", "driver"].includes(walletType)) throw new HttpsError("invalid-argument", "অবৈধ walletType।");
 
+  if (walletType === "driver") {
+    const driverSnap = await db.collection("driverApplications").doc(uid).get();
+    if (!driverSnap.exists || driverSnap.data()?.status !== "approved") {
+      throw new HttpsError("permission-denied", "অনুমোদিত Driver অ্যাকাউন্ট প্রয়োজন।");
+    }
+  }
+
   const walletRef = db.collection(walletType === "driver" ? "driverWallets" : "passengerWallets").doc(uid);
   const requestRef = db.collection("withdrawalRequests").doc();
   const fee = walletType === "driver" ? 0 : 5;
@@ -849,6 +856,124 @@ exports.requestWalletWithdrawal = onCall(async (request) => {
   });
 
   return { success: true, withdrawalRequestId: requestRef.id, amount, fee, totalDebited: totalDebit, status: "pending" };
+});
+
+
+/**
+ * Super Admin-only withdrawal review.
+ * "paid" marks an already-executed external payout as paid; it does not
+ * transfer money. "rejected" atomically refunds the previously debited wallet
+ * amount and closes the request. Repeated transitions are rejected.
+ */
+exports.reviewDriverWithdrawal = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const requestId = String(request.data?.requestId || "").trim();
+  const decision = String(request.data?.decision || "").trim();
+  const payoutReference = String(request.data?.payoutReference || "").trim();
+
+  if (!requestId || requestId.includes("/") || requestId.length > 160 ||
+      !["paid", "rejected"].includes(decision) ||
+      (decision === "paid" && (payoutReference.length < 2 || payoutReference.length > 120))) {
+    throw new HttpsError("invalid-argument", "Withdrawal Request ID, সিদ্ধান্ত ও Payout Reference সঠিকভাবে দিন।");
+  }
+
+  const requestRef = db.collection("withdrawalRequests").doc(requestId);
+  const auditRef = db.collection("adminAuditLogs").doc();
+  let result;
+
+  await db.runTransaction(async (tx) => {
+    const requestSnap = await tx.get(requestRef);
+    if (!requestSnap.exists) throw new HttpsError("not-found", "Withdrawal Request পাওয়া যায়নি।");
+    const withdrawal = requestSnap.data() || {};
+    if (withdrawal.status !== "pending") {
+      throw new HttpsError("failed-precondition", "এই Withdrawal Request আগেই Review করা হয়েছে।");
+    }
+
+    const userId = String(withdrawal.userId || "");
+    const walletType = String(withdrawal.walletType || "");
+    const amount = Number(withdrawal.amount);
+    const fee = Number(withdrawal.fee || 0);
+    const totalDebited = Number(withdrawal.totalDebited);
+    const method = String(withdrawal.method || "");
+    const accountNumber = String(withdrawal.accountNumber || "");
+    if (!userId || userId.includes("/") || !["passenger", "driver"].includes(walletType) ||
+        !Number.isInteger(amount) && !Number.isFinite(amount) ||
+        amount <= 0 || !Number.isFinite(fee) || fee < 0 ||
+        !Number.isFinite(totalDebited) || totalDebited !== money(amount + fee) ||
+        !["bkash", "nagad", "rocket", "bank"].includes(method) ||
+        accountNumber.length < 5 || accountNumber.length > 80) {
+      throw new HttpsError("failed-precondition", "Withdrawal Request-এর তথ্য যাচাই করা যায়নি।");
+    }
+    if (walletType === "driver") {
+      const driverSnap = await tx.get(db.collection("driverApplications").doc(userId));
+      if (!driverSnap.exists || driverSnap.data()?.status !== "approved") {
+        throw new HttpsError("failed-precondition", "Withdrawal-এর Driver অ্যাকাউন্ট আর অনুমোদিত নেই।");
+      }
+    }
+
+    if (decision === "paid") {
+      tx.update(requestRef, {
+        status: "paid",
+        reviewedBy: actorUid,
+        reviewedAt: FieldValue.serverTimestamp(),
+        payoutReference,
+        paidAt: FieldValue.serverTimestamp()
+      });
+      tx.create(auditRef, {
+        actorUid,
+        action: "withdrawal_marked_paid",
+        targetId: requestId,
+        targetUid: userId,
+        walletType,
+        amount,
+        totalDebited,
+        method,
+        payoutReference,
+        createdAt: FieldValue.serverTimestamp()
+      });
+      result = { success: true, withdrawalRequestId: requestId, status: "paid", amount, totalDebited };
+      return;
+    }
+
+    const walletRef = db.collection(walletType === "driver" ? "driverWallets" : "passengerWallets").doc(userId);
+    const walletSnap = await tx.get(walletRef);
+    if (!walletSnap.exists) throw new HttpsError("failed-precondition", "Refund-এর Wallet পাওয়া যায়নি।");
+    const balance = money(walletSnap.data()?.balance || 0);
+    tx.update(walletRef, {
+      balance: money(balance + totalDebited),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    tx.update(requestRef, {
+      status: "rejected",
+      reviewedBy: actorUid,
+      reviewedAt: FieldValue.serverTimestamp(),
+      rejectionReason: String(request.data?.reason || "Rejected by Super Admin").slice(0, 300)
+    });
+    const refundLedgerRef = db.collection("walletTransactions").doc("withdrawal_refund_" + requestId);
+    tx.create(refundLedgerRef, {
+      userId,
+      ...(walletType === "driver" ? { driverId: userId } : { passengerId: userId }),
+      walletType,
+      type: "withdrawal_refund",
+      amount: totalDebited,
+      withdrawalRequestId: requestId,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    tx.create(auditRef, {
+      actorUid,
+      action: "withdrawal_rejected_refunded",
+      targetId: requestId,
+      targetUid: userId,
+      walletType,
+      amount,
+      totalDebited,
+      method,
+      createdAt: FieldValue.serverTimestamp()
+    });
+    result = { success: true, withdrawalRequestId: requestId, status: "rejected", refunded: totalDebited };
+  });
+
+  return result;
 });
 
 
