@@ -393,6 +393,10 @@ exports.dispatchRideRequest = onCall(async (request) => {
  * Cloud Scheduler is provisioned automatically by Firebase on deployment.
  */
 exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () => {
+  const globalControlSnap = await db.collection("platformSettings").doc("globalOperations").get();
+  const globalControl = globalControlSnap.exists ? globalControlSnap.data() : {};
+  if (globalControl.platformEnabled === false || globalControl.emergencyStop === true) return;
+
   const pendingSnap = await db.collection("rideBookings")
     .where("status", "==", "pending")
     .limit(50)
@@ -413,7 +417,10 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
       const fresh = await tx.get(rideRef);
       if (!fresh.exists) return false;
       const current = fresh.data();
-      if (current.status !== "pending" || current.driverId
+      const controlSnap = await tx.get(db.collection("platformSettings").doc("globalOperations"));
+      const serviceKey = current.vehicleType === "car" ? "car_ride" : "bike_ride";
+      const decision = getPlatformServiceDecision(controlSnap.exists ? controlSnap.data() : {}, serviceKey);
+      if (!decision.allowed || current.status !== "pending" || current.driverId
           || !current.dispatchStartedAt?.toMillis
           || current.dispatchStartedAt.toMillis() !== startedAt
           || current.dispatchExhausted === true) return false;
@@ -501,9 +508,14 @@ exports.acceptRideOffer = onCall(async (request) => {
   const rideRef = db.collection("rideBookings").doc(rideId);
   const offerRef = db.collection("rideOffers").doc(rideId + "_" + driverId);
   await db.runTransaction(async tx => {
-    const [rideSnap, offerSnap] = await Promise.all([tx.get(rideRef), tx.get(offerRef)]);
+    const [rideSnap, offerSnap, controlSnap] = await Promise.all([
+      tx.get(rideRef), tx.get(offerRef), tx.get(db.collection("platformSettings").doc("globalOperations"))
+    ]);
     if (!rideSnap.exists || !offerSnap.exists || offerSnap.data().status !== "pending") throw new HttpsError("not-found", "Ride Offer আর পাওয়া যাচ্ছে না।");
     const ride = rideSnap.data();
+    const serviceKey = ride.vehicleType === "car" ? "car_ride" : "bike_ride";
+    const decision = getPlatformServiceDecision(controlSnap.exists ? controlSnap.data() : {}, serviceKey);
+    if (!decision.allowed) throw new HttpsError("unavailable", "BLAZING-WAY-এ জরুরি বিরতি বা Service বন্ধ আছে। নতুন Ride গ্রহণ করা যাচ্ছে না।");
     if (ride.status !== "pending" || ride.driverId) throw new HttpsError("already-exists", "অন্য Driver ইতিমধ্যে Ride গ্রহণ করেছেন।");
     tx.update(rideRef, {
       driverId, driverName: driverSnap.data().fullName || "Driver",
@@ -1189,6 +1201,7 @@ exports.placeBusinessDeliveryOrder = onCall(async (request) => {
  */
 exports.acceptFoodOrder = onCall(async (request) => {
   const uid = await requireUser(request);
+  await assertPlatformServiceEnabled("food");
   const orderId = String(request.data?.orderId || "").trim();
   if (!orderId || orderId.includes("/")) {
     throw new HttpsError("invalid-argument", "সঠিক orderId দিন।");
