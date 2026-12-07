@@ -1012,9 +1012,8 @@ onAuthStateChanged(auth,async user=>{
    setCardVisible("dashboard",true);
    applyAdminRoleVisibility();
 
-   // Driver applications and live driver presence contain profile/identity data
-   // without trusted market metadata; keep those listeners Super Admin-only.
-   if(currentIsSuperAdmin){
+   // Provider profiles and GPS presence use exact Country/Service/Area queries.
+   if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
     loadApplications();
     loadOnlineDrivers();
    }
@@ -1035,8 +1034,7 @@ onAuthStateChanged(auth,async user=>{
      withdrawalReviewPanel.style.display="none";
     }
    }
-   if(currentIsSuperAdmin){loadParcelRiderApplications();loadParcelOrders();}
-   else if(currentAdminRoles.includes("parcel")){loadParcelOrders();}
+   if(currentIsSuperAdmin || currentAdminRoles.includes("parcel")){loadParcelRiderApplications();loadParcelOrders();}
    if(currentIsSuperAdmin || currentAdminRoles.includes("food") || currentAdminRoles.includes("food_rider")){
     loadFoodDeliveryAdmin({
      food:currentIsSuperAdmin||currentAdminRoles.includes("food"),
@@ -1133,17 +1131,16 @@ function loadParcelRiderApplications(){
  if(stopParcelRiders){stopParcelRiders();stopParcelRiders=null;}
  approvedParcelRiders=[];
  const box=$("parcelRidersList");
- if(!currentIsSuperAdmin){
-  // Parcel Rider profiles have no trusted market scope; only Super Admin may list or review them.
-  if(box)box.textContent="Rider Profile দেখা বা Approve করার অনুমতি শুধু Super Admin-এর আছে।";
+ if(!currentIsSuperAdmin && !currentAdminRoles.includes("parcel")){
+  if(box)box.textContent="এই Admin-এর Parcel Rider Profile দেখার অনুমতি নেই।";
   return;
  }
- stopParcelRiders=onSnapshot(collection(db,"parcelRiderProfiles"),snap=>{
-  approvedParcelRiders=snap.docs.filter(d=>d.data().status==="approved")
+ stopParcelRiders=subscribeAdminMarketProfiles("parcelRiderProfiles",["parcel"],"parcel_rider",docs=>{
+  approvedParcelRiders=docs.filter(d=>d.data().status==="approved")
    .map(d=>({uid:d.id,name:d.data().fullName||d.data().phone||d.id}));
   const box=$("parcelRidersList");if(!box)return;box.replaceChildren();
   if(snap.empty){box.textContent="এখনো কোনো Parcel Rider আবেদন নেই।";drawParcelOrders();return;}
-  snap.forEach(d=>{
+  docs.forEach(d=>{
    const x=d.data(),card=document.createElement("div");card.className="application";
    const info=document.createElement("p");info.textContent=(x.fullName||"")+" • "+(x.phone||"")+" • "+(x.status||"pending");card.append(info);
    if(["pending","approved"].includes(x.status)){
@@ -1456,9 +1453,8 @@ function loadOnlineDrivers(){
 
  $("onlineDrivers").textContent="চালকদের তথ্য লোড হচ্ছে...";
 
- const q=query(collection(db,"driverPresence"),where("online","==",true));
-
- stopPresence=onSnapshot(q,async snapshot=>{
+ stopPresence=subscribeAdminMarketProfiles("driverPresence",["bike_ride","car_ride"],"",async docs=>{
+  const snapshot={docs,empty:docs.length===0};
 
   const version=++presenceVersion;
   availableDrivers=[];
@@ -1563,7 +1559,8 @@ function loadOnlineDrivers(){
     }
    };
 
-   card.append(name,status,vehicle,phone,last,offline);
+   if(currentIsSuperAdmin)card.append(name,status,vehicle,phone,last,offline);
+   else card.append(name,status,vehicle,phone,last);
    $("onlineDrivers").appendChild(card);
   });
 
@@ -1571,8 +1568,8 @@ function loadOnlineDrivers(){
 
  },error=>{
   console.error(error);
-  $("onlineDrivers").textContent="Online তালিকা লোড হয়নি।";
- });
+  $("onlineDrivers").textContent="Online তালিকা লোড হয়নি: "+(error.code||error.message);
+ },[where("online","==",true)]);
 }
 
 // RIDE BOOKINGS
