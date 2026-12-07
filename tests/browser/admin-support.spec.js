@@ -203,3 +203,22 @@ test("Ride Admin does not subscribe to unscoped driver application or presence c
   await page.waitForTimeout(1200);
   expect(permissionErrors).toEqual([]);
 });
+
+
+test("Food Service Admins do not subscribe to unscoped wallet or ledger collections", async ({ page }) => {
+  const permissionErrors = [];
+  page.on("console", message => {
+    if (message.type() === "error" && /permission-denied|Missing or insufficient permissions/i.test(message.text())) {
+      permissionErrors.push(message.text());
+    }
+  });
+  for (const email of ["food.admin@blazing-way.test", "food.rider.admin@blazing-way.test"]) {
+    await signIn(page, email);
+    await expect(page.locator("#foodOrderMonitoring")).toBeVisible();
+    await expect(page.locator("#foodWalletReport")).toBeHidden();
+    await page.waitForTimeout(700);
+    await page.locator("#logoutBtn").click();
+    await expect(page.locator("#login")).toBeVisible();
+  }
+  expect(permissionErrors).toEqual([]);
+});
