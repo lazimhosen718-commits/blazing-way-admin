@@ -733,15 +733,38 @@ function loadAdminAccounts(){
     scopeButton.textContent="Country / Service / Area Permission";
     scopeButton.onclick=async()=>{
      const serviceDefaults={ride:["bike_ride","car_ride"],food:["food"],food_rider:["food_delivery"],parcel:["parcel","business_delivery","emergency_medicine","emergency_grocery","emergency_products"],support:["customer_support"],system:["system"]};
-     const example={countryCodes:["BD"],serviceKeys:serviceDefaults[d.role]||[],serviceAreas:{BD:["REPLACE_WITH_EXACT_ACTIVE_AREA_ID"]}};
-     const raw=prompt("এই Admin-এর Access Scope JSON দিন। Country code ISO 2-letter; service key তার Role-এর মধ্যে হতে হবে; Area ID exact registry ID হতে হবে.\n\nExample:\n"+JSON.stringify(example,null,2),JSON.stringify(d.accessScope||example));
-     if(raw===null)return;
-     let accessScope;
-     try{accessScope=JSON.parse(raw);}catch(e){alert("JSON সঠিক নয়।");return;}
      scopeButton.disabled=true;
      try{
+      const response=await httpsCallable(functions,"getCountryServiceRegistry")({});
+      const countries=Object.values(response.data?.registry?.countries||{}).filter(country=>country.status==="active"&&country.countryCode);
+      if(!countries.length)throw new Error("Country Registry-তে কোনো Active Country নেই। আগে Super Admin-এর Country Registry সম্পূর্ণ করুন।");
+      const roleServices=serviceDefaults[d.role]||[];
+      const preferred=countries.find(country=>country.countryCode==="BD")||countries[0];
+      const activeAreas=(preferred.serviceAreas||[]).filter(area=>area.status==="active"&&area.areaId);
+      const firstArea=activeAreas.find(area=>roleServices.some(key=>
+       area.serviceKeys?.includes(key)&&preferred.services?.[key]?.enabled===true&&preferred.services?.[key]?.status==="active"
+      ));
+      const activeServices=firstArea?roleServices.filter(key=>
+       firstArea.serviceKeys?.includes(key)&&preferred.services?.[key]?.enabled===true&&preferred.services?.[key]?.status==="active"
+      ):[];
+      const example=d.accessScope||{
+       countryCodes:firstArea?[preferred.countryCode]:[],
+       serviceKeys:activeServices,
+       serviceAreas:firstArea?{[preferred.countryCode]:[firstArea.areaId]}:{}
+      };
+      const available=countries.map(country=>{
+       const areas=(country.serviceAreas||[]).filter(area=>area.status==="active");
+       return country.countryCode+" — "+(country.countryName||country.name||country.countryCode)+": "+(areas.length?areas.map(area=>area.areaId).join(", "):"কোনো Active Area নেই");
+      }).join("\n");
+      const raw=prompt(
+       "Registry থেকে পাওয়া Active Country/Area ID দেখে সঠিক Scope নির্বাচন করুন। শুরুতে শুধু একটি Active Area দেওয়া হয়েছে; প্রয়োজনমতো একই দেশের আরও Area ID যোগ করুন। Role-এর বাইরে Service দেওয়া যাবে না।\n\nAvailable Registry:\n"+available+"\n\nAccess Scope JSON:",
+       JSON.stringify(example,null,2)
+      );
+      if(raw===null)return;
+      let accessScope;
+      try{accessScope=JSON.parse(raw);}catch(e){throw new Error("JSON সঠিক নয়।");}
       await httpsCallable(functions,"setServiceAdminAccessScope")({uid:item.id,accessScope});
-      alert("Scope সংরক্ষিত হয়েছে। Order read এখন নির্দিষ্ট Country/Service/Area query ও Firestore Rules দিয়ে সীমাবদ্ধ। তবে নতুন Order-এ trusted server metadata যোগ না হওয়া পর্যন্ত Service Admin-এর Order তালিকা খালি থাকতে পারে।");
+      alert("Scope সংরক্ষিত হয়েছে। Country/Service/Area অনুমতি Server Registry দিয়ে যাচাই করা হয়েছে।");
      }catch(e){alert("Scope সংরক্ষণ হয়নি: "+(e.message||e.code));}
      finally{scopeButton.disabled=false;}
     };
