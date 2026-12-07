@@ -37,27 +37,36 @@
 </main>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import L from "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/+esm";
 import{getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updateProfile}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import{getFirestore,doc,getDoc,setDoc,serverTimestamp,collection,query,where,getDocs}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 import{getFunctions,httpsCallable}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-functions.js";
 const app=initializeApp({apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",authDomain:"blazing-way.firebaseapp.com",projectId:"blazing-way",storageBucket:"blazing-way.firebasestorage.app",messagingSenderId:"100523779075",appId:"1:100523779075:web:732df54a1b0565f02e1a36",measurementId:"G-9V8GMD28ST"});
 const auth=getAuth(app),db=getFirestore(app),functions=getFunctions(app,"asia-south1"),$=id=>document.getElementById(id);let registering=false,busy=false,cart=new Map(),merchantForCart="";
 function say(t,ok=false){$("message").textContent=t;$("message").className=ok?"ok":"err";}
-let customerGpsWatch=null,customerMap=null,customerMarker=null,customerAccuracy=null,customerGpsStarted=false;
-function startCustomerGps(){
- if(customerGpsStarted||!navigator.geolocation)return;
+let customerGpsWatch=null,customerMap=null,customerMarker=null,customerAccuracy=null,customerGpsStarted=false,customerLeaflet=null;
+async function startCustomerGps(){
+ if(customerGpsStarted)return;
+ if(!navigator.geolocation){$("customerGpsStatus").textContent="এই ডিভাইস/ব্রাউজারে GPS সুবিধা পাওয়া যাচ্ছে না।";return;}
  customerGpsStarted=true;
  const status=$("customerGpsStatus"),details=$("customerGpsDetails");
  status.textContent="📍 GPS অনুমতি দিন; আপনার অবস্থান খোঁজা হচ্ছে...";
- if(!customerMap){customerMap=L.map("customerLiveMap").setView([23.8103,90.4125],11);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"}).addTo(customerMap);}
+ try{
+  if(!customerLeaflet){const leaflet=await import("https://cdn.jsdelivr.net/npm/leaflet@1.9.4/+esm");customerLeaflet=leaflet.default;}
+  if(!customerMap){customerMap=customerLeaflet.map("customerLiveMap").setView([23.8103,90.4125],11);customerLeaflet.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"}).addTo(customerMap);}
+ }catch(mapError){
+  customerLeaflet=null;customerMap=null;
+  status.textContent="GPS চালু হচ্ছে; মানচিত্র লোড হয়নি। অবস্থানের লেখা দেখা যাবে।";
+  console.warn("Customer map unavailable; keeping GPS text preview",mapError);
+ }
  customerGpsWatch=navigator.geolocation.watchPosition(pos=>{
   const lat=pos.coords.latitude,lng=pos.coords.longitude,accuracy=pos.coords.accuracy||0,point=[lat,lng];
   status.textContent="✅ Live GPS চালু — অবস্থান আপডেট হচ্ছে।";
   details.textContent="অক্ষাংশ "+lat.toFixed(6)+" • দ্রাঘিমাংশ "+lng.toFixed(6)+" • নির্ভুলতা প্রায় "+Math.round(accuracy)+" মিটার। বুকিং ছাড়া আপনার অবস্থান অন্য কারও সঙ্গে শেয়ার হচ্ছে না।";
-  if(customerMarker)customerMarker.setLatLng(point);else customerMarker=L.marker(point).addTo(customerMap).bindPopup("আপনার বর্তমান অবস্থান");
-  if(customerAccuracy)customerAccuracy.setLatLng(point).setRadius(Math.max(10,accuracy));else customerAccuracy=L.circle(point,{radius:Math.max(10,accuracy),color:"#087443",weight:1,fillOpacity:.08}).addTo(customerMap);
-  customerMap.setView(point,15);
+  if(customerMap&&customerLeaflet){
+   if(customerMarker)customerMarker.setLatLng(point);else customerMarker=customerLeaflet.marker(point).addTo(customerMap).bindPopup("আপনার বর্তমান অবস্থান");
+   if(customerAccuracy)customerAccuracy.setLatLng(point).setRadius(Math.max(10,accuracy));else customerAccuracy=customerLeaflet.circle(point,{radius:Math.max(10,accuracy),color:"#087443",weight:1,fillOpacity:.08}).addTo(customerMap);
+   customerMap.setView(point,15);
+  }
  },err=>{customerGpsStarted=false;status.textContent=err.code===1?"GPS অনুমতি বন্ধ আছে। ফোনের Settings থেকে Location permission দিন।":"GPS পাওয়া যায়নি। ফোনের Location চালু করে আবার চেষ্টা করুন।";},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
  setTimeout(()=>customerMap&&customerMap.invalidateSize(),200);
 }
