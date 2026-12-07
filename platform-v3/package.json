@@ -1,0 +1,7 @@
+{
+  "name": "blazing-way-platform-v3-domain",
+  "private": true,
+  "version": "3.0.0",
+  "type": "commonjs",
+  "description": "Isolated BLAZING-WAY Platform V3 domain kernel"
+}
