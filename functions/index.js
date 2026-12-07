@@ -231,8 +231,14 @@ exports.createRideBooking = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "Ride-এর Pickup GPS, গন্তব্য, দূরত্ব ও ভাড়া সঠিকভাবে দিন।");
   }
   const ref = db.collection("rideBookings").doc();
+  const profileRef = db.collection("driverApplications").doc(uid);
   let market;
   await db.runTransaction(async (tx) => {
+    const currentProfileSnap = await tx.get(profileRef);
+    if (!currentProfileSnap.exists || currentProfileSnap.data()?.status !== "approved" ||
+        currentProfileSnap.data()?.vehicleType !== profileSnap.data()?.vehicleType) {
+      throw new HttpsError("permission-denied", "অনুমোদিত Driver Profile পরিবর্তিত হয়েছে; আবার Login করুন।");
+    }
     const loaded = await readCountryRegistry(tx, db);
     if (!loaded.exists || loaded.valid === false) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
     market = resolveOrderMarketForPoint(loaded.registry, serviceKey, pickupLat, pickupLng);
@@ -380,7 +386,7 @@ exports.updateDriverPresence = onCall(async (request) => {
     }, { merge: true });
     // Existing approved Driver profiles are re-scoped from fresh GPS on first
     // online transition; never infer their market from legacy profile fields.
-    tx.set(db.collection("driverApplications").doc(uid), trustedMarketFields, { merge: true });
+    tx.set(profileRef, trustedMarketFields, { merge: true });
   });
   return { success: true, online: true, countryCode: market.countryCode,
     serviceKey: market.serviceKey, serviceAreaId: market.serviceAreaId };
