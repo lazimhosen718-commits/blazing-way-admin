@@ -940,8 +940,14 @@ onAuthStateChanged(auth,async user=>{
    setCardVisible("dashboard",true);
    applyAdminRoleVisibility();
 
+   // Driver applications and live driver presence contain profile/identity data
+   // without trusted market metadata; keep those listeners Super Admin-only.
+   if(currentIsSuperAdmin){
+    loadApplications();
+    loadOnlineDrivers();
+   }
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
-    loadApplications();loadOnlineDrivers();loadRideBookings();
+    loadRideBookings();
    }
    setCardVisible("driverPaymentManagement",currentIsSuperAdmin);
    setCardVisible("passengerDepositApproval",currentIsSuperAdmin);
