@@ -1,0 +1,23 @@
+name: Platform V3 Domain Tests
+
+on:
+  push:
+    branches: [platform-v3-foundation]
+    paths:
+      - 'platform-v3/**'
+      - '.github/workflows/platform-v3-tests.yml'
+  pull_request:
+    paths:
+      - 'platform-v3/**'
+      - '.github/workflows/platform-v3-tests.yml'
+
+jobs:
+  domain-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Run isolated V3 domain tests
+        run: node --test platform-v3/*.test.js
