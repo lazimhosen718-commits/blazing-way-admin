@@ -17,6 +17,7 @@ process.env.FIRESTORE_EMULATOR_HOST = process.env.FIRESTORE_EMULATOR_HOST || "12
 const SUPER_ADMIN_UID = "fINwRzYnqVUy6to1ZBvHzvACyqm1";
 const TARGET_UID = "food-admin-emulator";
 const OTHER_UID = "other-admin-emulator";
+const SUPPORT_UID = "support-admin-emulator";
 const CUSTOMER_UID = "support-customer-emulator";
 const OUTSIDER_UID = "support-outsider-emulator";
 const FOOD_RIDER_UID = "food-rider-otp-emulator";
@@ -38,6 +39,7 @@ async function seed() {
   await resetAuthUser(SUPER_ADMIN_UID, "super-admin@emulator.test");
   await resetAuthUser(TARGET_UID, "food-admin@emulator.test");
   await resetAuthUser(OTHER_UID, "other-admin@emulator.test");
+  await resetAuthUser(SUPPORT_UID, "support-admin@emulator.test");
   await resetAuthUser(CUSTOMER_UID, "support-customer@emulator.test");
   await resetAuthUser(OUTSIDER_UID, "support-outsider@emulator.test");
   await resetAuthUser(FOOD_RIDER_UID, "food-rider-otp@emulator.test");
@@ -51,6 +53,16 @@ async function seed() {
   await db.collection("adminAccounts").doc(OTHER_UID).set({
     uid: OTHER_UID, email: "other-admin@emulator.test", displayName: "Other Admin",
     role: "food", status: "active"
+  });
+  await db.collection("adminAccounts").doc(SUPPORT_UID).set({
+    uid: SUPPORT_UID, email: "support-admin@emulator.test", displayName: "Support Admin",
+    role: "support", status: "active"
+  });
+  await db.collection("securityReviewTickets").doc("appeal-unassigned-emulator").set({
+    customerUid: "appeal-customer-unassigned", reason: "Unassigned appeal", status: "pending", assignedSupportUid: null
+  });
+  await db.collection("securityReviewTickets").doc("appeal-assigned-emulator").set({
+    customerUid: "appeal-customer-assigned", reason: "Assigned appeal", status: "pending", assignedSupportUid: SUPPORT_UID
   });
   await db.collection("platformConfig").doc("countryServiceRegistry").set({
     schemaVersion: 2, countryCodes: ["BD"], updatedBy: SUPER_ADMIN_UID,
@@ -90,10 +102,37 @@ async function main() {
   await seed();
   const superToken = await idTokenFor("super-admin@emulator.test");
   const otherToken = await idTokenFor("other-admin@emulator.test");
+  const supportToken = await idTokenFor("support-admin@emulator.test");
   const customerToken = await idTokenFor("support-customer@emulator.test");
   const outsiderToken = await idTokenFor("support-outsider@emulator.test");
   const foodRiderToken = await idTokenFor("food-rider-otp@emulator.test");
   const otherFoodRiderToken = await idTokenFor("other-food-rider-otp@emulator.test");
+  // Security Appeal review is limited to Super Admin or the specifically assigned active Support Admin.
+  const unassignedAppeal = await call("reviewSecurityReviewRequest", supportToken, {
+    ticketId: "appeal-unassigned-emulator", decision: "monitor", note: "Must be assigned first"
+  });
+  assert.equal(unassignedAppeal.status, 403, JSON.stringify(unassignedAppeal.body));
+  assert.equal(unassignedAppeal.body.error?.status, "PERMISSION_DENIED");
+
+  const nonSupportAppeal = await call("reviewSecurityReviewRequest", otherToken, {
+    ticketId: "appeal-assigned-emulator", decision: "monitor", note: "Food Admin cannot review"
+  });
+  assert.equal(nonSupportAppeal.status, 403, JSON.stringify(nonSupportAppeal.body));
+  assert.equal(nonSupportAppeal.body.error?.status, "PERMISSION_DENIED");
+
+  const assignedAppeal = await call("reviewSecurityReviewRequest", supportToken, {
+    ticketId: "appeal-assigned-emulator", decision: "monitor", note: "Assigned Support review"
+  });
+  assert.equal(assignedAppeal.status, 200, JSON.stringify(assignedAppeal.body));
+  assert.equal(assignedAppeal.body.result?.decision, "monitor");
+  assert.equal((await db.collection("securityRestrictions").doc("appeal-customer-assigned").get()).data().status, "monitoring");
+
+  const replayAppeal = await call("reviewSecurityReviewRequest", supportToken, {
+    ticketId: "appeal-assigned-emulator", decision: "restore", note: "Replay must fail"
+  });
+  assert.equal(replayAppeal.status, 400, JSON.stringify(replayAppeal.body));
+  assert.equal(replayAppeal.body.error?.status, "FAILED_PRECONDITION");
+
   const makeFoodOrder = async (orderId) => db.collection("foodOrders").doc(orderId).set({
     customerId: CUSTOMER_UID, riderId: FOOD_RIDER_UID, assignedRiderId: FOOD_RIDER_UID,
     riderAcceptedAt: new Date(), status: "picked_up", createdAt: FieldValue.serverTimestamp()
