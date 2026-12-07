@@ -757,7 +757,7 @@ function loadAdminAccounts(){
       if(raw===null)return;
       let accessScope;
       try{accessScope=JSON.parse(raw);}catch(e){throw new Error("JSON সঠিক নয়।");}
-      if(!confirm("এই Admin-কে নিচের নির্দিষ্ট Country/Service/Area Scope দেবেন?\\n\\n"+JSON.stringify(accessScope,null,2)+"\\n\\nভুল Scope দিলে Admin ভুল এলাকার ডেটা দেখতে পারে।"))return;
+      if(!confirm("এই Admin-কে নিচের নির্দিষ্ট Country/Service/Area Scope দেবেন?\n\n"+JSON.stringify(accessScope,null,2)+"\n\nভুল Scope দিলে Admin ভুল এলাকার ডেটা দেখতে পারে।"))return;
       await httpsCallable(functions,"setServiceAdminAccessScope")({uid:item.id,accessScope});
       alert("Scope সংরক্ষিত হয়েছে। Country/Service/Area অনুমতি Server Registry দিয়ে যাচাই করা হয়েছে।");
      }catch(e){alert("Scope সংরক্ষণ হয়নি: "+(e.message||e.code));}
