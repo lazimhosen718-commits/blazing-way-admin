@@ -762,6 +762,15 @@ exports.completeRideWithOtp = onCall(async (request) => {
       platformNetIncome,
       commissionPolicyVersion: "commission-split-v1",
       driverEarnings: driverNet,
+      ...(ride.marketMetadataVersion === 1 && ride.marketMetadataSource === "server_registry" ? {
+        countryCode: ride.countryCode,
+        serviceKey: ride.serviceKey,
+        serviceAreaId: ride.serviceAreaId,
+        currencyCode: ride.currencyCode,
+        marketMetadataVersion: 1,
+        marketMetadataSource: "server_registry",
+        marketMetadataResolvedAt: FieldValue.serverTimestamp()
+      } : {}),
       createdAt: FieldValue.serverTimestamp()
     });
 
@@ -1338,7 +1347,17 @@ exports.acceptFoodOrder = onCall(async (request) => {
       orderId,
       type: "merchant_acceptance_fee",
       amount: 1,
-      currency: "BDT",
+      currency: order.currencyCode || "BDT",
+      ...(order.marketMetadataVersion === 1 && order.marketMetadataSource === "server_registry" ? {
+        countryCode: order.countryCode,
+        serviceKey: order.serviceKey,
+        deliveryServiceKey: order.deliveryServiceKey || "food_delivery",
+        serviceAreaId: order.serviceAreaId,
+        currencyCode: order.currencyCode,
+        marketMetadataVersion: 1,
+        marketMetadataSource: "server_registry",
+        marketMetadataResolvedAt: FieldValue.serverTimestamp()
+      } : {}),
       createdAt: FieldValue.serverTimestamp()
     });
     tx.create(db.collection("foodOrderEvents").doc(), {
@@ -1469,7 +1488,17 @@ exports.acceptFoodDeliveryAssignment = onCall(async (request) => {
       orderId,
       type: "rider_acceptance_fee",
       amount: 1,
-      currency: "BDT",
+      currency: order.currencyCode || "BDT",
+      ...(order.marketMetadataVersion === 1 && order.marketMetadataSource === "server_registry" ? {
+        countryCode: order.countryCode,
+        serviceKey: order.serviceKey,
+        deliveryServiceKey: order.deliveryServiceKey || "food_delivery",
+        serviceAreaId: order.serviceAreaId,
+        currencyCode: order.currencyCode,
+        marketMetadataVersion: 1,
+        marketMetadataSource: "server_registry",
+        marketMetadataResolvedAt: FieldValue.serverTimestamp()
+      } : {}),
       createdAt: FieldValue.serverTimestamp()
     });
     tx.create(db.collection("foodOrderEvents").doc(), {
