@@ -253,6 +253,60 @@ exports.createRideBooking = onCall(async (request) => {
     serviceKey: market.serviceKey, serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode };
 });
 
+/**
+ * Driver GPS presence is stamped by the server against the active Country Registry.
+ * Client writes to driverPresence are disabled; coordinates and market IDs are never trusted from the browser.
+ */
+exports.updateDriverPresence = onCall(async (request) => {
+  const uid = await requireUser(request);
+  const profileSnap = await db.collection("driverApplications").doc(uid).get();
+  if (!profileSnap.exists || profileSnap.data()?.status !== "approved") {
+    throw new HttpsError("permission-denied", "অনুমোদিত Driver অ্যাকাউন্ট প্রয়োজন।");
+  }
+  const online = request.data?.online;
+  if (typeof online !== "boolean") {
+    throw new HttpsError("invalid-argument", "Online Status সঠিক নয়।");
+  }
+  const ref = db.collection("driverPresence").doc(uid);
+  if (!online) {
+    await ref.set({ uid, online: false, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return { success: true, online: false };
+  }
+  const lat = Number(request.data?.lat);
+  const lng = Number(request.data?.lng);
+  const accuracy = Number(request.data?.accuracy);
+  const serviceKey = profileSnap.data().vehicleType === "bike" ? "bike_ride"
+    : profileSnap.data().vehicleType === "car" ? "car_ride" : "";
+  if (!serviceKey || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      !Number.isFinite(lng) || lng < -180 || lng > 180 ||
+      !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10000) {
+    throw new HttpsError("invalid-argument", "GPS Location বা Accuracy সঠিক নয়।");
+  }
+  await assertPlatformServiceEnabled(serviceKey);
+  let market;
+  await db.runTransaction(async (tx) => {
+    const loaded = await readCountryRegistry(tx, db);
+    if (!loaded.exists || loaded.valid === false) {
+      throw new HttpsError("failed-precondition", "Country Registry প্রস্তুত নয়; GPS Presence নিরাপদে সংরক্ষণ করা যায়নি।");
+    }
+    market = resolveOrderMarketForPoint(loaded.registry, serviceKey, lat, lng);
+    if (!market.allowed) {
+      throw new HttpsError("failed-precondition", "এই GPS Location-এ Driver Service চালু নেই (" + market.reason + ")।");
+    }
+    tx.set(ref, {
+      uid, online: true, lat, lng, accuracy: Math.round(accuracy),
+      countryCode: market.countryCode, serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
+      marketMetadataVersion: market.marketMetadataVersion,
+      marketMetadataSource: market.marketMetadataSource,
+      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+  });
+  return { success: true, online: true, countryCode: market.countryCode,
+    serviceKey: market.serviceKey, serviceAreaId: market.serviceAreaId };
+});
+
 exports.dispatchRideRequest = onCall(async (request) => {
   const passengerId = await requireUser(request);
   const rideId = String(request.data?.rideId || "").trim();
