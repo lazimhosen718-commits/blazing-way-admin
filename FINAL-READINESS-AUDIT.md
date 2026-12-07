@@ -316,3 +316,13 @@ Remaining limits:
 - Existing legacy Food Rider, Merchant, and Parcel Rider profiles without server-stamped metadata remain hidden from Service Admins until their market is revalidated. Driver profiles are refreshed on the first successful GPS-online update.
 - Aggregate wallets, deposits, and payouts are not yet segmented into per-market ledgers and remain Super Admin/owner-only. They are not represented as fully scoped.
 - These are CI and isolated emulator results only. No live Firestore Rules/Functions deployment, production data migration, PR merge, paid-plan upgrade, or production financial action was performed. PR #4 remains Draft and unmerged; Firebase remains on Spark Free.
+
+
+## Provider GPS revalidation and market-ledger hardening — 2026-12-07
+
+- Added `revalidateProviderMarket`: provider type and vehicle type are derived from the authenticated user's stored profile; fresh GPS is resolved against the active server Country Registry; only trusted market metadata is persisted; GPS coordinates are not stored; an audit event is written.
+- Added explicit GPS revalidation actions to Food Rider, Merchant, and Parcel Rider dashboards. The action is user-triggered and does not block login if GPS permission is denied.
+- Added `market-ledger.js` and tests. Ride settlement and Food acceptance-fee ledger entries now copy market dimensions only from complete server-registry-stamped source events. Partial, client-stamped, or legacy metadata stays unscoped.
+- Important financial boundary: user-level wallet balances and aggregate deposits/withdrawals can span several markets. They are not attributed to the provider's current GPS area and remain Super Admin-only until a source-ledger allocation model is implemented. No Service Admin financial visibility was widened.
+- Added emulator integration coverage for legacy Food Rider, Merchant, and Parcel Rider GPS revalidation, including fail-closed coordinates outside active areas.
+- These changes are in Draft PR #4 only. Automated CI is pending; no merge, Firebase deployment, production migration, live financial action, or payout occurred. Dhaka's inactive draft polygons and device GPS spoofing limitations remain launch blockers.
