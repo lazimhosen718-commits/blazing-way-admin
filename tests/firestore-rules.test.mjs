@@ -41,6 +41,9 @@ before(async () => {
     await setDoc(doc(db, "driverPresence", "driver-1"), {
       ...trustedMarket, uid: "driver-1", serviceKey: "bike_ride", online: true
     });
+    await setDoc(doc(db, "driverPresence", "driver-unscoped"), {
+      uid: "driver-unscoped", online: true, updatedAt: new Date()
+    });
     await setDoc(doc(db, "driverApplications", "driver-outside"), {
       ...trustedMarket, uid: "driver-outside", role: "driver", serviceKey: "bike_ride",
       serviceAreaId: "other-area", vehicleType: "bike", status: "approved"
