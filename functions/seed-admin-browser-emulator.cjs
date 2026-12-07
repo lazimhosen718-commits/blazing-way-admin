@@ -64,6 +64,17 @@ async function main() {
     uid: "system-admin-e2e", role: "system", status: "active"
   });
 
+  await db.collection("platformSettings").doc("globalOperations").set({
+    platformEnabled: true,
+    emergencyStop: false,
+    serviceEnabled: {
+      bike_ride: true, car_ride: true, food: true,
+      food_delivery: true, parcel: true, business_delivery: true
+    },
+    updatedBy: SUPER_ADMIN_UID,
+    updatedAt: Timestamp.now()
+  });
+
   await db.collection("rideBookings").doc("ride-order-in-scope-e2e").set({
     passengerId: "ride-passenger-e2e", vehicleType: "bike", status: "pending",
     pickup: "Malibagh", destination: "Airport", distanceKm: 12, estimatedFare: 180,
