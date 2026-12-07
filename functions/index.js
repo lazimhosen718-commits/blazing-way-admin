@@ -13,6 +13,7 @@ const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { buildRegistryDryRunReport } = require("./country-registry-shard-preflight");
 const { readCountryRegistry, writeCountryRegistryV2, readRegistryBackup } = require("./country-registry-storage");
 const { resolveOrderMarketForPoint, isPresenceInRideMarket } = require("./order-market-scope");
+const { resolveProviderMarket, buildProviderMarketFields } = require("./provider-market");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
 
@@ -305,6 +306,88 @@ exports.updateDriverPresence = onCall(async (request) => {
   });
   return { success: true, online: true, countryCode: market.countryCode,
     serviceKey: market.serviceKey, serviceAreaId: market.serviceAreaId };
+});
+
+/**
+ * Provider applications are created only by this callable.
+ * The browser submits GPS coordinates; market identifiers are resolved from
+ * the server-managed Country Registry and cannot be selected by the applicant.
+ */
+exports.submitProviderApplication = onCall(async (request) => {
+  const uid = await requireUser(request);
+  const input = request.data || {};
+  const providerType = String(input.providerType || "");
+  const vehicleType = providerType === "driver" ? String(input.vehicleType || "") : null;
+  const lat = Number(input.lat);
+  const lng = Number(input.lng);
+  const accuracy = Number(input.accuracy);
+  const phone = String(input.phone || "").trim();
+  const email = String(request.auth.token.email || "").trim().toLowerCase();
+  const collectionByType = {
+    driver: "driverApplications",
+    food_rider: "foodRiderProfiles",
+    merchant: "merchantProfiles",
+    parcel_rider: "parcelRiderProfiles"
+  };
+  const collectionName = collectionByType[providerType];
+  if (!collectionName || !email ||
+      !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      !Number.isFinite(lng) || lng < -180 || lng > 180 ||
+      !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 5000 ||
+      !/^01[3-9][0-9]{8}$/.test(phone)) {
+    throw new HttpsError("invalid-argument", "আবেদনের তথ্য বা GPS সঠিক নয়। Location Accuracy ৫ কিমির মধ্যে রাখুন।");
+  }
+  if (providerType === "driver" && !["bike", "car"].includes(vehicleType)) {
+    throw new HttpsError("invalid-argument", "Bike অথবা Car নির্বাচন করুন।");
+  }
+  const fullName = String(input.fullName || "").trim();
+  const businessName = String(input.businessName || "").trim();
+  const ownerName = String(input.ownerName || "").trim();
+  if ((providerType === "merchant" && (businessName.length < 2 || ownerName.length < 2)) ||
+      (providerType !== "merchant" && fullName.length < 2)) {
+    throw new HttpsError("invalid-argument", "নাম বা ব্যবসার তথ্য সঠিক নয়।");
+  }
+
+  const serviceKey = providerType === "driver"
+    ? (vehicleType === "bike" ? "bike_ride" : "car_ride")
+    : providerType === "food_rider" ? "food_delivery"
+      : providerType === "merchant" ? "food" : "parcel";
+  await assertPlatformServiceEnabled(serviceKey);
+
+  const profileRef = db.collection(collectionName).doc(uid);
+  let market;
+  await db.runTransaction(async (tx) => {
+    const existing = await tx.get(profileRef);
+    if (existing.exists) throw new HttpsError("already-exists", "এই Account-এর আবেদন আগে থেকেই আছে।");
+    const loaded = await readCountryRegistry(tx, db);
+    if (!loaded.exists || loaded.valid === false) {
+      throw new HttpsError("failed-precondition", "Country Registry প্রস্তুত নয়। আবেদন জমা নেওয়া যাচ্ছে না।");
+    }
+    market = resolveProviderMarket(loaded.registry, providerType, vehicleType, lat, lng);
+    if (!market.allowed) {
+      throw new HttpsError("failed-precondition", "আপনার GPS Location-এ এই Service Area সক্রিয় নেই (" + market.reason + ")।");
+    }
+    const profile = {
+      uid,
+      ...(providerType === "merchant" ? { businessName, ownerName } : { fullName }),
+      email, phone,
+      role: providerType === "driver" ? "driver" : providerType,
+      status: "pending",
+      ...(providerType === "driver" ? { vehicleType, submittedAt: FieldValue.serverTimestamp() } : { createdAt: FieldValue.serverTimestamp() }),
+      ...buildProviderMarketFields(market),
+      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+      applicationGpsAccuracyMeters: Math.round(accuracy)
+    };
+    tx.create(profileRef, profile);
+  });
+  return {
+    success: true,
+    providerType,
+    countryCode: market.countryCode,
+    serviceKey: market.serviceKey,
+    serviceAreaId: market.serviceAreaId,
+    currencyCode: market.currencyCode
+  };
 });
 
 exports.dispatchRideRequest = onCall(async (request) => {
