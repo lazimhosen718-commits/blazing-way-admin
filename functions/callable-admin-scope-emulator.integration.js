@@ -80,6 +80,9 @@ async function seed() {
     countryCode: "BD", schemaVersion: 2, updatedBy: SUPER_ADMIN_UID,
     country: {
       countryCode: "BD", status: "active", currencyCode: "BDT",
+      launchGates: { phoneVerification: true, payments: true, providerOnboarding: true, compliance: true, support: true, localization: true },
+      phone: { otpProviderConfigRef: "emulator-otp-bd" },
+      paymentMethods: [{ methodKey: "cash", status: "active", currencyCode: "BDT" }],
       services: {
         food: { enabled: true, status: "active" },
         food_delivery: { enabled: true, status: "active" },
