@@ -218,9 +218,13 @@ function startPresenceGps(){
     lat:pos.coords.latitude,lng:pos.coords.longitude,
     accuracy:Math.round(pos.coords.accuracy||0),updatedAt:serverTimestamp()
    },{merge:true});
-  }catch(error){console.error("Presence GPS update failed",error);}
- },error=>showError("statusMessage","Online Dispatch-এর জন্য GPS অনুমতি প্রয়োজন: "+error.message),
- {enableHighAccuracy:true,maximumAge:10000,timeout:20000});
+   showError("statusMessage","GPS সক্রিয় — আপনার Online অবস্থান আপডেট হচ্ছে।");
+  }catch(error){console.error("Presence GPS update failed",error);showError("statusMessage","GPS সংরক্ষণ হয়নি: "+(error.code||error.message));}
+ },error=>{
+  if(presenceWatchId!==null)navigator.geolocation.clearWatch(presenceWatchId);
+  presenceWatchId=null;
+  showError("statusMessage","Online Dispatch-এর GPS বন্ধ: "+error.message+"। Location অনুমতি দিয়ে Online/Offline বোতাম চাপুন।");
+ },{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
 }
 function stopPresenceGps(){
  if(presenceWatchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(presenceWatchId);
@@ -285,18 +289,22 @@ function startDriverLiveGps(bookingId,uid,note){
  if(!navigator.geolocation){note.textContent="এই ডিভাইসে GPS পাওয়া যাচ্ছে না।";return;}
  if(driverGpsWatches.has(bookingId)){note.textContent="আপনার Live GPS ইতিমধ্যে চালু আছে।";return;}
  note.textContent="GPS অনুমতি দিন; Live Location চালু হচ্ছে...";
- let lastWrite=0;
- const watch=navigator.geolocation.watchPosition(async pos=>{
-  const now=Date.now();if(now-lastWrite<8000)return;lastWrite=now;
+ let lastWrite=0,watch=null;
+ watch=navigator.geolocation.watchPosition(async pos=>{
+  const now=Date.now();if(now-lastWrite<8000)return;
   try{
    await setDoc(doc(db,"rideLocations",bookingId,"participants",uid),{
     uid,role:"driver",lat:pos.coords.latitude,lng:pos.coords.longitude,
     accuracy:Math.round(pos.coords.accuracy||0),updatedAt:serverTimestamp()
    },{merge:true});
+   lastWrite=now;
    note.textContent="আপনার Live Location যাত্রীর সঙ্গে শেয়ার হচ্ছে।";
-  }catch(e){console.error(e);note.textContent="Location আপডেট হয়নি: "+e.code;}
- },err=>{note.textContent="GPS অনুমতি/সেবা পাওয়া যায়নি: "+err.message;},
- {enableHighAccuracy:true,maximumAge:5000,timeout:15000});
+  }catch(e){console.error(e);note.textContent="Location আপডেট হয়নি: "+(e.code||e.message);}
+ },err=>{
+  if(watch!==null)navigator.geolocation.clearWatch(watch);
+  driverGpsWatches.delete(bookingId);
+  note.textContent="GPS সমস্যা হয়েছে: "+err.message+"। অনুমতি/Location চালু করে আবার চালু করুন।";
+ },{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
  driverGpsWatches.set(bookingId,watch);
 }
 function addDriverLivePanel(bookingId,d,card){
