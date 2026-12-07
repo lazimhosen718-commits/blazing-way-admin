@@ -330,7 +330,10 @@ exports.dispatchRideRequest = onCall(async (request) => {
   for (const presence of presenceSnap.docs) {
     const driverId = presence.id;
     const p = presence.data();
-    if (driverId === passengerId || typeof p.lat !== "number" || typeof p.lng !== "number") continue;
+    if (driverId === passengerId || typeof p.lat !== "number" || typeof p.lng !== "number" ||
+        p.marketMetadataVersion !== 1 || p.marketMetadataSource !== "server_registry" ||
+        p.countryCode !== ride.countryCode || p.serviceKey !== ride.serviceKey ||
+        p.serviceAreaId !== ride.serviceAreaId) continue;
     const updatedMs = p.updatedAt?.toMillis ? p.updatedAt.toMillis() : 0;
     if (!updatedMs || Date.now() - updatedMs > 120000) continue;
     const profileSnap = await db.collection("driverApplications").doc(driverId).get();
@@ -435,7 +438,10 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
       const driverId = presence.id;
       const p = presence.data();
       if (alreadyOffered.has(driverId) || driverId === ride.passengerId
-          || typeof p.lat !== "number" || typeof p.lng !== "number") continue;
+          || typeof p.lat !== "number" || typeof p.lng !== "number" ||
+          p.marketMetadataVersion !== 1 || p.marketMetadataSource !== "server_registry" ||
+          p.countryCode !== ride.countryCode || p.serviceKey !== ride.serviceKey ||
+          p.serviceAreaId !== ride.serviceAreaId) continue;
       const updatedMs = p.updatedAt?.toMillis ? p.updatedAt.toMillis() : 0;
       if (!updatedMs || Date.now() - updatedMs > 120000) continue;
       const profileSnap = await db.collection("driverApplications").doc(driverId).get();
