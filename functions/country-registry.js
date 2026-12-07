@@ -20,17 +20,44 @@ const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Z]{2})?$/;
 const AREA_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const REQUIRED_LAUNCH_GATES = ["phoneVerification", "payments", "providerOnboarding", "compliance", "support", "localization"];
 
+function polygonCoordinatePairs(polygon) {
+  if (!Array.isArray(polygon)) return null;
+  const pairs = [];
+  for (const point of polygon) {
+    if (Array.isArray(point) && point.length === 2 &&
+        Number.isFinite(point[0]) && Number.isFinite(point[1])) {
+      pairs.push([point[0], point[1]]);
+    } else if (point && typeof point === "object" && !Array.isArray(point) &&
+        Number.isFinite(point.longitude) && Number.isFinite(point.latitude)) {
+      pairs.push([point.longitude, point.latitude]);
+    } else {
+      return null;
+    }
+  }
+  return pairs;
+}
+
+/**
+ * Firestore cannot persist nested arrays. Accept [longitude, latitude] pairs
+ * from JSON editors, but store normalized polygon vertices as maps so the
+ * Country Registry can be saved to Firestore without INVALID_ARGUMENT.
+ */
+function firestoreSafePolygon(polygon) {
+  const pairs = polygonCoordinatePairs(polygon);
+  if (!pairs) return null;
+  return pairs.map(([longitude, latitude]) => ({ longitude, latitude }));
+}
+
 function validPolygon(polygon) {
-  if (!Array.isArray(polygon) || polygon.length < 3 || polygon.length > 500) return false;
-  if (!polygon.every((point) =>
-    Array.isArray(point) && point.length === 2 &&
-    Number.isFinite(point[0]) && point[0] >= -180 && point[0] <= 180 &&
-    Number.isFinite(point[1]) && point[1] >= -90 && point[1] <= 90
+  const inputPoints = polygonCoordinatePairs(polygon);
+  if (!inputPoints || inputPoints.length < 3 || inputPoints.length > 500) return false;
+  if (!inputPoints.every(([longitude, latitude]) =>
+    longitude >= -180 && longitude <= 180 && latitude >= -90 && latitude <= 90
   )) return false;
 
+  const points = inputPoints.map(point => [...point]);
   // Accept either an open ring or a GeoJSON-style ring whose last point
   // repeats the first. Remove that closing duplicate for topology checks.
-  const points = polygon.slice();
   const first = points[0], last = points[points.length - 1];
   if (first[0] === last[0] && first[1] === last[1]) points.pop();
   if (points.length < 3) return false;
@@ -56,7 +83,6 @@ function validPolygon(polygon) {
       onSegment(a, c, d) || onSegment(b, c, d);
   };
 
-  // Reject zero-area rings and intersections between non-adjacent edges.
   let twiceArea = 0;
   for (let i = 0; i < points.length; i++) {
     const a = points[i], b = points[(i + 1) % points.length];
@@ -67,7 +93,6 @@ function validPolygon(polygon) {
   for (let i = 0; i < points.length; i++) {
     const a = points[i], b = points[(i + 1) % points.length];
     for (let j = i + 1; j < points.length; j++) {
-      // Adjacent edges share one legitimate endpoint.
       if (j === i || j === (i + 1) % points.length || (j + 1) % points.length === i) continue;
       const c = points[j], d = points[(j + 1) % points.length];
       if (intersects(a, b, c, d)) return false;
@@ -78,6 +103,7 @@ function validPolygon(polygon) {
 
 /** Polygon points are [longitude, latitude]. Boundary points count as inside. */
 function isPointInPolygon(longitude, latitude, polygon) {
+  const points = polygonCoordinatePairs(polygon);
   if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
       !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
       !validPolygon(polygon)) return false;
@@ -90,9 +116,9 @@ function isPointInPolygon(longitude, latitude, polygon) {
       y >= Math.min(y1, y2) - 1e-10 && y <= Math.max(y1, y2) + 1e-10;
   };
 
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [xi, yi] = polygon[i];
-    const [xj, yj] = polygon[j];
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [xi, yi] = points[i];
+    const [xj, yj] = points[j];
     if (onSegment(longitude, latitude, xi, yi, xj, yj)) return true;
     const crosses = ((yi > latitude) !== (yj > latitude)) &&
       (longitude < ((xj - xi) * (latitude - yi)) / (yj - yi) + xi);
@@ -226,7 +252,7 @@ function normalizeCountryServiceRegistry(input) {
         status: area.status,
         serviceKeys: [...areaServices],
         ...(typeof area.label === "string" ? { label: area.label.slice(0, 100) } : {}),
-        ...(area.boundaryPolygon ? { boundaryPolygon: area.boundaryPolygon.map((point) => [...point]) } : {})
+        ...(area.boundaryPolygon ? { boundaryPolygon: firestoreSafePolygon(area.boundaryPolygon) } : {})
       });
     }
 
