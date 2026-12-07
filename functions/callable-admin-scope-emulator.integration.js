@@ -23,6 +23,7 @@ const OUTSIDER_UID = "support-outsider-emulator";
 const FOOD_RIDER_UID = "food-rider-otp-emulator";
 const OTHER_FOOD_RIDER_UID = "other-food-rider-otp-emulator";
 const RIDE_DRIVER_UID = "ride-driver-stop-emulator";
+const PROVIDER_UIDS = { driver: "gps-driver-application-emulator", foodRider: "gps-food-rider-application-emulator", merchant: "gps-merchant-application-emulator", parcelRider: "gps-parcel-rider-application-emulator", outsideMerchant: "gps-outside-merchant-emulator" };
 const PASSWORD = "EmulatorPass123!";
 
 if (!getApps().length) initializeApp({ projectId: PROJECT_ID });
@@ -46,6 +47,11 @@ async function seed() {
   await resetAuthUser(FOOD_RIDER_UID, "food-rider-otp@emulator.test");
   await resetAuthUser(OTHER_FOOD_RIDER_UID, "other-food-rider-otp@emulator.test");
   await resetAuthUser(RIDE_DRIVER_UID, "ride-driver-stop@emulator.test");
+  await resetAuthUser(PROVIDER_UIDS.driver, "gps-driver-application@emulator.test");
+  await resetAuthUser(PROVIDER_UIDS.foodRider, "gps-food-rider-application@emulator.test");
+  await resetAuthUser(PROVIDER_UIDS.merchant, "gps-merchant-application@emulator.test");
+  await resetAuthUser(PROVIDER_UIDS.parcelRider, "gps-parcel-rider-application@emulator.test");
+  await resetAuthUser(PROVIDER_UIDS.outsideMerchant, "gps-outside-merchant@emulator.test");
   await db.collection("foodRiderProfiles").doc(FOOD_RIDER_UID).set({ uid: FOOD_RIDER_UID, role: "food_rider", status: "approved" });
   await db.collection("foodRiderProfiles").doc(OTHER_FOOD_RIDER_UID).set({ uid: OTHER_FOOD_RIDER_UID, role: "food_rider", status: "approved" });
   await db.collection("adminAccounts").doc(TARGET_UID).set({
@@ -74,8 +80,17 @@ async function seed() {
     countryCode: "BD", schemaVersion: 2, updatedBy: SUPER_ADMIN_UID,
     country: {
       countryCode: "BD", status: "active", currencyCode: "BDT",
-      services: { food: { enabled: true, status: "active" }, bike_ride: { enabled: true, status: "active" } },
-      serviceAreas: [{ areaId: "dhaka-core", status: "active", serviceKeys: ["food", "bike_ride"] }]
+      services: {
+        food: { enabled: true, status: "active" },
+        food_delivery: { enabled: true, status: "active" },
+        parcel: { enabled: true, status: "active" },
+        bike_ride: { enabled: true, status: "active" },
+        car_ride: { enabled: true, status: "active" }
+      },
+      serviceAreas: [
+        { areaId: "dhaka-core", status: "active", serviceKeys: ["food", "food_delivery", "parcel", "bike_ride", "car_ride"], boundaryPolygon: [[90, 23], [91, 23], [91, 24], [90, 24]] },
+        { areaId: "chattogram-core", status: "active", serviceKeys: ["food", "food_delivery", "parcel", "bike_ride", "car_ride"], boundaryPolygon: [[91.7, 22.2], [92, 22.2], [92, 22.5], [91.7, 22.5]] }
+      ]
     }
   });
 }
@@ -211,6 +226,62 @@ async function main() {
   assert.deepEqual(saved.data().accessScope, validScope);
   const audits = await db.collection("adminAuditLogs").where("targetUid", "==", TARGET_UID).get();
   assert.equal(audits.size, 1);
+
+  // Provider onboarding resolves all market identifiers from GPS and the server registry.
+  const providerTokens = {
+    driver: await idTokenFor("gps-driver-application@emulator.test"),
+    foodRider: await idTokenFor("gps-food-rider-application@emulator.test"),
+    merchant: await idTokenFor("gps-merchant-application@emulator.test"),
+    parcelRider: await idTokenFor("gps-parcel-rider-application@emulator.test"),
+    outsideMerchant: await idTokenFor("gps-outside-merchant@emulator.test")
+  };
+  const gps = { lat: 23.5, lng: 90.5, accuracy: 24 };
+  const providerCases = [
+    ["driver", providerTokens.driver, { providerType: "driver", vehicleType: "bike", fullName: "GPS Driver", phone: "01700000001", ...gps }, "driverApplications", PROVIDER_UIDS.driver, "bike_ride"],
+    ["food rider", providerTokens.foodRider, { providerType: "food_rider", fullName: "GPS Food Rider", phone: "01700000002", ...gps }, "foodRiderProfiles", PROVIDER_UIDS.foodRider, "food_delivery"],
+    ["merchant", providerTokens.merchant, { providerType: "merchant", businessName: "GPS Restaurant", ownerName: "GPS Owner", phone: "01700000003", ...gps }, "merchantProfiles", PROVIDER_UIDS.merchant, "food"],
+    ["parcel rider", providerTokens.parcelRider, { providerType: "parcel_rider", fullName: "GPS Parcel Rider", phone: "01700000004", ...gps }, "parcelRiderProfiles", PROVIDER_UIDS.parcelRider, "parcel"]
+  ];
+  for (const [label, token, payload, collectionName, uid, serviceKey] of providerCases) {
+    const submitted = await call("submitProviderApplication", token, payload);
+    assert.equal(submitted.status, 200, label + ": " + JSON.stringify(submitted.body));
+    assert.equal(submitted.body.result?.countryCode, "BD");
+    assert.equal(submitted.body.result?.serviceKey, serviceKey);
+    assert.equal(submitted.body.result?.serviceAreaId, "dhaka-core");
+    const savedProfile = (await db.collection(collectionName).doc(uid).get()).data();
+    assert.equal(savedProfile.marketMetadataSource, "server_registry");
+    assert.equal(savedProfile.marketMetadataVersion, 1);
+    assert.equal(savedProfile.countryCode, "BD");
+    assert.equal(savedProfile.serviceAreaId, "dhaka-core");
+    assert.equal("lat" in savedProfile, false);
+    assert.equal("lng" in savedProfile, false);
+  }
+  const outsideMarket = await call("submitProviderApplication", providerTokens.outsideMerchant, {
+    providerType: "merchant", businessName: "Outside Restaurant", ownerName: "Outside Owner",
+    phone: "01700000005", lat: 0, lng: 0, accuracy: 20
+  });
+  assert.equal(outsideMarket.status, 400, JSON.stringify(outsideMarket.body));
+  assert.equal(outsideMarket.body.error?.status, "FAILED_PRECONDITION");
+  assert.equal((await db.collection("merchantProfiles").doc(PROVIDER_UIDS.outsideMerchant).get()).exists, false);
+
+  // Food Admin can review only a Merchant in its assigned area; another service role cannot review Driver.
+  const merchantReview = await call("reviewProviderApplication", otherToken, {
+    providerType: "merchant", uid: PROVIDER_UIDS.merchant, status: "approved"
+  });
+  assert.equal(merchantReview.status, 403);
+  const scopedMerchantReview = await call("reviewProviderApplication", await idTokenFor("food-admin@emulator.test"), {
+    providerType: "merchant", uid: PROVIDER_UIDS.merchant, status: "approved"
+  });
+  assert.equal(scopedMerchantReview.status, 200, JSON.stringify(scopedMerchantReview.body));
+  assert.equal((await db.collection("merchantProfiles").doc(PROVIDER_UIDS.merchant).get()).data().status, "approved");
+  const wrongRoleReview = await call("reviewProviderApplication", await idTokenFor("food-admin@emulator.test"), {
+    providerType: "driver", uid: PROVIDER_UIDS.driver, status: "approved"
+  });
+  assert.equal(wrongRoleReview.status, 403, JSON.stringify(wrongRoleReview.body));
+  const superDriverReview = await call("reviewProviderApplication", superToken, {
+    providerType: "driver", uid: PROVIDER_UIDS.driver, status: "approved"
+  });
+  assert.equal(superDriverReview.status, 200, JSON.stringify(superDriverReview.body));
 
   const badUid = await call("setServiceAdminAccessScope", superToken, { uid: " bad/path ", accessScope: validScope });
   assert.equal(badUid.status, 400);
