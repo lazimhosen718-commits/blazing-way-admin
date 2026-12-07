@@ -293,7 +293,7 @@ Workflow runs: [Dashboard](https://github.com/lazimhosen718-commits/blazing-way-
 **Scope of this result:** these are CI and isolated Firebase Emulator tests only. They do not establish that live Firebase Rules/Functions are deployed, do not cover every production collection/query/role action, and do not prove resistance to real external attackers or device/network attacks. Remaining security launch gates include trusted market metadata + scoped access for driver applications/presence, profiles, wallets, deposits/payouts and Food/Parcel records; broader adversarial tests and authoritative GIS verification; live Firebase version verification; and real-device/provider validation. PR #4 remains Draft and unmerged. No production deployment, data migration, paid-plan change, or live financial action was performed.
 
 
-## GPS Provider Market Scoping — implementation and emulator validation (2026-12-07, code head 079e6391ad731229e080d66382c504944a882352)
+## GPS Provider Market Scoping — implementation and emulator validation (2026-12-07, code head 1de9236b80349a6aa4c61d19e8fd1e234d2dae50)
 
 Implemented on the Draft security branch:
 - Driver, Food Rider, Merchant, and Parcel Rider registration pages request GPS coordinates. The client submits coordinates and accuracy only; the callable derives provider service type, resolves the coordinates against the server-managed Country Registry, and stamps `countryCode`, `serviceKey`, `serviceAreaId`, `currencyCode`, metadata version/source, and server resolution time. Onboarding coordinates are not stored in the provider profile.
@@ -305,9 +305,9 @@ Implemented on the Draft security branch:
 - The legacy Driver login's Online action now uses the GPS-scoped callable instead of direct client writes.
 
 Validation for code head `079e6391ad731229e080d66382c504944a882352`:
-- Firestore Rules Emulator: **75/75 tests passed, 0 failed** — [run 47851846043](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47851846043).
+- Firestore Rules Emulator: **76/76 tests passed, 0 failed**, including server-only provider profile create/review checks — [run 47852524450](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47852524450).
 - Cloud Functions syntax, unit tests, and real Auth + Firestore + Functions Emulator integration: **PASS**, including all four GPS application types, out-of-area rejection, scoped Merchant review, wrong-role denial, Super Admin review, and legacy Driver GPS market refresh — [run 47851846088](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47851846088).
-- Admin Dashboard JavaScript validation: **PASS** — [run 47851846066](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47851846066).
+- Admin Dashboard JavaScript validation: **PASS** — [run 47852524746](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47852524746).
 - Root and Functions dependency audits: **0 vulnerabilities** — [run 47851846084](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846084).
 - Admin Browser E2E is still running; do not count it as passed until its workflow completes — [run 47851846074](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846074).
 
