@@ -485,6 +485,47 @@ function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, 
  return ()=>stops.forEach(stop=>stop());
 }
 
+// Provider identity records are fetched only through exact market tuple queries.
+function subscribeAdminMarketProfiles(collectionName,allowedServiceKeys,providerRole,onDocs,onError,extraFilters=[]){
+ const source=collection(db,collectionName);
+ if(currentIsSuperAdmin){
+  const q=query(source,...extraFilters);
+  return onSnapshot(q,snap=>onDocs(snap.docs),onError);
+ }
+ const scope=currentAdminAccessScope;
+ if(!scope||!Array.isArray(scope.countryCodes)||!Array.isArray(scope.serviceKeys)||!scope.serviceAreas){
+  onError(new Error("Admin Access Scope সেট করা নেই।"));
+  return ()=>{};
+ }
+ const tuples=[];
+ for(const countryCode of scope.countryCodes){
+  const areas=scope.serviceAreas[countryCode];
+  if(!Array.isArray(areas))continue;
+  for(const serviceKey of scope.serviceKeys.filter(key=>allowedServiceKeys.includes(key))){
+   for(const serviceAreaId of areas)tuples.push({countryCode,serviceKey,serviceAreaId});
+  }
+ }
+ if(!tuples.length){onError(new Error("এই Admin-এর জন্য কোনো Provider Market Scope নেই।"));return ()=>{};}
+ const stops=[],ready=new Set(),maps=tuples.map(()=>new Map());
+ let failed=false;
+ tuples.forEach((tuple,index)=>{
+  const constraints=[
+   where("marketMetadataVersion","==",1),
+   where("marketMetadataSource","==","server_registry"),
+   where("countryCode","==",tuple.countryCode),
+   where("serviceKey","==",tuple.serviceKey),
+   where("serviceAreaId","==",tuple.serviceAreaId),
+   ...(providerRole?[where("role","==",providerRole)]:[]),
+   ...extraFilters
+  ];
+  stops.push(onSnapshot(query(source,...constraints),snap=>{
+   maps[index].clear();snap.docs.forEach(item=>maps[index].set(item.id,item));ready.add(index);
+   if(ready.size===tuples.length)onDocs([...new Map(maps.flatMap(map=>[...map.entries()])).values()]);
+  },error=>{if(!failed){failed=true;onError(error);}}));
+ });
+ return ()=>stops.forEach(stop=>stop());
+}
+
 let availableDrivers=[];
 let latestOnlineDriverRecords=[];
 let presenceFreshnessTimer=null;
@@ -1112,7 +1153,7 @@ function loadParcelRiderApplications(){
      b.className=status==="approved"?"approveBtn":"rejectBtn";
      b.onclick=async()=>{
       b.disabled=true;
-      try{await updateDoc(doc(db,"parcelRiderProfiles",d.id),{status,reviewedBy:auth.currentUser.uid,reviewedAt:serverTimestamp()});}
+      try{await httpsCallable(functions,"reviewProviderApplication")({providerType:"parcel_rider",uid:d.id,status});}
       catch(e){alert("পরিবর্তন হয়নি: "+e.message);}
       finally{b.disabled=false;}
      };
@@ -1283,32 +1324,20 @@ $("publishOfferBtn").addEventListener("click",async()=>{
 
 // DRIVER APPLICATIONS
 function loadApplications(){
-
  $("applications").textContent="আবেদন লোড হচ্ছে...";
-
- stopApplications=onSnapshot(collection(db,"driverApplications"),snapshot=>{
-
-  latestApplicationDocs=snapshot.docs;
-  renderPaymentManagement();
-
+ stopApplications=subscribeAdminMarketProfiles("driverApplications",["bike_ride","car_ride"],"driver",docs=>{
+  latestApplicationDocs=docs;
+  if(currentIsSuperAdmin)renderPaymentManagement();
   $("applications").replaceChildren();
-
-  const pending=snapshot.docs.filter(x=>x.data().status==="pending").length;
-
-  $("driverCount").textContent=
-   "মোট আবেদন: "+snapshot.size+" | Pending: "+pending;
-
-  if(snapshot.empty){
-   $("applications").textContent="এখনো কোনো আবেদন নেই।";
-   return;
-  }
-
-  snapshot.forEach(item=>{
+  const pending=docs.filter(x=>x.data().status==="pending").length;
+  $("driverCount").textContent="মোট: "+docs.length+" | Pending: "+pending;
+  if(!docs.length){$("applications").textContent="এই Admin-এর নির্ধারিত Area-তে কোনো Driver আবেদন নেই।";return;}
+  docs.forEach(item=>{
 
    const d=item.data();
    const card=document.createElement("div");
    card.className="application";
-   card.dataset.driverUid=driver.uid;
+   card.dataset.driverUid=item.id;
 
    const name=document.createElement("h3");
    name.textContent=d.fullName||"নাম নেই";
@@ -1348,10 +1377,9 @@ function loadApplications(){
 
    $("applications").appendChild(card);
   });
-
  },error=>{
   console.error(error);
-  $("applications").textContent="আবেদন লোড হয়নি। Rules পরীক্ষা করুন।";
+  $("applications").textContent="আবেদন লোড হয়নি: "+(error.code||error.message);
  });
 }
 
@@ -1867,11 +1895,7 @@ async function reviewApplication(id,status,approve,reject){
 
  try{
 
-  await updateDoc(doc(db,"driverApplications",id),{
-   status,
-   reviewedBy:auth.currentUser.uid,
-   reviewedAt:serverTimestamp()
-  });
+  await httpsCallable(functions,"reviewProviderApplication")({providerType:"driver",uid:id,status});
 
   alert(status==="approved"?"Driver Approve হয়েছে।":"আবেদন Reject হয়েছে।");
 
@@ -2472,10 +2496,10 @@ function reviewFoodProfile(collectionName,id,status,button){
  const verb=status==="approved"?"Approve":status==="rejected"?"Reject":"Suspend";
  if(!confirm("এই অ্যাকাউন্ট "+verb+" করবেন?"))return;
  button.disabled=true;
- updateDoc(doc(db,collectionName,id),{
-  status,reviewedBy:auth.currentUser.uid,reviewedAt:serverTimestamp()
- }).then(()=>alert("অ্যাকাউন্টের অবস্থা "+status+" করা হয়েছে।"))
- .catch(error=>{console.error(error);alert("আপডেট হয়নি: "+error.code);button.disabled=false;});
+ const providerType=collectionName==="merchantProfiles"?"merchant":"food_rider";
+ httpsCallable(functions,"reviewProviderApplication")({providerType,uid:id,status})
+  .then(()=>alert("অ্যাকাউন্টের অবস্থা "+status+" করা হয়েছে।"))
+  .catch(error=>{console.error(error);alert("আপডেট হয়নি: "+(error.code||error.message));button.disabled=false;});
 }
 function renderFoodProfiles(docs,areaId,collectionName,kind){
  const area=$(areaId);area.replaceChildren();
