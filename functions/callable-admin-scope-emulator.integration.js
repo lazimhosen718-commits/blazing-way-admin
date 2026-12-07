@@ -23,7 +23,7 @@ const OUTSIDER_UID = "support-outsider-emulator";
 const FOOD_RIDER_UID = "food-rider-otp-emulator";
 const OTHER_FOOD_RIDER_UID = "other-food-rider-otp-emulator";
 const RIDE_DRIVER_UID = "ride-driver-stop-emulator";
-const PROVIDER_UIDS = { driver: "gps-driver-application-emulator", foodRider: "gps-food-rider-application-emulator", merchant: "gps-merchant-application-emulator", parcelRider: "gps-parcel-rider-application-emulator", outsideMerchant: "gps-outside-merchant-emulator" };
+const PROVIDER_UIDS = { driver: "gps-driver-application-emulator", foodRider: "gps-food-rider-application-emulator", merchant: "gps-merchant-application-emulator", parcelRider: "gps-parcel-rider-application-emulator", outsideMerchant: "gps-outside-merchant-emulator", unmappedMerchant: "gps-unmapped-merchant-emulator" };
 const PASSWORD = "EmulatorPass123!";
 
 if (!getApps().length) initializeApp({ projectId: PROJECT_ID });
@@ -52,6 +52,7 @@ async function seed() {
   await resetAuthUser(PROVIDER_UIDS.merchant, "gps-merchant-application@emulator.test");
   await resetAuthUser(PROVIDER_UIDS.parcelRider, "gps-parcel-rider-application@emulator.test");
   await resetAuthUser(PROVIDER_UIDS.outsideMerchant, "gps-outside-merchant@emulator.test");
+  await resetAuthUser(PROVIDER_UIDS.unmappedMerchant, "gps-unmapped-merchant@emulator.test");
   await db.collection("foodRiderProfiles").doc(FOOD_RIDER_UID).set({ uid: FOOD_RIDER_UID, role: "food_rider", status: "approved" });
   await db.collection("foodRiderProfiles").doc(OTHER_FOOD_RIDER_UID).set({ uid: OTHER_FOOD_RIDER_UID, role: "food_rider", status: "approved" });
   await db.collection("adminAccounts").doc(TARGET_UID).set({
@@ -236,7 +237,8 @@ async function main() {
     foodRider: await idTokenFor("gps-food-rider-application@emulator.test"),
     merchant: await idTokenFor("gps-merchant-application@emulator.test"),
     parcelRider: await idTokenFor("gps-parcel-rider-application@emulator.test"),
-    outsideMerchant: await idTokenFor("gps-outside-merchant@emulator.test")
+    outsideMerchant: await idTokenFor("gps-outside-merchant@emulator.test"),
+    unmappedMerchant: await idTokenFor("gps-unmapped-merchant@emulator.test")
   };
   const gps = { lat: 23.5, lng: 90.5, accuracy: 24 };
   const providerCases = [
@@ -260,12 +262,24 @@ async function main() {
     assert.equal("lng" in savedProfile, false);
   }
   const outsideMarket = await call("submitProviderApplication", providerTokens.outsideMerchant, {
-    providerType: "merchant", businessName: "Outside Restaurant", ownerName: "Outside Owner",
-    phone: "01700000005", lat: 0, lng: 0, accuracy: 20
+    providerType: "merchant", businessName: "Chattogram Restaurant", ownerName: "Chattogram Owner",
+    phone: "01700000005", lat: 22.3, lng: 91.8, accuracy: 20
   });
-  assert.equal(outsideMarket.status, 400, JSON.stringify(outsideMarket.body));
-  assert.equal(outsideMarket.body.error?.status, "FAILED_PRECONDITION");
-  assert.equal((await db.collection("merchantProfiles").doc(PROVIDER_UIDS.outsideMerchant).get()).exists, false);
+  assert.equal(outsideMarket.status, 200, JSON.stringify(outsideMarket.body));
+  assert.equal(outsideMarket.body.result?.serviceAreaId, "chattogram-core");
+  const outsideAreaReview = await call("reviewProviderApplication", await idTokenFor("food-admin@emulator.test"), {
+    providerType: "merchant", uid: PROVIDER_UIDS.outsideMerchant, status: "approved"
+  });
+  assert.equal(outsideAreaReview.status, 403, JSON.stringify(outsideAreaReview.body));
+  assert.equal((await db.collection("merchantProfiles").doc(PROVIDER_UIDS.outsideMerchant).get()).data().status, "pending");
+
+  const unmappedMarket = await call("submitProviderApplication", providerTokens.unmappedMerchant, {
+    providerType: "merchant", businessName: "Unmapped Restaurant", ownerName: "Unmapped Owner",
+    phone: "01700000006", lat: 0, lng: 0, accuracy: 20
+  });
+  assert.equal(unmappedMarket.status, 400, JSON.stringify(unmappedMarket.body));
+  assert.equal(unmappedMarket.body.error?.status, "FAILED_PRECONDITION");
+  assert.equal((await db.collection("merchantProfiles").doc(PROVIDER_UIDS.unmappedMerchant).get()).exists, false);
 
   // Food Admin can review only a Merchant in its assigned area; another service role cannot review Driver.
   const merchantReview = await call("reviewProviderApplication", otherToken, {
