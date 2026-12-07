@@ -118,14 +118,14 @@ after(async () => { if (env) await env.cleanup(); });
 
 const path = (db, collectionName, id) => doc(db, collectionName, id);
 const checks = [
-  ["Ride Admin cannot read unscoped Ride application", "ride", "driverApplications", "driver-1", false],
+  ["Ride Admin reads in-scope Driver application", "ride", "driverApplications", "driver-1", true],
   ["Ride Admin cannot read Food customer", "ride", "foodCustomerProfiles", "food-customer-1", false],
   ["Food Admin cannot read unscoped Food customer profile", "food", "foodCustomerProfiles", "food-customer-1", false],
   ["Food Admin cannot read Ride application", "food", "driverApplications", "driver-1", false],
-  ["Food Rider Admin cannot read unscoped Food Rider profile", "food_rider", "foodRiderProfiles", "food-rider-1", false],
+  ["Food Rider Admin reads in-scope Food Rider profile", "food_rider", "foodRiderProfiles", "food-rider-1", true],
   ["Food Rider Admin reads Food order", "food_rider", "foodOrders", "food-rider-order-1", true],
   ["Food Rider Admin cannot read Food wallet", "food_rider", "merchantWallets", "merchant-1", false],
-  ["Food Admin cannot read unscoped Food wallet ledger", "food", "foodWalletTransactions", "fee-1", false],
+  ["Food Admin reads in-scope Merchant fee ledger", "food", "foodWalletTransactions", "fee-1", true],
   ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
   ["Parcel Admin cannot read Ride application", "parcel", "driverApplications", "driver-1", false],
   ["Support Admin cannot read unscoped customer Inbox message", "support", "customerInbox/customer-1/messages", "customer-message", false],
@@ -494,7 +494,7 @@ test("Parcel Admin may assign only an order within its assigned market scope", a
 test("Only Super Admin can read unscoped driver, passenger, wallet, merchant and support records", async () => {
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
   for (const [db, collectionName, id] of [
-    [dbByRole.ride, "driverPresence", "driver-1"],
+    [dbByRole.ride, "driverPresence", "driver-unscoped"],
     [dbByRole.ride, "passengerWallets", "customer-1"],
     [dbByRole.food, "merchantWallets", "merchant-1"],
     [dbByRole.food_rider, "foodRiderWallets", "food-rider-1"]
@@ -508,18 +508,18 @@ test("Only Super Admin can read unscoped driver, passenger, wallet, merchant and
 test("Driver GPS presence writes must use the server callable; Super Admin can force offline", async () => {
   const driverDb = env.authenticatedContext("driver-1").firestore();
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
-  await assertFails(setDoc(doc(driverDb, "driverPresence", "driver-1"), {
+  await assertFails(setDoc(doc(driverDb, "driverPresence", "driver-unscoped"), {
     uid: "driver-1", online: true, lat: 23.78, lng: 90.41,
     accuracy: 10, updatedAt: serverTimestamp(),
     countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core",
     marketMetadataVersion: 1, marketMetadataSource: "server_registry"
   }));
   await env.withSecurityRulesDisabled(async context => {
-    await setDoc(doc(context.firestore(), "driverPresence", "driver-1"), {
+    await setDoc(doc(context.firestore(), "driverPresence", "driver-unscoped"), {
       uid: "driver-1", online: true, lat: 23.78, lng: 90.41, updatedAt: new Date()
     });
   });
-  await assertSucceeds(updateDoc(doc(superDb, "driverPresence", "driver-1"), {
+  await assertSucceeds(updateDoc(doc(superDb, "driverPresence", "driver-unscoped"), {
     online: false, updatedAt: serverTimestamp()
   }));
 });
@@ -756,10 +756,19 @@ test("Wallet and payment records remain readable only by their owner or Super Ad
       ["passengerWallets", "customer-1"], ["depositRequests", "deposit-1"],
       ["walletTransactions", "transaction-1"], ["driverWallets", "driver-1"],
       ["driverPayments", "payment-1"], ["driverPayoutPreferences", "driver-1"],
-      ["merchantWallets", "merchant-1"], ["foodRiderWallets", "food-rider-1"],
-      ["foodWalletTransactions", "fee-1"]
+      ["merchantWallets", "merchant-1"], ["foodRiderWallets", "food-rider-1"]
     ]) {
       await assertFails(getDoc(doc(dbByRole[role], collectionName, id)), `${role} denied ${collectionName}/${id}`);
+    }
+    if (role === "food") {
+      await assertSucceeds(getDoc(doc(dbByRole[role], "foodWalletTransactions", "fee-1")));
+      await assertFails(getDoc(doc(dbByRole[role], "foodWalletTransactions", "rider-fee-1")));
+    } else if (role === "food_rider") {
+      await assertFails(getDoc(doc(dbByRole[role], "foodWalletTransactions", "fee-1")));
+      await assertSucceeds(getDoc(doc(dbByRole[role], "foodWalletTransactions", "rider-fee-1")));
+    } else {
+      await assertFails(getDoc(doc(dbByRole[role], "foodWalletTransactions", "fee-1")));
+      await assertFails(getDoc(doc(dbByRole[role], "foodWalletTransactions", "rider-fee-1")));
     }
   }
 });
