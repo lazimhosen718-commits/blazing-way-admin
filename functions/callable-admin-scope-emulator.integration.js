@@ -261,6 +261,22 @@ async function main() {
     assert.equal("lat" in savedProfile, false);
     assert.equal("lng" in savedProfile, false);
   }
+  // Legacy approved Drivers are re-scoped from live GPS when they first go online.
+  await db.collection("driverApplications").doc(RIDE_DRIVER_UID).set({
+    uid: RIDE_DRIVER_UID, role: "driver", status: "approved",
+    vehicleType: "bike", fullName: "Legacy GPS Driver"
+  });
+  const refreshedPresence = await call("updateDriverPresence", rideDriverToken, {
+    online: true, lat: 23.5, lng: 90.5, accuracy: 18
+  });
+  assert.equal(refreshedPresence.status, 200, JSON.stringify(refreshedPresence.body));
+  assert.equal(refreshedPresence.body.result?.serviceAreaId, "dhaka-core");
+  const refreshedDriverProfile = (await db.collection("driverApplications").doc(RIDE_DRIVER_UID).get()).data();
+  assert.equal(refreshedDriverProfile.marketMetadataSource, "server_registry");
+  assert.equal(refreshedDriverProfile.serviceAreaId, "dhaka-core");
+  const refreshedPresenceDoc = (await db.collection("driverPresence").doc(RIDE_DRIVER_UID).get()).data();
+  assert.equal(refreshedPresenceDoc.marketMetadataSource, "server_registry");
+
   const outsideMarket = await call("submitProviderApplication", providerTokens.outsideMerchant, {
     providerType: "merchant", businessName: "Chattogram Restaurant", ownerName: "Chattogram Owner",
     phone: "01700000005", lat: 22.3, lng: 91.8, accuracy: 20
