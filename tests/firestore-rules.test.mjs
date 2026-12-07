@@ -608,7 +608,7 @@ test("Provider profiles and GPS presence are visible only inside the assigned ma
   await assertSucceeds(getDoc(doc(dbByRole.food_rider, "foodRiderProfiles", "food-rider-1")));
   await assertSucceeds(getDoc(doc(dbByRole.parcel, "parcelRiderProfiles", "parcel-rider-1")));
   await assertFails(getDoc(doc(dbByRole.ride, "merchantProfiles", "merchant-1")));
-  await assertFails(getDoc(dbByRole.food, "foodRiderProfiles", "food-rider-1")));
+  await assertFails(getDoc(doc(dbByRole.food, "foodRiderProfiles", "food-rider-1")));
   await assertFails(getDoc(doc(dbByRole.parcel, "foodRiderProfiles", "food-rider-1")));
 });
 
