@@ -60,11 +60,22 @@ before(async () => {
     await setDoc(doc(db, "passengerWallets", "customer-1"), { balance: 250 });
     await setDoc(doc(db, "depositRequests", "deposit-1"), { passengerId: "customer-1", amount: 100, status: "pending" });
     await setDoc(doc(db, "walletTransactions", "transaction-1"), { userId: "customer-1", passengerId: "customer-1", type: "deposit", amount: 100 });
+    await setDoc(doc(db, "walletTransactions", "ride-settlement-1"), {
+      ...trustedMarket, userId: "customer-1", passengerId: "customer-1",
+      driverId: "driver-1", type: "ride_settlement", serviceKey: "bike_ride"
+    });
     await setDoc(doc(db, "driverWallets", "driver-1"), { balance: 500 });
     await setDoc(doc(db, "driverPayments", "payment-1"), { driverId: "driver-1", amount: 300 });
     await setDoc(doc(db, "driverPayoutPreferences", "driver-1"), { driverId: "driver-1", method: "bkash" });
     await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
-    await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
+    await setDoc(doc(db, "foodWalletTransactions", "fee-1"), {
+      ...trustedMarket, ownerId: "merchant-1", ownerRole: "merchant",
+      serviceKey: "food", deliveryServiceKey: "food_delivery", amount: 1
+    });
+    await setDoc(doc(db, "foodWalletTransactions", "rider-fee-1"), {
+      ...trustedMarket, ownerId: "food-rider-1", ownerRole: "food_rider",
+      serviceKey: "food", deliveryServiceKey: "food_delivery", amount: 1
+    });
     await setDoc(doc(db, "foodRiderWallets", "food-rider-1"), { balance: 75 });
     await setDoc(doc(db, "rideBookings", "ride-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core", serviceKey: "bike_ride", passengerId: "customer-1", vehicleType: "bike", driverId: null, status: "pending" });
     await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "parcel", customerId: "customer-1", assignedRiderId: null, status: "pending" });
@@ -599,6 +610,15 @@ test("Provider profiles and GPS presence are visible only inside the assigned ma
   await assertFails(getDoc(doc(dbByRole.ride, "merchantProfiles", "merchant-1")));
   await assertFails(getDoc(dbByRole.food, "foodRiderProfiles", "food-rider-1")));
   await assertFails(getDoc(doc(dbByRole.parcel, "foodRiderProfiles", "food-rider-1")));
+});
+
+test("Service Admins can read only market-tagged transaction entries for their service", async () => {
+  await assertSucceeds(getDoc(doc(dbByRole.ride, "walletTransactions", "ride-settlement-1")));
+  await assertFails(getDoc(doc(dbByRole.food, "walletTransactions", "ride-settlement-1")));
+  await assertSucceeds(getDoc(doc(dbByRole.food, "foodWalletTransactions", "fee-1")));
+  await assertSucceeds(getDoc(doc(dbByRole.food_rider, "foodWalletTransactions", "rider-fee-1")));
+  await assertFails(getDoc(doc(dbByRole.food, "foodWalletTransactions", "rider-fee-1")));
+  await assertFails(getDoc(doc(dbByRole.parcel, "foodWalletTransactions", "fee-1")));
 });
 
 test("Provider scope queries require exact server-stamped market filters", async () => {
