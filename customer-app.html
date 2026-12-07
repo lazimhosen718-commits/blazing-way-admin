@@ -15,7 +15,10 @@
 <div class="service"><h3>🍔 Food Delivery</h3><p class="muted">রেস্টুরেন্ট থেকে খাবার অর্ডার করুন।</p><button class="btn" id="openFoodBtn" type="button">Food Delivery খুলুন</button></div>
 <div class="service"><h3>📦 Parcel Delivery</h3><p class="muted">ব্যক্তিগত পার্সেল পাঠান ও বুকিং দেখুন।</p><a class="btn" href="passenger-dashboard.html?service=parcel">Parcel Delivery খুলুন</a></div>
 <div class="service"><h3>🚚 Business Delivery</h3><p class="muted">ব্যবসার পণ্য সংগ্রহ ও ডেলিভারি বুক করুন।</p><a class="btn" href="passenger-dashboard.html?service=courier">Business Delivery খুলুন</a></div>
-</div><button id="logoutBtn" class="secondary">Logout</button></section>
+</div>
+<p id="customerGpsStatus" class="muted" role="status">GPS যাচাই করা হয়নি।</p>
+<button id="retryCustomerGps" class="secondary hidden" type="button">GPS আবার চালু করুন</button>
+<button id="logoutBtn" class="secondary">Logout</button></section>
 <section class="card hidden" id="foodPanel">
 <div style="display:flex;gap:10px;align-items:center;justify-content:space-between"><h2>🍔 Food Delivery</h2><button id="foodBackBtn" class="secondary" type="button" style="width:auto">সার্ভিসে ফিরুন</button></div>
 <p class="muted">একই Customer Account দিয়ে খাবার অর্ডার করুন।</p>
@@ -35,7 +38,23 @@ import{getFunctions,httpsCallable}from"https://www.gstatic.com/firebasejs/12.0.0
 const app=initializeApp({apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",authDomain:"blazing-way.firebaseapp.com",projectId:"blazing-way",storageBucket:"blazing-way.firebasestorage.app",messagingSenderId:"100523779075",appId:"1:100523779075:web:732df54a1b0565f02e1a36",measurementId:"G-9V8GMD28ST"});
 const auth=getAuth(app),db=getFirestore(app),functions=getFunctions(app,"asia-south1"),$=id=>document.getElementById(id);let registering=false,busy=false,cart=new Map(),merchantForCart="";
 function say(t,ok=false){$("message").textContent=t;$("message").className=ok?"ok":"err";}
-async function showApp(user){const r=await getDoc(doc(db,"passengerProfiles",user.uid));if(!r.exists())throw Error("Customer profile পাওয়া যায়নি।");$("authCard").classList.add("hidden");$("services").classList.remove("hidden");$("welcome").textContent="স্বাগতম, "+(r.data().fullName||user.displayName||"Customer")+"। একই অ্যাকাউন্ট দিয়ে নিচের সার্ভিস ব্যবহার করুন।";}
+let gpsPromptedUid="";
+function requestCustomerGps(){
+ const status=$("customerGpsStatus"),retry=$("retryCustomerGps");
+ retry.classList.add("hidden");
+ if(!navigator.geolocation){status.textContent="এই ডিভাইস/Browser-এ GPS পাওয়া যাচ্ছে না।";retry.classList.remove("hidden");return;}
+ status.textContent="GPS অনুমতি ও অবস্থান যাচাই হচ্ছে...";
+ navigator.geolocation.getCurrentPosition(pos=>{
+  const accuracy=Math.round(pos.coords.accuracy||0);
+  status.textContent="GPS চালু আছে • Accuracy প্রায় "+accuracy+" মিটার। Ride বুকিংয়ের সময় Live Location চালু হবে।";
+  status.className="muted ok";
+ },error=>{
+  status.textContent="GPS চালু হয়নি: "+(error.message||"Location Permission ও ফোনের Location সেটিংস পরীক্ষা করুন।");
+  status.className="muted err";
+  retry.classList.remove("hidden");
+ },{enableHighAccuracy:true,maximumAge:10000,timeout:15000});
+}
+async function showApp(user){const r=await getDoc(doc(db,"passengerProfiles",user.uid));if(!r.exists())throw Error("Customer profile পাওয়া যায়নি।");$("authCard").classList.add("hidden");$("services").classList.remove("hidden");$("welcome").textContent="স্বাগতম, "+(r.data().fullName||user.displayName||"Customer")+"। একই অ্যাকাউন্ট দিয়ে নিচের সার্ভিস ব্যবহার করুন।";if(gpsPromptedUid!==user.uid){gpsPromptedUid=user.uid;requestCustomerGps();}}
 $("toggleBtn").onclick=()=>{registering=!registering;$("nameField").classList.toggle("hidden",!registering);$("phoneField").classList.toggle("hidden",!registering);$("authTitle").textContent=registering?"নতুন Customer Registration":"Customer Login";$("submitBtn").textContent=registering?"অ্যাকাউন্ট তৈরি করুন":"Login";$("toggleBtn").textContent=registering?"আগে থেকেই অ্যাকাউন্ট আছে? Login":"নতুন Customer অ্যাকাউন্ট খুলুন";};
 $("authForm").onsubmit=async e=>{e.preventDefault();$("submitBtn").disabled=true;say("");try{
 let user;if(registering){const name=$("fullName").value.trim(),phone=$("phone").value.trim();if(name.length<2||!/^01[3-9][0-9]{8}$/.test(phone))throw Error("সঠিক নাম ও বাংলাদেশি মোবাইল নম্বর দিন।");user=(await createUserWithEmailAndPassword(auth,$("email").value.trim(),$("password").value)).user;await updateProfile(user,{displayName:name});const profile={uid:user.uid,fullName:name,email:user.email,phone,createdAt:serverTimestamp()};await setDoc(doc(db,"passengerProfiles",user.uid),{...profile,role:"passenger"});await setDoc(doc(db,"foodCustomerProfiles",user.uid),{...profile,role:"food_customer"});await showApp(user);return;
@@ -58,5 +77,6 @@ $("foodBackBtn").onclick=()=>{$("foodPanel").classList.add("hidden");$("services
 $("ordersRefresh").onclick=loadFoodOrders;
 $("placeOrderBtn").onclick=async()=>{if(!cart.size){$("foodMessage").textContent="প্রথমে খাবার Cart-এ যোগ করুন।";return;}const address=$("address").value.trim(),phone=$("orderPhone").value.trim();if(!address||!/^01[3-9][0-9]{8}$/.test(phone)){$("foodMessage").textContent="সম্পূর্ণ ঠিকানা ও সঠিক মোবাইল নম্বর দিন।";return;}const b=$("placeOrderBtn");b.disabled=true;try{const call=httpsCallable(functions,"placeFoodOrder");const r=await call({merchantId:merchantForCart,deliveryAddress:address,customerPhone:phone,items:[...cart.values()].map(x=>({itemId:x.itemId,quantity:x.quantity}))});cart.clear();merchantForCart="";renderFoodCart();$("foodMessage").textContent="অর্ডার সফল! Order ID: "+r.data.orderId+" | মোট ৳"+r.data.subtotal;await loadFoodOrders();}catch(e){$("foodMessage").textContent=e.message||"অর্ডার করা যায়নি।";}finally{b.disabled=false;}};
 
-$("logoutBtn").onclick=()=>signOut(auth);
+$("retryCustomerGps").onclick=requestCustomerGps;
+$("logoutBtn").onclick=async()=>{gpsPromptedUid="";await signOut(auth);};
 </script><script>document.addEventListener("copy",e=>e.preventDefault());document.addEventListener("cut",e=>e.preventDefault());document.addEventListener("contextmenu",e=>e.preventDefault());</script></body></html>
