@@ -44,7 +44,10 @@ function polygonCoordinatePairs(polygon) {
  */
 function firestoreSafePolygon(polygon) {
   const pairs = polygonCoordinatePairs(polygon);
-  if (!pairs) return null;
+  // Preserve malformed draft payload size for the registry preflight without
+  // writing nested arrays to Firestore. Active areas are rejected earlier by
+  // validPolygon, so this representation can exist only on non-active drafts.
+  if (!pairs) return [{ invalidPolygonJson: JSON.stringify(polygon) }];
   return pairs.map(([longitude, latitude]) => ({ longitude, latitude }));
 }
 
