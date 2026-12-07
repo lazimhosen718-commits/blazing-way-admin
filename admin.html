@@ -442,7 +442,7 @@ let currentIsSuperAdmin=false;
 let currentAdminAccessScope=null;
 
 // Service Admin order listeners are split into exact market tuples. Never load a whole order collection.
-function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, onError, marketServiceField="serviceKey"){
+function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, onError, marketServiceField="serviceKey", extraFilters=[]){
  if(currentIsSuperAdmin){
   return onSnapshot(collection(db,collectionName),snap=>onDocs(snap.docs),onError);
  }
@@ -474,7 +474,8 @@ function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, 
    where(marketServiceField,"==",tuple.serviceKey),
    ...(collectionName==="rideBookings"?[where("vehicleType","==",tuple.serviceKey==="bike_ride"?"bike":"car")]:[]),
    ...(marketServiceField==="deliveryServiceKey"?[where("serviceKey","==","food")]:[]),
-   where("serviceAreaId","==",tuple.serviceAreaId));
+   where("serviceAreaId","==",tuple.serviceAreaId),
+   ...extraFilters);
   stops.push(onSnapshot(q,snap=>{
    docsByTuple[tupleIndex].clear();
    snap.docs.forEach(item=>docsByTuple[tupleIndex].set(item.id,item));
@@ -1039,7 +1040,7 @@ onAuthStateChanged(auth,async user=>{
     loadFoodDeliveryAdmin({
      food:currentIsSuperAdmin||currentAdminRoles.includes("food"),
      foodRider:currentIsSuperAdmin||currentAdminRoles.includes("food_rider"),
-     finance:currentIsSuperAdmin||currentAdminRoles.includes("food")
+     finance:currentIsSuperAdmin||currentAdminRoles.includes("food")||currentAdminRoles.includes("food_rider")
     });
    }
    if(currentIsSuperAdmin){
@@ -2585,14 +2586,16 @@ function loadFoodDeliveryAdmin({food=false,foodRider=false,finance=false}={}){
   stopFoodCustomers=onSnapshot(collection(db,"foodCustomerProfiles"),s=>{
    latestFoodCustomerDocs=s.docs;$("foodCustomerCount").textContent="মোট: "+s.size;renderFoodCustomers();
   },e=>{$("foodCustomers").textContent="Customer data load হয়নি: "+e.code;});
-  stopMerchants=onSnapshot(collection(db,"merchantProfiles"),s=>{
-   latestMerchantDocs=s.docs;setFoodCount("merchantCount",s.docs);renderFoodProfiles(s.docs,"foodMerchants","merchantProfiles","merchant");
-  },e=>{$("foodMerchants").textContent="Merchant data load হয়নি: "+e.code;});
  }
- if(currentIsSuperAdmin&&foodRider){
-  stopFoodRiders=onSnapshot(collection(db,"foodRiderProfiles"),s=>{
-   latestFoodRiderDocs=s.docs;setFoodCount("foodRiderCount",s.docs);renderFoodProfiles(s.docs,"foodRiders","foodRiderProfiles","rider");
-  },e=>{$("foodRiders").textContent="Food Rider data load হয়নি: "+e.code;});
+ if(food){
+  stopMerchants=subscribeAdminMarketProfiles("merchantProfiles",["food"],"merchant",docs=>{
+   latestMerchantDocs=docs;setFoodCount("merchantCount",docs);renderFoodProfiles(docs,"foodMerchants","merchantProfiles","merchant");
+  },e=>{$("foodMerchants").textContent="Merchant data load হয়নি: "+(e.code||e.message);});
+ }
+ if(foodRider){
+  stopFoodRiders=subscribeAdminMarketProfiles("foodRiderProfiles",["food_delivery"],"food_rider",docs=>{
+   latestFoodRiderDocs=docs;setFoodCount("foodRiderCount",docs);renderFoodProfiles(docs,"foodRiders","foodRiderProfiles","rider");
+  },e=>{$("foodRiders").textContent="Food Rider data load হয়নি: "+(e.code||e.message);});
  }
  if(food||foodRider){
   const foodServices=[];
@@ -2603,8 +2606,8 @@ function loadFoodDeliveryAdmin({food=false,foodRider=false,finance=false}={}){
    $("foodOrderCount").textContent="মোট: "+s.length+" | চলমান: "+pending;renderFoodOrders();
   },e=>{$("foodOrders").textContent="Food Order load হয়নি: "+(e.code||e.message);},foodRider&&!food?"deliveryServiceKey":"serviceKey");
  }
- // Wallet and ledger collections have no trusted market scope yet; keep these listeners Super Admin-only.
-  if(finance&&currentIsSuperAdmin){
+ // Aggregate wallet balances stay owner/Super Admin-only. Individual fee ledger rows carry verified market metadata.
+ if(finance&&currentIsSuperAdmin){
   stopMerchantWallets=onSnapshot(collection(db,"merchantWallets"),s=>{
    latestMerchantWalletDocs=s.docs;renderFoodWalletReport();
   },e=>console.error("Merchant wallets:",e));
@@ -2614,6 +2617,14 @@ function loadFoodDeliveryAdmin({food=false,foodRider=false,finance=false}={}){
   stopFoodLedger=onSnapshot(collection(db,"foodWalletTransactions"),s=>{
    latestFoodLedgerDocs=s.docs;renderFoodWalletReport();
   },e=>{$("foodWalletLedger").textContent="Ledger load হয়নি: "+e.code;});
+ }else if(finance&&food){
+  stopFoodLedger=subscribeAdminMarketOrders("foodWalletTransactions",["food"],docs=>{
+   latestFoodLedgerDocs=docs;renderFoodWalletReport();
+  },e=>{$("foodWalletLedger").textContent="Merchant Ledger load হয়নি: "+(e.code||e.message);},"serviceKey",[where("ownerRole","==","merchant")]);
+ }else if(finance&&foodRider){
+  stopFoodLedger=subscribeAdminMarketOrders("foodWalletTransactions",["food_delivery"],docs=>{
+   latestFoodLedgerDocs=docs;renderFoodWalletReport();
+  },e=>{$("foodWalletLedger").textContent="Food Rider Ledger load হয়নি: "+(e.code||e.message);},"deliveryServiceKey",[where("serviceKey","==","food"),where("ownerRole","==","food_rider")]);
  }
 }
 
