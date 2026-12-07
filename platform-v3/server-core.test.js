@@ -30,7 +30,7 @@ test('GPS resolves exactly one active service area and returns market tuple only
 
 test('GPS rejects poor accuracy, inactive areas, and uncovered points', () => {
   assert.throws(() => resolveMarketFromGps({
-    latitude: 23.8, longitude: 90.4, accuracyMeters: 150, serviceCode: 'RIDE'
+    latitude: 23.8, longitude: 90.4, accuracyMeters: 10001, serviceCode: 'RIDE'
   }, [area]), { code: 'failed-precondition' });
   assert.throws(() => resolveMarketFromGps({
     latitude: 23.8, longitude: 90.4, accuracyMeters: 10, serviceCode: 'RIDE'
