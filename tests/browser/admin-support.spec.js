@@ -226,3 +226,21 @@ test("Food Service Admins do not subscribe to unscoped wallet or ledger collecti
   }
   expect(permissionErrors).toEqual([]);
 });
+
+test("Super Admin can save and reload Emergency Stop using the emulator callable", async ({ page }) => {
+  await signIn(page, "superadmin.e2e@blazing-way.test");
+  const panel = page.locator("#globalOperationsControl");
+  await expect(panel).toBeVisible();
+  await expect(page.locator("#globalEmergencyStop")).not.toBeChecked();
+
+  page.on("dialog", async dialog => { await dialog.accept(); });
+  await page.locator("#globalEmergencyStop").check();
+  await page.locator("#saveGlobalOperations").click();
+  await expect(page.locator("#globalOperationsMessage")).toContainText("সংরক্ষিত হয়েছে");
+
+  await page.locator("#logoutBtn").click();
+  await expect(page.locator("#login")).toBeVisible();
+  await signIn(page, "superadmin.e2e@blazing-way.test");
+  await expect(page.locator("#globalEmergencyStop")).toBeChecked();
+  await expect(page.locator("#globalOperationsControl")).toBeVisible();
+});
