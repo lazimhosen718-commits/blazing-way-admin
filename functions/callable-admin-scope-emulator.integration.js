@@ -88,8 +88,8 @@ async function seed() {
         car_ride: { enabled: true, status: "active" }
       },
       serviceAreas: [
-        { areaId: "dhaka-core", status: "active", serviceKeys: ["food", "food_delivery", "parcel", "bike_ride", "car_ride"], boundaryPolygon: [[90, 23], [91, 23], [91, 24], [90, 24]] },
-        { areaId: "chattogram-core", status: "active", serviceKeys: ["food", "food_delivery", "parcel", "bike_ride", "car_ride"], boundaryPolygon: [[91.7, 22.2], [92, 22.2], [92, 22.5], [91.7, 22.5]] }
+        { areaId: "dhaka-core", status: "active", serviceKeys: ["food", "food_delivery", "parcel", "bike_ride", "car_ride"], boundaryPolygon: [{ longitude: 90, latitude: 23 }, { longitude: 91, latitude: 23 }, { longitude: 91, latitude: 24 }, { longitude: 90, latitude: 24 }] },
+        { areaId: "chattogram-core", status: "active", serviceKeys: ["food", "food_delivery", "parcel", "bike_ride", "car_ride"], boundaryPolygon: [{ longitude: 91.7, latitude: 22.2 }, { longitude: 92, latitude: 22.2 }, { longitude: 92, latitude: 22.5 }, { longitude: 91.7, latitude: 22.5 }] }
       ]
     }
   });
