@@ -22,6 +22,7 @@ const CUSTOMER_UID = "support-customer-emulator";
 const OUTSIDER_UID = "support-outsider-emulator";
 const FOOD_RIDER_UID = "food-rider-otp-emulator";
 const OTHER_FOOD_RIDER_UID = "other-food-rider-otp-emulator";
+const RIDE_DRIVER_UID = "ride-driver-stop-emulator";
 const PASSWORD = "EmulatorPass123!";
 
 if (!getApps().length) initializeApp({ projectId: PROJECT_ID });
@@ -44,6 +45,7 @@ async function seed() {
   await resetAuthUser(OUTSIDER_UID, "support-outsider@emulator.test");
   await resetAuthUser(FOOD_RIDER_UID, "food-rider-otp@emulator.test");
   await resetAuthUser(OTHER_FOOD_RIDER_UID, "other-food-rider-otp@emulator.test");
+  await resetAuthUser(RIDE_DRIVER_UID, "ride-driver-stop@emulator.test");
   await db.collection("foodRiderProfiles").doc(FOOD_RIDER_UID).set({ uid: FOOD_RIDER_UID, role: "food_rider", status: "approved" });
   await db.collection("foodRiderProfiles").doc(OTHER_FOOD_RIDER_UID).set({ uid: OTHER_FOOD_RIDER_UID, role: "food_rider", status: "approved" });
   await db.collection("adminAccounts").doc(TARGET_UID).set({
@@ -107,6 +109,7 @@ async function main() {
   const outsiderToken = await idTokenFor("support-outsider@emulator.test");
   const foodRiderToken = await idTokenFor("food-rider-otp@emulator.test");
   const otherFoodRiderToken = await idTokenFor("other-food-rider-otp@emulator.test");
+  const rideDriverToken = await idTokenFor("ride-driver-stop@emulator.test");
   // Security Appeal review is limited to Super Admin or the specifically assigned active Support Admin.
   const unassignedAppeal = await call("reviewSecurityReviewRequest", supportToken, {
     ticketId: "appeal-unassigned-emulator", decision: "monitor", note: "Must be assigned first"
@@ -936,6 +939,32 @@ async function main() {
   assert.equal(enableEmergencyStop.body.result?.control?.emergencyStop, true);
   assert.equal(enableEmergencyStop.body.result?.control?.serviceEnabled?.bike_ride, false);
 
+  // Emergency Stop must reject a pending Ride offer even when the driver is approved.
+  await db.collection("driverApplications").doc(RIDE_DRIVER_UID).set({
+    status: "approved", vehicleType: "bike", fullName: "Emulator Ride Driver"
+  });
+  await db.collection("rideBookings").doc("ride-emergency-stop-order").set({
+    passengerId: CUSTOMER_UID, vehicleType: "bike", status: "pending",
+    pickup: "A", destination: "B"
+  });
+  await db.collection("rideOffers").doc("ride-emergency-stop-order_" + RIDE_DRIVER_UID).set({
+    rideId: "ride-emergency-stop-order", driverId: RIDE_DRIVER_UID,
+    status: "pending"
+  });
+  const stoppedRideAcceptance = await call("acceptRideOffer", rideDriverToken, {
+    rideId: "ride-emergency-stop-order"
+  });
+  assert.equal(stoppedRideAcceptance.status, 503, JSON.stringify(stoppedRideAcceptance.body));
+  assert.equal(stoppedRideAcceptance.body.error?.status, "UNAVAILABLE");
+  assert.equal((await db.collection("rideBookings").doc("ride-emergency-stop-order").get()).data().status, "pending");
+
+  // Food acceptance is also blocked before any order or wallet mutation.
+  const stoppedFoodAcceptance = await call("acceptFoodOrder", customerToken, {
+    orderId: "food-emergency-stop-order"
+  });
+  assert.equal(stoppedFoodAcceptance.status, 503, JSON.stringify(stoppedFoodAcceptance.body));
+  assert.equal(stoppedFoodAcceptance.body.error?.status, "UNAVAILABLE");
+  
   const persistedGlobalControl = await db.collection("platformSettings").doc("globalOperations").get();
   assert.equal(persistedGlobalControl.data().updatedBy, SUPER_ADMIN_UID);
   assert.equal(persistedGlobalControl.data().emergencyStop, true);
