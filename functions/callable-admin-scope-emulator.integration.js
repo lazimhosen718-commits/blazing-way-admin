@@ -277,6 +277,35 @@ async function main() {
   const refreshedPresenceDoc = (await db.collection("driverPresence").doc(RIDE_DRIVER_UID).get()).data();
   assert.equal(refreshedPresenceDoc.marketMetadataSource, "server_registry");
 
+  // Legacy Food Rider, Merchant and Parcel Rider profiles can self-revalidate from GPS.
+  for (const [label, token, collectionName, uid] of [
+    ["food rider", providerTokens.foodRider, "foodRiderProfiles", PROVIDER_UIDS.foodRider],
+    ["merchant", providerTokens.merchant, "merchantProfiles", PROVIDER_UIDS.merchant],
+    ["parcel rider", providerTokens.parcelRider, "parcelRiderProfiles", PROVIDER_UIDS.parcelRider]
+  ]) {
+    await db.collection(collectionName).doc(uid).update({
+      countryCode: FieldValue.delete(), serviceKey: FieldValue.delete(),
+      serviceAreaId: FieldValue.delete(), currencyCode: FieldValue.delete(),
+      marketMetadataVersion: FieldValue.delete(), marketMetadataSource: FieldValue.delete(),
+      marketMetadataResolvedAt: FieldValue.delete()
+    });
+    const revalidated = await call("revalidateProviderMarket", token, {
+      lat: 23.5, lng: 90.5, accuracy: 22, providerType: "customer", countryCode: "US"
+    });
+    assert.equal(revalidated.status, 200, label + ": " + JSON.stringify(revalidated.body));
+    assert.equal(revalidated.body.result?.serviceAreaId, "dhaka-core");
+    const saved = (await db.collection(collectionName).doc(uid).get()).data();
+    assert.equal(saved.marketMetadataSource, "server_registry");
+    assert.equal(saved.countryCode, "BD");
+    assert.equal(saved.serviceAreaId, "dhaka-core");
+    assert.equal("lat" in saved, false);
+    assert.equal("lng" in saved, false);
+  }
+  const invalidRevalidation = await call("revalidateProviderMarket", providerTokens.foodRider, {
+    lat: 0, lng: 0, accuracy: 20
+  });
+  assert.equal(invalidRevalidation.status, 400, JSON.stringify(invalidRevalidation.body));
+
   const outsideMarket = await call("submitProviderApplication", providerTokens.outsideMerchant, {
     providerType: "merchant", businessName: "Chattogram Restaurant", ownerName: "Chattogram Owner",
     phone: "01700000005", lat: 22.3, lng: 91.8, accuracy: 20

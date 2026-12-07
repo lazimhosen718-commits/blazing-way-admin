@@ -14,6 +14,7 @@ const { buildRegistryDryRunReport } = require("./country-registry-shard-prefligh
 const { readCountryRegistry, writeCountryRegistryV2, readRegistryBackup } = require("./country-registry-storage");
 const { resolveOrderMarketForPoint, isPresenceInRideMarket, getOrderAdminScopeDecision } = require("./order-market-scope");
 const { resolveProviderMarket, buildProviderMarketFields } = require("./provider-market");
+const { buildMarketLedgerFields } = require("./market-ledger");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
 
@@ -474,6 +475,86 @@ exports.submitProviderApplication = onCall(async (request) => {
   };
 });
 
+
+/**
+ * Revalidates a legacy provider profile using fresh GPS and the server-owned
+ * Country Registry. Provider type and vehicle type are derived from the stored
+ * profile; the caller cannot choose a different role or market tuple.
+ */
+exports.revalidateProviderMarket = onCall(async (request) => {
+  const uid = await requireUser(request);
+  const lat = Number(request.data?.lat);
+  const lng = Number(request.data?.lng);
+  const accuracy = Number(request.data?.accuracy);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      !Number.isFinite(lng) || lng < -180 || lng > 180 ||
+      !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 5000) {
+    throw new HttpsError("invalid-argument", "GPS Location বা Accuracy সঠিক নয়। ৫ কিমির মধ্যে Accuracy দিন।");
+  }
+
+  const candidates = [
+    { providerType: "driver", collectionName: "driverApplications" },
+    { providerType: "food_rider", collectionName: "foodRiderProfiles" },
+    { providerType: "merchant", collectionName: "merchantProfiles" },
+    { providerType: "parcel_rider", collectionName: "parcelRiderProfiles" }
+  ].map(item => ({ ...item, ref: db.collection(item.collectionName).doc(uid) }));
+  const auditRef = db.collection("adminAuditLogs").doc();
+  let result;
+
+  await db.runTransaction(async (tx) => {
+    const snapshots = await Promise.all(candidates.map(item => tx.get(item.ref)));
+    const matches = candidates.filter((item, index) => snapshots[index].exists);
+    if (matches.length !== 1) {
+      throw new HttpsError("failed-precondition", matches.length
+        ? "একাধিক Provider Profile পাওয়া গেছে; Support Review প্রয়োজন।"
+        : "এই Account-এর Provider Profile পাওয়া যায়নি।");
+    }
+    const selected = matches[0];
+    const profileSnap = snapshots[candidates.indexOf(selected)];
+    const profile = profileSnap.data() || {};
+    if (profile.uid && profile.uid !== uid) {
+      throw new HttpsError("failed-precondition", "Provider Profile-এর UID মেলেনি।");
+    }
+    if (!["pending", "approved"].includes(profile.status)) {
+      throw new HttpsError("failed-precondition", "শুধু Pending অথবা Approved Provider Profile পুনরায় যাচাই করা যাবে।");
+    }
+    if (selected.providerType === "driver" &&
+        !["bike", "car"].includes(String(profile.vehicleType || ""))) {
+      throw new HttpsError("failed-precondition", "Driver-এর Vehicle Type সঠিক নয়।");
+    }
+
+    const loaded = await readCountryRegistry(tx, db);
+    if (!loaded.exists || loaded.valid === false) {
+      throw new HttpsError("failed-precondition", "Country Registry প্রস্তুত নয়; GPS পুনরায় যাচাই করা যায়নি।");
+    }
+    const market = resolveProviderMarket(
+      loaded.registry, selected.providerType, profile.vehicleType || null, lat, lng
+    );
+    if (!market.allowed) {
+      throw new HttpsError("failed-precondition", "এই GPS Location-এ Provider Service চালু নেই (" + market.reason + ")।");
+    }
+    const trustedFields = {
+      ...buildProviderMarketFields(market),
+      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+      marketMetadataRevalidatedAt: FieldValue.serverTimestamp()
+    };
+    tx.update(selected.ref, trustedFields);
+    tx.create(auditRef, {
+      actorUid: uid,
+      action: "provider_market_revalidated",
+      providerType: selected.providerType,
+      ...buildProviderMarketFields(market),
+      createdAt: FieldValue.serverTimestamp()
+    });
+    result = {
+      success: true, providerType: selected.providerType,
+      countryCode: market.countryCode, serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode
+    };
+  });
+  return result;
+});
+
 exports.dispatchRideRequest = onCall(async (request) => {
   const passengerId = await requireUser(request);
   const rideId = String(request.data?.rideId || "").trim();
@@ -846,15 +927,7 @@ exports.completeRideWithOtp = onCall(async (request) => {
       platformNetIncome,
       commissionPolicyVersion: "commission-split-v1",
       driverEarnings: driverNet,
-      ...(ride.marketMetadataVersion === 1 && ride.marketMetadataSource === "server_registry" ? {
-        countryCode: ride.countryCode,
-        serviceKey: ride.serviceKey,
-        serviceAreaId: ride.serviceAreaId,
-        currencyCode: ride.currencyCode,
-        marketMetadataVersion: 1,
-        marketMetadataSource: "server_registry",
-        marketMetadataResolvedAt: FieldValue.serverTimestamp()
-      } : {}),
+      ...buildMarketLedgerFields(ride),
       createdAt: FieldValue.serverTimestamp()
     });
 
@@ -1432,16 +1505,7 @@ exports.acceptFoodOrder = onCall(async (request) => {
       type: "merchant_acceptance_fee",
       amount: 1,
       currency: order.currencyCode || "BDT",
-      ...(order.marketMetadataVersion === 1 && order.marketMetadataSource === "server_registry" ? {
-        countryCode: order.countryCode,
-        serviceKey: order.serviceKey,
-        deliveryServiceKey: order.deliveryServiceKey || "food_delivery",
-        serviceAreaId: order.serviceAreaId,
-        currencyCode: order.currencyCode,
-        marketMetadataVersion: 1,
-        marketMetadataSource: "server_registry",
-        marketMetadataResolvedAt: FieldValue.serverTimestamp()
-      } : {}),
+      ...buildMarketLedgerFields(order),
       createdAt: FieldValue.serverTimestamp()
     });
     tx.create(db.collection("foodOrderEvents").doc(), {
