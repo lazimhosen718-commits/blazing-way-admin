@@ -1140,7 +1140,7 @@ function loadParcelRiderApplications(){
   approvedParcelRiders=docs.filter(d=>d.data().status==="approved")
    .map(d=>({uid:d.id,name:d.data().fullName||d.data().phone||d.id}));
   const box=$("parcelRidersList");if(!box)return;box.replaceChildren();
-  if(snap.empty){box.textContent="এখনো কোনো Parcel Rider আবেদন নেই।";drawParcelOrders();return;}
+  if(!docs.length){box.textContent="এই Admin-এর নির্ধারিত Area-তে কোনো Parcel Rider আবেদন নেই।";drawParcelOrders();return;}
   docs.forEach(d=>{
    const x=d.data(),card=document.createElement("div");card.className="application";
    const info=document.createElement("p");info.textContent=(x.fullName||"")+" • "+(x.phone||"")+" • "+(x.status||"pending");card.append(info);
@@ -2563,8 +2563,8 @@ function renderFoodWalletReport(){
   if(d.type==="merchant_acceptance_fee")merchantFees+=Number(d.amount||0);
   if(d.type==="rider_acceptance_fee")riderFees+=Number(d.amount||0);
  });
- $("merchantWalletTotal").textContent="৳"+money(merchantBalance);
- $("foodRiderWalletTotal").textContent="৳"+money(riderBalance);
+ $("merchantWalletTotal").textContent=currentIsSuperAdmin?"৳"+money(merchantBalance):"শুধু Super Admin";
+ $("foodRiderWalletTotal").textContent=currentIsSuperAdmin?"৳"+money(riderBalance):"শুধু Super Admin";
  $("merchantFeeTotal").textContent="৳"+money(merchantFees);
  $("riderFeeTotal").textContent="৳"+money(riderFees);
  const area=$("foodWalletLedger");area.replaceChildren();
