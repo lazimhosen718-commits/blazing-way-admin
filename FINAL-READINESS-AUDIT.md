@@ -291,3 +291,28 @@ The latest GitHub Actions run set for this exact Draft PR head completed success
 Workflow runs: [Dashboard](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47846765811), [Dependency Audit](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47846765979), [Browser E2E](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47846765838), [Cloud Functions](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47846765887), [Firestore Rules](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47846765851).
 
 **Scope of this result:** these are CI and isolated Firebase Emulator tests only. They do not establish that live Firebase Rules/Functions are deployed, do not cover every production collection/query/role action, and do not prove resistance to real external attackers or device/network attacks. Remaining security launch gates include trusted market metadata + scoped access for driver applications/presence, profiles, wallets, deposits/payouts and Food/Parcel records; broader adversarial tests and authoritative GIS verification; live Firebase version verification; and real-device/provider validation. PR #4 remains Draft and unmerged. No production deployment, data migration, paid-plan change, or live financial action was performed.
+
+
+## GPS Provider Market Scoping — implementation and emulator validation (2026-12-07, code head 079e6391ad731229e080d66382c504944a882352)
+
+Implemented on the Draft security branch:
+- Driver, Food Rider, Merchant, and Parcel Rider registration pages request GPS coordinates. The client submits coordinates and accuracy only; the callable derives provider service type, resolves the coordinates against the server-managed Country Registry, and stamps `countryCode`, `serviceKey`, `serviceAreaId`, `currencyCode`, metadata version/source, and server resolution time. Onboarding coordinates are not stored in the provider profile.
+- Provider profile creation and review transitions are server-only. `reviewProviderApplication` validates the active Admin role and the provider's exact market tuple before approving, rejecting, or suspending.
+- Driver GPS presence is written through `updateDriverPresence`; the first verified online update also refreshes an existing approved Driver profile's market metadata. Driver presence and the four provider profile collections now have fail-closed, market-scoped Firestore reads.
+- Admin Dashboard provider listeners now issue exact Country/Service/Area equality queries. Food Admin sees in-scope Merchant profiles and Merchant fee-ledger entries; Food Rider Admin sees in-scope Food Rider profiles and Food Rider fee-ledger entries; Parcel Admin sees in-scope Parcel Rider profiles; Ride Admin sees in-scope Driver applications and GPS presence.
+- Market-specific Ride settlement and Food acceptance-fee ledger entries receive server-derived market metadata. Aggregate wallet balances, Passenger deposits, payout requests/preferences, and global payment summaries remain owner/Super Admin-only: these records can span multiple markets and must not be assigned one area or exposed by UI-only filtering.
+- Country Registry polygon normalization now stores vertex maps (`{longitude, latitude}`) rather than nested arrays, because Firestore does not allow arrays nested inside arrays. The resolver accepts both JSON coordinate pairs and stored vertex maps; invalid inactive draft payloads remain subject to shard-size preflight.
+- The legacy Driver login's Online action now uses the GPS-scoped callable instead of direct client writes.
+
+Validation for code head `079e6391ad731229e080d66382c504944a882352`:
+- Firestore Rules Emulator: **75/75 tests passed, 0 failed** — [run 47851846043](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47851846043).
+- Cloud Functions syntax, unit tests, and real Auth + Firestore + Functions Emulator integration: **PASS**, including all four GPS application types, out-of-area rejection, scoped Merchant review, wrong-role denial, Super Admin review, and legacy Driver GPS market refresh — [run 47851846088](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47851846088).
+- Admin Dashboard JavaScript validation: **PASS** — [run 47851846066](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846066).
+- Root and Functions dependency audits: **0 vulnerabilities** — [run 47851846084](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846084).
+- Admin Browser E2E is still running; do not count it as passed until its workflow completes — [run 47851846074](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846074).
+
+Remaining limits:
+- Current Dhaka Country Registry entries noted in this audit are inactive and/or have no verified polygons. GPS onboarding therefore correctly fails closed until Super Admin supplies and activates accurate service-area boundaries; no boundary has been invented.
+- Existing legacy Food Rider, Merchant, and Parcel Rider profiles without server-stamped metadata remain hidden from Service Admins until their market is revalidated. Driver profiles are refreshed on the first successful GPS-online update.
+- Aggregate wallets, deposits, and payouts are not yet segmented into per-market ledgers and remain Super Admin/owner-only. They are not represented as fully scoped.
+- These are CI and isolated emulator results only. No live Firestore Rules/Functions deployment, production data migration, PR merge, paid-plan upgrade, or production financial action was performed. PR #4 remains Draft and unmerged; Firebase remains on Spark Free.
