@@ -2,7 +2,7 @@ name: Validate BLAZING-WAY V3 clean foundation
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, security/market-scope-enforcement]
     paths:
       - 'platform-v3/**'
       - '.github/workflows/validate-platform-v3.yml'

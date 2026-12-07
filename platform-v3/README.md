@@ -28,7 +28,13 @@ Use top-level Firestore collections with explicit version suffixes:
 These are schema names only; no collection is created by this repository change.
 
 ## Core contracts
-See `core.mjs`. It validates market tuples, admin scope, verified GPS polygon matching, and balanced idempotent ledger transactions. It has no Firebase dependency and performs no I/O.
+- `core.mjs`: market tuples, exact admin scope, verified GPS polygon matching, balanced journal validation and safe migration gate.
+- `workflows.mjs`: ride/food/parcel/delivery dispatch eligibility, state transitions, OTP completion, ride commission split, food acceptance fees, deposit and payout state checks.
+- `firestore.rules`: deny-by-default candidate rules for V3 collections. This is not wired to `firebase.json` and is not deployed.
+- `ADMIN-CONSOLE-INTEGRATION.md`: server API contract for future dashboard/app connection.
+- `RELEASE-BLOCKERS.md`: evidence required before production launch.
+
+All domain modules are pure Node.js: no Firebase dependency, network, clock or production I/O. Run the full isolated suite with `node --test platform-v3/*.test.mjs`.
 
 ## Run tests
 ```sh
