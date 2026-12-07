@@ -615,6 +615,34 @@ test("Provider profiles and GPS presence are visible only inside the assigned ma
   await assertFails(getDoc(doc(dbByRole.parcel, "foodRiderProfiles", "food-rider-1")));
 });
 
+test("Provider profile creation and review are server-only, even for Super Admin clients", async () => {
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  const clientCreateRecords = [
+    ["driverApplications", "new-driver"],
+    ["merchantProfiles", "new-merchant"],
+    ["foodRiderProfiles", "new-food-rider"],
+    ["parcelRiderProfiles", "new-parcel-rider"]
+  ];
+  for (const [collectionName, id] of clientCreateRecords) {
+    await assertFails(setDoc(doc(superDb, collectionName, id), {
+      uid: id, role: "driver", status: "pending",
+      countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core",
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry"
+    }));
+  }
+  for (const [collectionName, id] of [
+    ["driverApplications", "driver-1"],
+    ["merchantProfiles", "merchant-1"],
+    ["foodRiderProfiles", "food-rider-1"],
+    ["parcelRiderProfiles", "parcel-rider-1"]
+  ]) {
+    await assertFails(updateDoc(doc(superDb, collectionName, id), {
+      status: "approved", reviewedBy: "fINwRzYnqVUy6to1ZBvHzvACyqm1",
+      reviewedAt: serverTimestamp()
+    }));
+  }
+});
+
 test("Service Admins can read only market-tagged transaction entries for their service", async () => {
   await assertSucceeds(getDoc(doc(dbByRole.ride, "walletTransactions", "ride-settlement-1")));
   await assertFails(getDoc(doc(dbByRole.food, "walletTransactions", "ride-settlement-1")));
