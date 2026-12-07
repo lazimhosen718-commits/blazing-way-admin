@@ -12,7 +12,7 @@ const { normalizeAdminAccessScope, validateAdminScopeAgainstRegistry } = require
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { buildRegistryDryRunReport } = require("./country-registry-shard-preflight");
 const { readCountryRegistry, writeCountryRegistryV2, readRegistryBackup } = require("./country-registry-storage");
-const { resolveOrderMarketForPoint, isPresenceInRideMarket } = require("./order-market-scope");
+const { resolveOrderMarketForPoint, isPresenceInRideMarket, getOrderAdminScopeDecision } = require("./order-market-scope");
 const { resolveProviderMarket, buildProviderMarketFields } = require("./provider-market");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
@@ -258,6 +258,67 @@ exports.createRideBooking = onCall(async (request) => {
  * Driver GPS presence is stamped by the server against the active Country Registry.
  * Client writes to driverPresence are disabled; coordinates and market IDs are never trusted from the browser.
  */
+/**
+ * Provider approval is server-side and constrained to the profile's verified
+ * Country/Service/Area tuple. Super Admin retains global control.
+ */
+exports.reviewProviderApplication = onCall(async (request) => {
+  const actorUid = await requireUser(request);
+  const providerType = String(request.data?.providerType || "");
+  const targetUid = String(request.data?.uid || "").trim();
+  const status = String(request.data?.status || "");
+  const collectionByType = {
+    driver: "driverApplications",
+    merchant: "merchantProfiles",
+    food_rider: "foodRiderProfiles",
+    parcel_rider: "parcelRiderProfiles"
+  };
+  const collectionName = collectionByType[providerType];
+  if (!collectionName || !targetUid || targetUid.includes("/") || targetUid.length > 128 ||
+      !["approved", "rejected", "suspended"].includes(status)) {
+    throw new HttpsError("invalid-argument", "Provider Type, UID অথবা Review Status সঠিক নয়।");
+  }
+  if (providerType === "driver" && status === "suspended") {
+    // Driver suspension is represented by the same explicit status as other provider profiles.
+  }
+  const profileRef = db.collection(collectionName).doc(targetUid);
+  const adminRef = db.collection("adminAccounts").doc(actorUid);
+  const auditRef = db.collection("adminAuditLogs").doc();
+  let market;
+  await db.runTransaction(async (tx) => {
+    const profileSnap = await tx.get(profileRef);
+    if (!profileSnap.exists) throw new HttpsError("not-found", "Provider আবেদন পাওয়া যায়নি।");
+    const profile = profileSnap.data() || {};
+    if (profile.marketMetadataVersion !== 1 || profile.marketMetadataSource !== "server_registry" ||
+        !profile.marketMetadataResolvedAt || !profile.countryCode || !profile.serviceKey || !profile.serviceAreaId) {
+      throw new HttpsError("failed-precondition", "এই Provider-এর verified Country/Service/Area Metadata নেই। Super Admin Registry Review প্রয়োজন।");
+    }
+    if (!isSuperAdminUid(actorUid)) {
+      const adminSnap = await tx.get(adminRef);
+      const admin = adminSnap.exists ? adminSnap.data() : null;
+      const loaded = await readCountryRegistry(tx, db);
+      if (!loaded.exists || loaded.valid === false) {
+        throw new HttpsError("failed-precondition", "Country Registry যাচাই করা যাচ্ছে না।");
+      }
+      const decision = getOrderAdminScopeDecision(profile, admin, loaded.registry);
+      if (!decision.allowed) {
+        throw new HttpsError("permission-denied", "এই Provider আপনার Admin Country/Service/Area Scope-এর বাইরে (" + decision.reason + ")।");
+      }
+      market = { countryCode: decision.countryCode, serviceKey: decision.serviceKey, serviceAreaId: decision.serviceAreaId };
+    } else {
+      market = { countryCode: profile.countryCode, serviceKey: profile.serviceKey, serviceAreaId: profile.serviceAreaId };
+    }
+    tx.update(profileRef, {
+      status, reviewedBy: actorUid, reviewedAt: FieldValue.serverTimestamp()
+    });
+    tx.create(auditRef, {
+      actorUid, action: "provider_application_reviewed", targetUid,
+      providerType, status, ...market, createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, uid: targetUid, providerType, status, market };
+});
+
 exports.updateDriverPresence = onCall(async (request) => {
   const uid = await requireUser(request);
   const profileSnap = await db.collection("driverApplications").doc(uid).get();
