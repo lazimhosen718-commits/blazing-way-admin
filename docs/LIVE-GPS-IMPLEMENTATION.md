@@ -11,6 +11,7 @@
 - Existing active-ride participant sharing remains limited to the booking's rideLocations/{bookingId}/participants/{uid} records and is only started from the active booking tracking control.
 - The home-map GPS preview is local to the signed-in device; it does not write location coordinates to Firestore.
 - Customer GPS startup no longer statically imports Leaflet. If the map CDN fails, sign-in and GPS coordinate updates continue in text-only mode; the map is optional and its failure does not block the customer app module.
+- Passenger dashboard also lazy-loads Leaflet. A map CDN failure no longer prevents the dashboard module from initializing or the device GPS coordinates from updating; route-map rendering still requires the map library.
 
 ## Not yet implemented or certified
 
