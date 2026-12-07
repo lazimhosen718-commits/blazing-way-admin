@@ -137,6 +137,12 @@ exports.dispatchRideRequest = onCall(async (request) => {
   const settings = settingsSnap.exists ? settingsSnap.data() : {};
   const radiusKm = 200;
   const hasPickupGps = Number.isFinite(ride.pickupLat) && Number.isFinite(ride.pickupLng);
+  if (!hasPickupGps) {
+    return {
+      success: true, offersSent: 0, dispatchMode: "gps_required",
+      message: "Pickup GPS না থাকায় নিরাপদ GPS Dispatch বন্ধ রাখা হয়েছে।"
+    };
+  }
   const presenceSnap = await db.collection("driverPresence").where("online", "==", true).get();
   const eligible = [];
   for (const presence of presenceSnap.docs) {
@@ -152,7 +158,7 @@ exports.dispatchRideRequest = onCall(async (request) => {
     const distanceKm = hasPickupGps
       ? rideDistanceKm(ride.pickupLat, ride.pickupLng, p.lat, p.lng)
       : null;
-    if (hasPickupGps && distanceKm > radiusKm) continue;
+    if (!hasPickupGps || distanceKm > radiusKm) continue;
     eligible.push({ driverId, driverName: profile.fullName || "Driver", distanceKm });
   }
   eligible.sort((a,b) => {
@@ -257,7 +263,7 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
       const distanceKm = hasPickupGps
         ? rideDistanceKm(ride.pickupLat, ride.pickupLng, p.lat, p.lng)
         : null;
-      if (hasPickupGps && distanceKm > radiusKm) continue;
+      if (!hasPickupGps || distanceKm > radiusKm) continue;
       candidates.push({driverId, distanceKm});
     }
 
