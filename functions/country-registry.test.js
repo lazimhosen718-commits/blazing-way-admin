@@ -128,6 +128,9 @@ test("rejects malformed country, currency, timezone and language records", () =>
 
 test("active service areas require a valid geographic polygon", () => {
   assert.equal(validPolygon([[90, 23], [91, 23], [91, 24]]), true);
+  const firestoreSafe = [{ longitude: 90, latitude: 23 }, { longitude: 91, latitude: 23 }, { longitude: 91, latitude: 24 }];
+  assert.equal(validPolygon(firestoreSafe), true);
+  assert.equal(isPointInPolygon(90.5, 23.5, firestoreSafe), true);
   assert.equal(validPolygon([[90, 23], [91, 23]]), false);
 
   const noBoundary = structuredClone(registryDraft);
@@ -210,10 +213,14 @@ test("normalized registry preserves launch gates for later eligibility checks", 
   active.countries.BD.services.bike_ride = { enabled: true, status: "active" };
   const normalized = normalizeCountryServiceRegistry(active);
   assert.equal(normalized.valid, true);
+  assert.deepEqual(normalized.registry.countries.BD.serviceAreas[0].boundaryPolygon[0], {
+    longitude: 90, latitude: 23
+  });
   assert.equal(
     getCountryServiceDecision(normalized.registry, "BD", "bike_ride", "dhaka-core", "BDT").allowed,
     true
   );
+  assert.equal(isPointInPolygon(90.5, 23.5, normalized.registry.countries.BD.serviceAreas[0].boundaryPolygon), true);
 });
 
 test("enabled service must be listed on an active area, not merely any area", () => {
