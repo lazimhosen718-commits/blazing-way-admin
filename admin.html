@@ -486,6 +486,8 @@ function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, 
 }
 
 let availableDrivers=[];
+let latestOnlineDriverRecords=[];
+let presenceFreshnessTimer=null;
 let latestBookingDocs=[];
 let latestCompletedRideDocs=[];
 let latestPaymentDocs=[];
@@ -1288,6 +1290,7 @@ function loadApplications(){
    const d=item.data();
    const card=document.createElement("div");
    card.className="application";
+   card.dataset.driverUid=driver.uid;
 
    const name=document.createElement("h3");
    name.textContent=d.fullName||"নাম নেই";
@@ -1345,6 +1348,30 @@ function ensureLiveDriverMap(){
  }
  return liveDriverMap;
 }
+function refreshOnlineDriverFreshness(){
+ const now=Date.now();
+ latestOnlineDriverRecords.forEach(driver=>{
+  const updatedMs=driver.presence.updatedAt?.toMillis?.()||0;
+  driver.gpsFresh=updatedMs>0&&(now-updatedMs)<=120000;
+  const card=document.querySelector('#onlineDrivers [data-driver-uid="'+CSS.escape(driver.uid)+'"]');
+  if(!card)return;
+  const status=card.querySelector(".driverPresenceStatus");
+  const last=card.querySelector(".lastUpdate");
+  if(status){
+   status.textContent=driver.gpsFresh?"🟢 ONLINE • GPS LIVE":"🟠 STALE • GPS আপডেট নেই";
+   status.className=driver.gpsFresh?"online driverPresenceStatus":"stale driverPresenceStatus";
+  }
+  if(last){
+   last.textContent=driver.presence.updatedAt?.toDate?
+    "সর্বশেষ GPS আপডেট: "+driver.presence.updatedAt.toDate().toLocaleString("bn-BD"):
+    "সর্বশেষ GPS আপডেট পাওয়া যায়নি";
+   if(!driver.gpsFresh)last.textContent+=" • Dispatch-এর জন্য অনুপযুক্ত";
+  }
+ });
+ availableDrivers=latestOnlineDriverRecords.filter(driver=>driver.gpsFresh);
+ renderLiveDriverMap(latestOnlineDriverRecords);
+}
+
 function renderLiveDriverMap(drivers){
  const map=ensureLiveDriverMap();
  if(!map)return;
@@ -1392,6 +1419,8 @@ function loadOnlineDrivers(){
   $("onlineDrivers").replaceChildren();
 
   if(snapshot.empty){
+   latestOnlineDriverRecords=[];
+   availableDrivers=[];
    renderLiveDriverMap([]);
    $("onlineDrivers").textContent="এখন কোনো চালক Online নেই।";
    renderRideBookings(latestBookingDocs);
@@ -1429,8 +1458,9 @@ function loadOnlineDrivers(){
   if(version!==presenceVersion)return;
 
   // Show stale online records for Super Admin visibility, but never offer them for assignment.
-  availableDrivers=drivers.filter(driver=>driver.gpsFresh);
-  renderLiveDriverMap(drivers);
+  latestOnlineDriverRecords=drivers;
+  refreshOnlineDriverFreshness();
+  if(!presenceFreshnessTimer)presenceFreshnessTimer=setInterval(refreshOnlineDriverFreshness,15000);
 
   if(!drivers.length){
    $("onlineDrivers").textContent="অনুমোদিত Online Driver পাওয়া যায়নি।";
@@ -1446,7 +1476,7 @@ function loadOnlineDrivers(){
 
    const status=document.createElement("p");
    status.textContent=driver.gpsFresh?"🟢 ONLINE • GPS LIVE":"🟠 STALE • GPS আপডেট নেই";
-   status.className=driver.gpsFresh?"online":"stale";
+   status.className=driver.gpsFresh?"online driverPresenceStatus":"stale driverPresenceStatus";
 
    const vehicle=document.createElement("p");
    vehicle.textContent="গাড়ি: "+
