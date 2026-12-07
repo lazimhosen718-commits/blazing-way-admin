@@ -366,15 +366,21 @@ exports.updateDriverPresence = onCall(async (request) => {
     if (!market.allowed) {
       throw new HttpsError("failed-precondition", "এই GPS Location-এ Driver Service চালু নেই (" + market.reason + ")।");
     }
-    tx.set(ref, {
-      uid, online: true, lat, lng, accuracy: Math.round(accuracy),
+    const resolvedAt = FieldValue.serverTimestamp();
+    const trustedMarketFields = {
       countryCode: market.countryCode, serviceKey: market.serviceKey,
       serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
       marketMetadataVersion: market.marketMetadataVersion,
       marketMetadataSource: market.marketMetadataSource,
-      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp()
+      marketMetadataResolvedAt: resolvedAt
+    };
+    tx.set(ref, {
+      uid, online: true, lat, lng, accuracy: Math.round(accuracy),
+      ...trustedMarketFields, updatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
+    // Existing approved Driver profiles are re-scoped from fresh GPS on first
+    // online transition; never infer their market from legacy profile fields.
+    tx.set(db.collection("driverApplications").doc(uid), trustedMarketFields, { merge: true });
   });
   return { success: true, online: true, countryCode: market.countryCode,
     serviceKey: market.serviceKey, serviceAreaId: market.serviceAreaId };
