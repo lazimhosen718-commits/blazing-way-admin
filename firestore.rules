@@ -69,7 +69,6 @@ service cloud.firestore {
         && (providerRole == '' || resource.data.role == providerRole)
         && resource.data.marketMetadataVersion == 1
         && resource.data.marketMetadataSource == 'server_registry'
-        && resource.data.marketMetadataResolvedAt is timestamp
         && resource.data.countryCode is string
         && account.accessScope is map
         && account.accessScope.countryCodes is list
