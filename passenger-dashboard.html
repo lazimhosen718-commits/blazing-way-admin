@@ -651,18 +651,22 @@ function startPassengerLocationShare(bookingId,uid,note){
  if(!navigator.geolocation){note.textContent="এই ডিভাইসে GPS পাওয়া যাচ্ছে না।";return;}
  if(activeTrackers.has(bookingId))return;
  note.textContent="আপনার Location শেয়ার করার অনুমতি দিন...";
- let lastWrite=0;
- const watch=navigator.geolocation.watchPosition(async pos=>{
-  const now=Date.now(); if(now-lastWrite<8000)return; lastWrite=now;
+ let lastWrite=0,watch=null;
+ watch=navigator.geolocation.watchPosition(async pos=>{
+  const now=Date.now(); if(now-lastWrite<8000)return;
   try{
    await setDoc(doc(db,"rideLocations",bookingId,"participants",uid),{
     uid,role:"passenger",lat:pos.coords.latitude,lng:pos.coords.longitude,
     accuracy:Math.round(pos.coords.accuracy||0),updatedAt:serverTimestamp()
    },{merge:true});
+   lastWrite=now;
    note.textContent="আপনার Live Location চালকের সঙ্গে শেয়ার হচ্ছে।";
-  }catch(e){console.error(e);note.textContent="Location শেয়ার হয়নি: "+e.code;}
- },err=>{note.textContent="GPS অনুমতি/সেবা পাওয়া যায়নি: "+err.message;},
- {enableHighAccuracy:true,maximumAge:5000,timeout:15000});
+  }catch(e){console.error(e);note.textContent="Location শেয়ার হয়নি: "+(e.code||e.message);}
+ },err=>{
+  if(watch!==null)navigator.geolocation.clearWatch(watch);
+  activeTrackers.delete(bookingId);
+  note.textContent="GPS সমস্যা হয়েছে: "+err.message+"। অনুমতি/Location চালু করে আবার Share চাপুন।";
+ },{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
  activeTrackers.set(bookingId,watch);
 }
 function addPassengerLivePanel(booking,item){
