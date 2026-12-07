@@ -137,6 +137,7 @@ exports.dispatchRideRequest = onCall(async (request) => {
   const settings = settingsSnap.exists ? settingsSnap.data() : {};
   const radiusKm = 200; // Fixed GPS dispatch limit: no service-area restriction.
   const hasPickupGps = Number.isFinite(ride.pickupLat) && Number.isFinite(ride.pickupLng);
+  if (!hasPickupGps) throw new HttpsError("failed-precondition", "Pickup GPS ছাড়া নিকটতম Driver নির্ধারণ করা যাবে না।");
   const presenceSnap = await db.collection("driverPresence").where("online", "==", true).get();
   const eligible = [];
   for (const presence of presenceSnap.docs) {
@@ -239,6 +240,11 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
 
     const oldOffersSnap = await db.collection("rideOffers").where("rideId", "==", rideDoc.id).get();
     const alreadyOffered = new Set(oldOffersSnap.docs.map(doc => doc.data().driverId));
+    const expireBatch = db.batch();
+    for (const oldOffer of oldOffersSnap.docs) {
+      if (oldOffer.data().status === "pending") expireBatch.update(oldOffer.ref, { status: "expired", expiredAt: FieldValue.serverTimestamp() });
+    }
+    await expireBatch.commit();
     const radiusKm = 200; // Fixed GPS dispatch limit: no service-area restriction.
     const hasPickupGps = Number.isFinite(ride.pickupLat) && Number.isFinite(ride.pickupLng);
     const presenceSnap = await db.collection("driverPresence").where("online", "==", true).get();
@@ -314,6 +320,11 @@ exports.acceptRideOffer = onCall(async (request) => {
   await db.runTransaction(async tx => {
     const [rideSnap, offerSnap] = await Promise.all([tx.get(rideRef), tx.get(offerRef)]);
     if (!rideSnap.exists || !offerSnap.exists || offerSnap.data().status !== "pending") throw new HttpsError("not-found", "Ride Offer আর পাওয়া যাচ্ছে না।");
+    const offeredAt = offerSnap.data().createdAt?.toMillis ? offerSnap.data().createdAt.toMillis() : 0;
+    if (!offeredAt || Date.now() - offeredAt >= 30000) {
+      tx.update(offerRef, { status: "expired", expiredAt: FieldValue.serverTimestamp() });
+      throw new HttpsError("deadline-exceeded", "Driver offer 30 seconds expired.");
+    }
     const ride = rideSnap.data();
     if (ride.status !== "pending" || ride.driverId) throw new HttpsError("already-exists", "অন্য Driver ইতিমধ্যে Ride গ্রহণ করেছেন।");
     tx.update(rideRef, {
