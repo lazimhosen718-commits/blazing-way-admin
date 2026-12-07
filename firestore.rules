@@ -193,11 +193,8 @@ service cloud.firestore {
       // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
       allow create: if false;
 
-      allow update: if isSuperAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
-        && request.resource.data.status in ['approved', 'rejected']
-        && request.resource.data.reviewedBy == request.auth.uid
-        && request.resource.data.reviewedAt == request.time;
+      // Review transitions are server-only through reviewProviderApplication.
+      allow update: if false;
 
       allow delete: if false;
     }
@@ -437,13 +434,8 @@ service cloud.firestore {
       // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
       allow create: if false;
 
-      allow update: if isSuperAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'reviewedBy', 'reviewedAt', 'adminNote'
-        ])
-        && request.resource.data.status in ['approved', 'rejected', 'suspended']
-        && request.resource.data.reviewedBy == request.auth.uid
-        && request.resource.data.reviewedAt == request.time;
+      // Review transitions are server-only through reviewProviderApplication.
+      allow update: if false;
 
       allow delete: if false;
     }
@@ -455,13 +447,8 @@ service cloud.firestore {
       // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
       allow create: if false;
 
-      allow update: if isSuperAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'reviewedBy', 'reviewedAt', 'adminNote'
-        ])
-        && request.resource.data.status in ['approved', 'rejected', 'suspended']
-        && request.resource.data.reviewedBy == request.auth.uid
-        && request.resource.data.reviewedAt == request.time;
+      // Review transitions are server-only through reviewProviderApplication.
+      allow update: if false;
 
       allow delete: if false;
     }
@@ -557,11 +544,8 @@ service cloud.firestore {
       // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
       allow create: if false;
 
-      allow update: if isSuperAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedBy','reviewedAt','adminNote'])
-        && request.resource.data.status in ['approved','rejected','suspended']
-        && request.resource.data.reviewedBy == request.auth.uid
-        && request.resource.data.reviewedAt == request.time;
+      // Review transitions are server-only through reviewProviderApplication.
+      allow update: if false;
       allow delete: if false;
     }
 
