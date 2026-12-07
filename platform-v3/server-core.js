@@ -8,7 +8,7 @@ const {
   canTransitionPayout
 } = require('./domain');
 
-const MAX_GPS_ACCURACY_METERS = 100;
+const MAX_GPS_ACCURACY_METERS = 10000;
 
 function assertPrincipal(principal) {
   if (!principal || principal.status !== 'active' || typeof principal.uid !== 'string') {

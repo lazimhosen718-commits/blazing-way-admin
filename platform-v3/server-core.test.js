@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  MAX_GPS_ACCURACY_METERS,
   resolveMarketFromGps,
   submitProviderApplication,
   approveProvider,
@@ -14,6 +15,12 @@ const market = { countryCode: 'BD', serviceCode: 'RIDE', areaId: 'DHAKA-NORTH' }
 const area = { ...market, status: 'active', polygon: [[90.3,23.7],[90.5,23.7],[90.5,23.9],[90.3,23.9],[90.3,23.7]] };
 const superAdmin = { uid: 'root', role: 'super_admin', status: 'active', scopes: [] };
 const scopedAdmin = { uid: 'ride-admin', role: 'ride_admin', status: 'active', scopes: [market] };
+
+test('GPS market accuracy limit is 10 km inclusive', () => {
+  assert.equal(MAX_GPS_ACCURACY_METERS, 10000);
+  assert.deepEqual(resolveMarketFromGps({ latitude: 23.8, longitude: 90.4, accuracyMeters: 10000, serviceCode: 'RIDE' }, [area]), market);
+  assert.throws(() => resolveMarketFromGps({ latitude: 23.8, longitude: 90.4, accuracyMeters: 10000.01, serviceCode: 'RIDE' }, [area]), { code: 'failed-precondition' });
+});
 
 test('GPS resolves exactly one active service area and returns market tuple only', () => {
   assert.deepEqual(resolveMarketFromGps({
