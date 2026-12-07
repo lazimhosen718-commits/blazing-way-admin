@@ -1,0 +1,124 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+
+    function v3Admin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/platformV3AdminPrincipals/$(request.auth.uid))
+        && get(/databases/$(database)/documents/platformV3AdminPrincipals/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function v3SuperAdmin() {
+      return v3Admin()
+        && get(/databases/$(database)/documents/platformV3AdminPrincipals/$(request.auth.uid)).data.role == 'super_admin';
+    }
+
+    function marketInScope(market) {
+      return v3SuperAdmin() || (
+        v3Admin()
+        && market is map
+        && market.countryCode is string
+        && market.serviceCode is string
+        && market.areaId is string
+        && get(/databases/$(database)/documents/platformV3AdminPrincipals/$(request.auth.uid)).data.scopes is list
+        && get(/databases/$(database)/documents/platformV3AdminPrincipals/$(request.auth.uid)).data.scopes.hasAny([market])
+      );
+    }
+
+    function ownsWallet(walletId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/platformV3WalletAccounts/$(walletId))
+        && get(/databases/$(database)/documents/platformV3WalletAccounts/$(walletId)).data.ownerUid == request.auth.uid;
+    }
+
+    match /platformV3Markets/{marketId} {
+      allow get, list: if signedIn() && resource.data.status == 'active';
+      allow create, update, delete: if false;
+    }
+
+    match /platformV3AdminPrincipals/{uid} {
+      allow read, write: if false;
+    }
+
+    match /platformV3Providers/{uid} {
+      allow get: if signedIn() && (
+        request.auth.uid == uid || (resource.data.market is map && marketInScope(resource.data.market))
+      );
+      allow list: if v3Admin() && resource.data.market is map && marketInScope(resource.data.market);
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'uid', 'providerType', 'status', 'displayName', 'createdAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.providerType in [
+          'bike_driver', 'car_driver', 'general_rider', 'food_rider', 'parcel_rider', 'merchant'
+        ]
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /platformV3WalletAccounts/{accountId} {
+      allow get: if signedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        (resource.data.market is map && marketInScope(resource.data.market))
+      );
+      allow list: if v3Admin() && resource.data.market is map && marketInScope(resource.data.market);
+      allow create, update, delete: if false;
+    }
+
+    match /platformV3LedgerTransactions/{transactionId} {
+      allow get, list: if v3SuperAdmin() ||
+        (resource.data.market is map && marketInScope(resource.data.market));
+      allow create, update, delete: if false;
+    }
+
+    match /platformV3DepositRequests/{requestId} {
+      allow get, list: if signedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        (resource.data.market is map && marketInScope(resource.data.market))
+      );
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'ownerUid', 'walletAccountId', 'amountMinor', 'currency', 'status', 'createdAt'
+        ])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.walletAccountId is string
+        && ownsWallet(request.resource.data.walletAccountId)
+        && request.resource.data.amountMinor is int
+        && request.resource.data.amountMinor > 0
+        && request.resource.data.currency is string
+        && request.resource.data.status == 'requested'
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /platformV3PayoutRequests/{requestId} {
+      allow get, list: if signedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        (resource.data.market is map && marketInScope(resource.data.market))
+      );
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'ownerUid', 'walletAccountId', 'amountMinor', 'currency', 'status', 'createdAt'
+        ])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.walletAccountId is string
+        && ownsWallet(request.resource.data.walletAccountId)
+        && request.resource.data.amountMinor is int
+        && request.resource.data.amountMinor > 0
+        && request.resource.data.currency is string
+        && request.resource.data.status == 'requested'
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /platformV3AuditEvents/{eventId} {
+      allow read: if v3SuperAdmin();
+      allow write: if false;
+    }
+  }
+}
