@@ -1,0 +1,27 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // V3 client access is deny-by-default. All financial, identity, market,
+    // provider-approval and order-state writes must go through authenticated,
+    // server-validated callable functions. No V3 collection is live until this
+    // file is reviewed and explicitly wired into a separate Firebase deployment.
+    function signedIn() { return request.auth != null; }
+    function superAdmin() {
+      return signedIn() && request.auth.uid == 'fINwRzYnqVUy6to1ZBvHzvACyqm1';
+    }
+    match /marketRegistryV3/{doc=**} { allow read, write: if superAdmin(); }
+    match /providerProfilesV3/{doc=**} { allow read, write: if false; }
+    match /adminPrincipalsV3/{doc=**} { allow read, write: if superAdmin(); }
+    match /walletAccountsV3/{doc=**} { allow read, write: if false; }
+    match /financialJournalV3/{doc=**} { allow read, write: if false; }
+    match /depositRequestsV3/{doc=**} { allow read, write: if false; }
+    match /payoutRequestsV3/{doc=**} { allow read, write: if false; }
+    match /auditEventsV3/{doc=**} { allow read, write: if false; }
+    match /migrationBatchesV3/{doc=**} { allow read, write: if superAdmin(); }
+    match /rideOrdersV3/{doc=**} { allow read, write: if false; }
+    match /foodOrdersV3/{doc=**} { allow read, write: if false; }
+    match /parcelOrdersV3/{doc=**} { allow read, write: if false; }
+    match /deliveryOrdersV3/{doc=**} { allow read, write: if false; }
+  }
+}
