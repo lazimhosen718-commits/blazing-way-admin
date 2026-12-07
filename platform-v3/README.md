@@ -40,3 +40,13 @@ node --test platform-v3/*.test.js
 ```
 
 This foundation is a domain kernel only. It is not a payment processor, geospatial polygon engine, Firebase adapter, or production security boundary.
+
+
+## SOS and Food GPS dispatch
+
+- SOS and Food Delivery use a 20,000 metre GPS search radius; there is no fixed area-ID restriction for nearby dispatch.
+- Eligible providers must be approved, online, have a recent GPS fix (at most 120 seconds old), and GPS accuracy of 100 metres or better.
+- Candidates are ranked by straight-line GPS distance. The closest provider receives the first offer.
+- Each offer has a 30-second response window. If it expires without acceptance, the server advances to the next closest candidate. Acceptance closes the dispatch.
+- This is a deterministic dispatch policy/state machine. A trusted backend must persist the dispatch atomically and trigger `advanceSequentialDispatch` when an offer expires; the pure core does not itself send push notifications or run a timer.
+- Routing/road distance may differ from straight-line GPS distance. Revalidate provider online status, location freshness, and request state before each offer.
