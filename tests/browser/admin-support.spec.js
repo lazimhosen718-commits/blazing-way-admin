@@ -187,3 +187,19 @@ test("Ride Admin can update an in-scope Bike booking but cannot see another area
   await expect(page.locator("#rideOperationsSettings")).toBeHidden();
   await expect(page.locator("#commissionSettings")).toBeHidden();
 });
+
+
+test("Ride Admin does not subscribe to unscoped driver application or presence collections", async ({ page }) => {
+  const permissionErrors = [];
+  page.on("console", message => {
+    if (message.type() === "error" && /permission-denied|Missing or insufficient permissions/i.test(message.text())) {
+      permissionErrors.push(message.text());
+    }
+  });
+  await signIn(page, "ride.admin@blazing-way.test");
+  await expect(page.locator("#rideBookings")).toContainText("ride-order-in-scope-e2e");
+  await expect(page.locator("#driverApplicationsCard")).toBeHidden();
+  await expect(page.locator("#onlineDriversCard")).toBeHidden();
+  await page.waitForTimeout(1200);
+  expect(permissionErrors).toEqual([]);
+});
