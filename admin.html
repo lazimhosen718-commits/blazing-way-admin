@@ -6,8 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BLAZING-WAY Admin</title>
 
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>
 *{box-sizing:border-box}
+#liveDriverMap{height:360px;min-height:280px;border-radius:10px;border:1px solid #cbd5e1;z-index:1}
+.mapLegend{font-size:13px;color:#475569;margin:8px 0}
 body{margin:0;font-family:Arial,sans-serif;background:#eef2f7;color:#172554}
 header{background:#123b70;color:white;text-align:center;padding:20px}
 main{max-width:1000px;margin:25px auto;padding:15px}
@@ -24,6 +27,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .application,.booking,.paymentCard{border:1px solid #cbd5e1;padding:16px;margin:12px 0;border-radius:10px;overflow-wrap:anywhere}
 .application p,.booking p,.paymentCard p{line-height:1.5}
 .approved,.online,.completed{color:green;font-weight:bold}
+.stale{color:#b45309;font-weight:bold}
 .rejected,.cancelled{color:#b42318;font-weight:bold}
 .pending{color:#a15c00;font-weight:bold}
 .lastUpdate{color:#475569;font-size:14px}
@@ -98,8 +102,14 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </div>
 
 <div class="card" id="customerSupportInboxCard" style="display:none">
- <h2>📩 Customer Support Inbox</h2>
- <div id="adminCustomerMessages">বার্তা লোড হচ্ছে...</div>
+ <h2>📩 Customer Support</h2>
+ <div id="adminCustomerMessages">Scoped Support Ticket Dashboard সংযোগ যাচাইাধীন। নিরাপত্তার কারণে পুরোনো Inbox access বন্ধ থাকবে।</div>
+</div>
+
+<div class="card" id="securityReviewAdminCard" style="display:none">
+ <h2>🛡️ Security Review — Customer Appeals</h2>
+ <p class="small">শুধু Super Admin সব Pending Appeal দেখবেন ও Support প্রতিনিধি Assign করবেন। Support Admin শুধু নিজের কাছে Assign করা Ticket Review করতে পারবেন। VPN/বিদেশি IP একা Restriction-এর কারণ নয়।</p>
+ <div id="securityReviewQueue">Review Queue লোড হচ্ছে...</div>
 </div>
 
 <div class="grid">
@@ -117,6 +127,36 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <div class="card" id="rideMonitoringSummary">
 <h3>Ride Monitoring</h3>
 <p id="rideCount">লোড হচ্ছে...</p>
+</div>
+
+
+
+<div class="card" id="countryRegistryControl">
+ <h2>🌍 Super Admin — Country & Service Registry</h2>
+ <p class="small">এখানে Super Admin যেকোনো Country, Service ও Area-এর planned/testing/active/paused অবস্থা নিয়ন্ত্রণ করতে পারবেন। Active Area-এর জন্য সঠিক সরকারি/যাচাইকৃত Polygon এবং সব Launch Gate পূরণ থাকা বাধ্যতামূলক। শুধু নাম লিখে কোনো এলাকা চালু করা যাবে না।</p>
+ <button id="loadCountryRegistry" class="approveBtn">বর্তমান Country Registry লোড করুন</button>
+ <textarea id="countryRegistryJson" rows="16" spellcheck="false" placeholder='{"countries":{}}' style="width:100%;margin-top:10px;font-family:monospace"></textarea>
+ <button id="saveCountryRegistry" class="approveBtn">Registry যাচাই করে সংরক্ষণ করুন</button>
+ <p id="countryRegistryMessage" class="small">Registry লোড করুন, তারপর প্রয়োজনীয় পরিবর্তন করুন।</p>
+</div>
+<div class="card" id="globalOperationsControl">
+ <h2>🌐 Super Admin — Global Control Center</h2>
+ <p class="small">শুধু নির্ধারিত Super Admin সব দেশ ও সব Service-এর Global Control পরিবর্তন করতে পারবেন। জরুরি বিরতি নতুন Booking ও Dispatch বন্ধ করবে; চলমান Ride/Delivery নিরাপদে শেষ করা এবং জরুরি সহায়তা চালু থাকবে।</p>
+ <div class="grid">
+  <label><input id="globalPlatformEnabled" type="checkbox" checked> নতুন Service Booking/Order চালু</label>
+  <label><input id="globalEmergencyStop" type="checkbox"> 🚨 Emergency Stop — সব নতুন Booking/Dispatch বন্ধ</label>
+ </div>
+ <h3>দেশ-নিরপেক্ষ Global Service Switches</h3>
+ <div class="grid">
+  <label><input id="globalBikeRide" type="checkbox" checked> Bike Ride</label>
+  <label><input id="globalCarRide" type="checkbox" checked> Private Car Ride</label>
+  <label><input id="globalFood" type="checkbox" checked> Food Orders</label>
+  <label><input id="globalFoodDelivery" type="checkbox" checked> Food Delivery</label>
+  <label><input id="globalParcel" type="checkbox" checked> Parcel</label>
+  <label><input id="globalBusinessDelivery" type="checkbox" checked> Business Delivery</label>
+ </div>
+ <button id="saveGlobalOperations" class="approveBtn">Global Control সংরক্ষণ করুন</button>
+ <p id="globalOperationsMessage" class="small">Firebase থেকে Global Control লোড হচ্ছে...</p>
 </div>
 
 <div class="card" id="commissionSettings">
@@ -156,7 +196,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </div>
 
 <div class="card" id="onlineDriversCard">
-<h2>🟢 Online Drivers</h2>
+<h2>🟢 Online Drivers — Super Admin Live Map</h2>
+<p class="small">শুধু Super Admin অনুমোদিত Online Driver-এর সর্বশেষ শেয়ার করা GPS অবস্থান দেখতে পারবেন। ১২০ সেকেন্ডের বেশি পুরোনো GPS-কে Stale হিসেবে দেখানো হবে; এটি ব্যাকগ্রাউন্ড GPS চালু থাকার নিশ্চয়তা নয়।</p>
+<div id="liveDriverMap" role="region" aria-label="Live Driver GPS Map"></div>
+<p id="liveDriverMapStatus" class="mapLegend">GPS Map প্রস্তুত হচ্ছে...</p>
 <div id="onlineDrivers">লোড হচ্ছে...</div>
 </div>
 
@@ -303,7 +346,8 @@ Driver-এর আয় = সম্পন্ন ভাড়া − প্রযোজ
  <p class="small">বর্তমানে এটি দায়িত্ব ও সীমারেখার তথ্যপ্যানেল। Live health-monitoring connector এখনো যুক্ত হয়নি; তাই কোনো live system status এখানে দাবি করা হচ্ছে না।</p>
 </div>
 
-<div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div><hr><h3>Parcel & Business Delivery Orders</h3><div id="parcelAdminOrders">লোড হচ্ছে...</div></div>
+<div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div></div>
+<div class="card" id="parcelOrderManagement" style="display:none"><h2>📦 Parcel & Business Delivery Orders</h2><div id="parcelAdminOrders">লোড হচ্ছে...</div><p id="parcelAssignmentNotice" class="small"></p></div>
 
 <div class="card" id="foodOrderMonitoring">
  <h2>📦 Food Order Monitoring</h2>
@@ -326,19 +370,20 @@ Driver-এর আয় = সম্পন্ন ভাড়া − প্রযোজ
 </div>
 </main>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script type="module">
 
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import {getFunctions,httpsCallable} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-functions.js";
+import {getFunctions,httpsCallable,connectFunctionsEmulator} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-functions.js";
 
 import {
  getAuth,onAuthStateChanged,signInWithEmailAndPassword,
- createUserWithEmailAndPassword,signOut
+ createUserWithEmailAndPassword,signOut,connectAuthEmulator
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 
 import {
  getFirestore,collection,collectionGroup,onSnapshot,doc,updateDoc,setDoc,
- serverTimestamp,query,where,getDoc,addDoc,runTransaction
+ serverTimestamp,query,where,orderBy,limit,getDoc,addDoc,runTransaction,connectFirestoreEmulator
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
 let rideCommissionRates={bike:0.05,car:0.05};
@@ -358,13 +403,26 @@ const auth=getAuth(app);
 const creatorAuth=getAuth(creatorApp);
 const db=getFirestore(app);
 const functions=getFunctions(app,"asia-south1");
+// Explicit emulator-only switch for automated browser tests; never enabled on deployed hosts.
+const useLocalFirebaseEmulators=new URLSearchParams(location.search).get("emulator")==="1"
+ && (location.hostname==="localhost"||location.hostname==="127.0.0.1");
+if(useLocalFirebaseEmulators){
+ connectAuthEmulator(auth,"http://127.0.0.1:9099",{disableWarnings:true});
+ connectAuthEmulator(creatorAuth,"http://127.0.0.1:9099",{disableWarnings:true});
+ connectFirestoreEmulator(db,"127.0.0.1",8080);
+ connectFunctionsEmulator(functions,"127.0.0.1",5001);
+}
 const SUPER_ADMIN_UID="fINwRzYnqVUy6to1ZBvHzvACyqm1";
 const $=id=>document.getElementById(id);
 
 let stopApplications=null;
 let stopPresence=null;
+let liveDriverMap=null;
+let liveDriverMarkers=new Map();
 let stopBookings=null;
 let stopPayments=null;
+let stopWithdrawals=null;
+let latestWithdrawalDocs=[];
 let stopDeposits=null;
 let stopFoodCustomers=null;
 let stopMerchants=null;
@@ -378,11 +436,102 @@ let stopFinanceApplications=null;
 let stopFinanceBookings=null;
 let stopCommissionSettings=null;
 let stopRideOperationsSettings=null;
+let stopGlobalOperations=null;
 let currentAdminRoles=[];
 let currentIsSuperAdmin=false;
+let currentAdminAccessScope=null;
+
+// Service Admin order listeners are split into exact market tuples. Never load a whole order collection.
+function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, onError, marketServiceField="serviceKey", extraFilters=[]){
+ if(currentIsSuperAdmin){
+  return onSnapshot(collection(db,collectionName),snap=>onDocs(snap.docs),onError);
+ }
+ const scope=currentAdminAccessScope;
+ if(!scope||!Array.isArray(scope.countryCodes)||!Array.isArray(scope.serviceKeys)||!scope.serviceAreas){
+  onError(new Error("Admin Access Scope সেট করা নেই। Super Admin-এর কাছে Country/Service/Area Scope নির্ধারণ করুন।"));
+  return ()=>{};
+ }
+ const serviceKeys=scope.serviceKeys.filter(key=>allowedServiceKeys.includes(key));
+ const stops=[];
+ const readyTuples=new Set();
+ let failed=false;
+ const tuples=[];
+ for(const countryCode of scope.countryCodes){
+  const areas=scope.serviceAreas[countryCode];
+  if(!Array.isArray(areas))continue;
+  for(const serviceKey of serviceKeys){
+   for(const serviceAreaId of areas)tuples.push({countryCode,serviceKey,serviceAreaId});
+  }
+ }
+ if(!tuples.length){onError(new Error("এই Admin-এর জন্য কোনো বৈধ Country/Service/Area Scope নেই।"));return ()=>{};}
+ const docsByTuple=tuples.map(()=>new Map());
+ for(let tupleIndex=0;tupleIndex<tuples.length;tupleIndex++){
+  const tuple=tuples[tupleIndex];
+  const q=query(collection(db,collectionName),
+   where("marketMetadataVersion","==",1),
+   where("marketMetadataSource","==","server_registry"),
+   where("countryCode","==",tuple.countryCode),
+   where(marketServiceField,"==",tuple.serviceKey),
+   ...(collectionName==="rideBookings"?[where("vehicleType","==",tuple.serviceKey==="bike_ride"?"bike":"car")]:[]),
+   ...(marketServiceField==="deliveryServiceKey"?[where("serviceKey","==","food")]:[]),
+   where("serviceAreaId","==",tuple.serviceAreaId),
+   ...extraFilters);
+  stops.push(onSnapshot(q,snap=>{
+   docsByTuple[tupleIndex].clear();
+   snap.docs.forEach(item=>docsByTuple[tupleIndex].set(item.id,item));
+   readyTuples.add(tupleIndex);
+   if(readyTuples.size===tuples.length)onDocs([...new Map(docsByTuple.flatMap(map=>[...map.entries()])).values()]);
+  },error=>{if(!failed){failed=true;onError(error);}}));
+ }
+ return ()=>stops.forEach(stop=>stop());
+}
+
+// Provider identity records are fetched only through exact market tuple queries.
+function subscribeAdminMarketProfiles(collectionName,allowedServiceKeys,providerRole,onDocs,onError,extraFilters=[]){
+ const source=collection(db,collectionName);
+ if(currentIsSuperAdmin){
+  const q=query(source,...extraFilters);
+  return onSnapshot(q,snap=>onDocs(snap.docs),onError);
+ }
+ const scope=currentAdminAccessScope;
+ if(!scope||!Array.isArray(scope.countryCodes)||!Array.isArray(scope.serviceKeys)||!scope.serviceAreas){
+  onError(new Error("Admin Access Scope সেট করা নেই।"));
+  return ()=>{};
+ }
+ const tuples=[];
+ for(const countryCode of scope.countryCodes){
+  const areas=scope.serviceAreas[countryCode];
+  if(!Array.isArray(areas))continue;
+  for(const serviceKey of scope.serviceKeys.filter(key=>allowedServiceKeys.includes(key))){
+   for(const serviceAreaId of areas)tuples.push({countryCode,serviceKey,serviceAreaId});
+  }
+ }
+ if(!tuples.length){onError(new Error("এই Admin-এর জন্য কোনো Provider Market Scope নেই।"));return ()=>{};}
+ const stops=[],ready=new Set(),maps=tuples.map(()=>new Map());
+ let failed=false;
+ tuples.forEach((tuple,index)=>{
+  const constraints=[
+   where("marketMetadataVersion","==",1),
+   where("marketMetadataSource","==","server_registry"),
+   where("countryCode","==",tuple.countryCode),
+   where("serviceKey","==",tuple.serviceKey),
+   where("serviceAreaId","==",tuple.serviceAreaId),
+   ...(providerRole?[where("role","==",providerRole)]:[]),
+   ...extraFilters
+  ];
+  stops.push(onSnapshot(query(source,...constraints),snap=>{
+   maps[index].clear();snap.docs.forEach(item=>maps[index].set(item.id,item));ready.add(index);
+   if(ready.size===tuples.length)onDocs([...new Map(maps.flatMap(map=>[...map.entries()])).values()]);
+  },error=>{if(!failed){failed=true;onError(error);}}));
+ });
+ return ()=>stops.forEach(stop=>stop());
+}
 
 let availableDrivers=[];
+let latestOnlineDriverRecords=[];
+let presenceFreshnessTimer=null;
 let latestBookingDocs=[];
+let latestCompletedRideDocs=[];
 let latestPaymentDocs=[];
 let latestApplicationDocs=[];
 let latestDepositDocs=[];
@@ -427,6 +576,68 @@ function loadRideCommissionSettings(){
   $("commissionSettingsMessage").textContent="কমিশন সেটিংস পড়া যায়নি: "+error.code;
  });
 }
+
+
+
+async function loadCountryRegistryEditor(){
+ const status=$("countryRegistryMessage");
+ status.textContent="Country Registry লোড হচ্ছে...";
+ try{
+  const result=await httpsCallable(functions,"getCountryServiceRegistry")({});
+  $("countryRegistryJson").value=JSON.stringify(result.data.registry||{countries:{}},null,2);
+  status.textContent=result.data.exists?"বর্তমান Registry লোড হয়েছে। পরিবর্তনের আগে Backup কপি রাখুন।":"এখনো Registry নেই। যাচাইকৃত Country data ছাড়া Active করবেন না।";
+ }catch(error){status.textContent="Registry লোড হয়নি: "+(error.message||error.code);}
+}
+$("loadCountryRegistry").onclick=loadCountryRegistryEditor;
+$("saveCountryRegistry").onclick=async()=>{
+ const button=$("saveCountryRegistry"),status=$("countryRegistryMessage");
+ let registry;
+ try{registry=JSON.parse($("countryRegistryJson").value);}
+ catch(error){status.textContent="JSON ভুল: "+error.message;return;}
+ if(!registry||typeof registry!=="object"||!registry.countries||typeof registry.countries!=="object"){
+  status.textContent='Registry-তে "countries" object থাকতে হবে।';return;
+ }
+ if(!confirm("Country/Service Registry সার্ভারে যাচাই করে সংরক্ষণ করবেন? Active করার আগে Polygon, Payment, OTP ও Launch Gate যাচাই করুন।"))return;
+ button.disabled=true;status.textContent="Registry server-side validation চলছে...";
+ try{
+  const result=await httpsCallable(functions,"saveCountryServiceRegistry")(registry);
+  status.textContent="Registry সংরক্ষিত। Country: "+result.data.countryCodes.length+" | Audit Log তৈরি হয়েছে।";
+  await loadCountryRegistryEditor();
+ }catch(error){status.textContent="সংরক্ষণ হয়নি: "+(error.message||error.code);}
+ finally{button.disabled=false;}
+};
+
+function loadGlobalOperationsControl(){
+ if(stopGlobalOperations)stopGlobalOperations();
+ stopGlobalOperations=onSnapshot(doc(db,"platformSettings","globalOperations"),snapshot=>{
+  const c=snapshot.exists()?snapshot.data():{};
+  $("globalPlatformEnabled").checked=c.platformEnabled!==false;
+  $("globalEmergencyStop").checked=c.emergencyStop===true;
+  const keys={globalBikeRide:"bike_ride",globalCarRide:"car_ride",globalFood:"food",globalFoodDelivery:"food_delivery",globalParcel:"parcel",globalBusinessDelivery:"business_delivery"};
+  Object.entries(keys).forEach(([id,key])=>{$(id).checked=!(c.serviceEnabled&&c.serviceEnabled[key]===false);});
+  $("globalOperationsMessage").textContent="Global Control-এর বর্তমান অবস্থা Firebase থেকে লোড হয়েছে।";
+ },error=>{$("globalOperationsMessage").textContent="Global Control পড়া যায়নি: "+(error.message||error.code);});
+}
+$("saveGlobalOperations").onclick=async()=>{
+ const button=$("saveGlobalOperations");
+ if(!confirm("আপনি কি Global Platform Control পরিবর্তন করতে চান? Emergency Stop চালু করলে সব নতুন Booking/Dispatch বন্ধ হবে; চলমান কাজ নিরাপদে শেষ করার জন্য থাকবে।"))return;
+ const serviceEnabled={
+  bike_ride:$("globalBikeRide").checked,car_ride:$("globalCarRide").checked,
+  food:$("globalFood").checked,food_delivery:$("globalFoodDelivery").checked,
+  parcel:$("globalParcel").checked,business_delivery:$("globalBusinessDelivery").checked,
+ };
+ button.disabled=true;$("globalOperationsMessage").textContent="Global Control সংরক্ষণ হচ্ছে...";
+ try{
+  await httpsCallable(functions,"updateGlobalPlatformControl")({
+   platformEnabled:$("globalPlatformEnabled").checked,
+   emergencyStop:$("globalEmergencyStop").checked,
+   serviceEnabled
+  });
+  $("globalOperationsMessage").textContent="Global Control সংরক্ষিত হয়েছে। Audit Log-এ পরিবর্তন নথিভুক্ত হয়েছে।";
+ }catch(error){
+  $("globalOperationsMessage").textContent="সংরক্ষণ হয়নি: "+(error.message||error.code);
+ }finally{button.disabled=false;}
+};
 
 function loadRideOperationsSettings(){
  if(stopRideOperationsSettings)stopRideOperationsSettings();
@@ -563,16 +774,34 @@ function loadAdminAccounts(){
     const scopeButton=document.createElement("button");
     scopeButton.textContent="Country / Service / Area Permission";
     scopeButton.onclick=async()=>{
-     const serviceDefaults={ride:["bike_ride","car_ride"],food:["food"],food_rider:["food_delivery"],parcel:["parcel","business_delivery","emergency_delivery"],support:["customer_support"],system:["system"]};
-     const example={countryCodes:["BD"],serviceKeys:serviceDefaults[d.role]||[],serviceAreas:{BD:["REPLACE_WITH_EXACT_ACTIVE_AREA_ID"]}};
-     const raw=prompt("এই Admin-এর Access Scope JSON দিন। Country code ISO 2-letter; service key তার Role-এর মধ্যে হতে হবে; Area ID exact registry ID হতে হবে.\n\nExample:\n"+JSON.stringify(example,null,2),JSON.stringify(d.accessScope||example));
-     if(raw===null)return;
-     let accessScope;
-     try{accessScope=JSON.parse(raw);}catch(e){alert("JSON সঠিক নয়।");return;}
+     const serviceDefaults={ride:["bike_ride","car_ride"],food:["food"],food_rider:["food_delivery"],parcel:["parcel","business_delivery","emergency_medicine","emergency_grocery","emergency_products"],support:["customer_support"],system:["system"]};
      scopeButton.disabled=true;
      try{
+      const response=await httpsCallable(functions,"getCountryServiceRegistry")({});
+      const countries=Object.values(response.data?.registry?.countries||{}).filter(country=>country.status==="active"&&country.countryCode);
+      if(!countries.length)throw new Error("Country Registry-তে কোনো Active Country নেই। আগে Super Admin-এর Country Registry সম্পূর্ণ করুন।");
+      const roleServices=serviceDefaults[d.role]||[];
+      // Never preselect a country or area for a human administrator.
+      // An accidental prompt confirmation must not grant an arbitrary market.
+      const example=d.accessScope||{
+       countryCodes:[],
+       serviceKeys:[],
+       serviceAreas:{}
+      };
+      const available=countries.map(country=>{
+       const areas=(country.serviceAreas||[]).filter(area=>area.status==="active");
+       return country.countryCode+" — "+(country.countryName||country.name||country.countryCode)+": "+(areas.length?areas.map(area=>area.areaId).join(", "):"কোনো Active Area নেই");
+      }).join("\n");
+      const raw=prompt(
+       "Registry থেকে পাওয়া Active Country/Area ID দেখে দায়িত্ব অনুযায়ী Scope নিজে নির্বাচন করুন। কোনো Country বা Area স্বয়ংক্রিয়ভাবে নির্বাচন করা হয়নি। Role-এর বাইরে Service দেওয়া যাবে না।\n\nRole-এর অনুমোদিত Service: "+roleServices.join(", ")+"\n\nAvailable Registry:\n"+available+"\n\nAccess Scope JSON:",
+       JSON.stringify(example,null,2)
+      );
+      if(raw===null)return;
+      let accessScope;
+      try{accessScope=JSON.parse(raw);}catch(e){throw new Error("JSON সঠিক নয়।");}
+      if(!confirm("এই Admin-কে নিচের নির্দিষ্ট Country/Service/Area Scope দেবেন?\n\n"+JSON.stringify(accessScope,null,2)+"\n\nভুল Scope দিলে Admin ভুল এলাকার ডেটা দেখতে পারে।"))return;
       await httpsCallable(functions,"setServiceAdminAccessScope")({uid:item.id,accessScope});
-      alert("Scope সংরক্ষিত হয়েছে। এটি এখনো Order/Database access-এ enforce করা হয়নি। Enforcement সম্পন্ন না হওয়া পর্যন্ত production data access দেওয়া যাবে না।");
+      alert("Scope সংরক্ষিত হয়েছে। Country/Service/Area অনুমতি Server Registry দিয়ে যাচাই করা হয়েছে।");
      }catch(e){alert("Scope সংরক্ষণ হয়নি: "+(e.message||e.code));}
      finally{scopeButton.disabled=false;}
     };
@@ -609,31 +838,37 @@ function loadAdminAccounts(){
 }
 
 function setCardVisible(id,visible){
- const node=$(id);if(node)node.style.display=visible?"":"none";
+ const node=$(id);
+ if(!node)return;
+ // The dashboard has a stylesheet-level display:none, so clearing the
+ // inline style does not reveal it. Explicitly restore its block layout.
+ node.style.display=visible?(id==="dashboard"?"block":""):"none";
 }
 function applyAdminRoleVisibility(){
  const ride=currentIsSuperAdmin||currentAdminRoles.includes("ride");
  const food=currentIsSuperAdmin||currentAdminRoles.includes("food");
  const foodRider=currentIsSuperAdmin||currentAdminRoles.includes("food_rider");
  const parcel=currentIsSuperAdmin||currentAdminRoles.includes("parcel");
- const rideFinance=currentIsSuperAdmin||currentAdminRoles.includes("ride");
- const foodFinance=currentIsSuperAdmin||currentAdminRoles.includes("food");
 
- ["driverApplicationsSummary","passengerManagementSummary","rideMonitoringSummary","onlineDriversCard","driverApplicationsCard","rideBookingsCard"].forEach(id=>setCardVisible(id,ride));
- ["commissionSettings","rideOperationsSettings","adminAccountManagement"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
- setCardVisible("driverPaymentManagement",rideFinance);
- setCardVisible("passengerDepositApproval",rideFinance);
- setCardVisible("foodDeliverySummary",currentIsSuperAdmin||food||foodRider);
- setCardVisible("foodCustomerSummary",food);
- setCardVisible("merchantSummary",food);
- setCardVisible("foodRiderSummary",foodRider);
- setCardVisible("foodOrderSummary",food||foodRider);
- setCardVisible("foodCustomerManagement",food);
- setCardVisible("merchantManagement",food);
- setCardVisible("foodRiderManagement",foodRider);
- setCardVisible("foodOrderMonitoring",food||foodRider);
- setCardVisible("foodWalletReport",foodFinance);
- setCardVisible("parcelRiderManagement",parcel);
+ // Until trusted market metadata exists on profiles, wallets, applications,
+ // deposits and support conversations, only Super Admin may open those panels.
+ ["driverApplicationsSummary","passengerManagementSummary","onlineDriversCard","driverApplicationsCard",
+  "driverPaymentManagement","passengerDepositApproval"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
+ setCardVisible("rideMonitoringSummary",ride);
+ setCardVisible("rideBookingsCard",ride);
+ ["commissionSettings","rideOperationsSettings","globalOperationsControl","countryRegistryControl","adminAccountManagement"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
+ setCardVisible("foodDeliverySummary",currentIsSuperAdmin);
+ setCardVisible("foodCustomerSummary",currentIsSuperAdmin);
+ setCardVisible("merchantSummary",currentIsSuperAdmin);
+ setCardVisible("foodRiderSummary",currentIsSuperAdmin);
+ setCardVisible("foodOrderSummary",currentIsSuperAdmin);
+ setCardVisible("foodCustomerManagement",currentIsSuperAdmin);
+ setCardVisible("merchantManagement",currentIsSuperAdmin);
+ setCardVisible("foodRiderManagement",currentIsSuperAdmin);
+ setCardVisible("foodOrderMonitoring",currentIsSuperAdmin||food||foodRider);
+ setCardVisible("foodWalletReport",currentIsSuperAdmin);
+ setCardVisible("parcelRiderManagement",currentIsSuperAdmin);
+ setCardVisible("parcelOrderManagement",currentIsSuperAdmin||parcel);
  setCardVisible("customerSupportInboxCard",currentIsSuperAdmin||currentAdminRoles.includes("support"));
  setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
@@ -641,13 +876,85 @@ function applyAdminRoleVisibility(){
  if(welcome)welcome.textContent=currentIsSuperAdmin?"স্বাগতম, Super Admin!":"স্বাগতম, Service Admin!";
 }
 
+
+let stopSecurityReviewQueue=null;
+let stopSecurityReviewAdmins=null;
+let activeSecuritySupportAdmins=[];
+let latestSecurityReviewDocs=[];
+function loadSecurityReviewQueue(){
+ if(stopSecurityReviewQueue)stopSecurityReviewQueue();
+ if(stopSecurityReviewAdmins)stopSecurityReviewAdmins();
+ const card=$("securityReviewAdminCard"),box=$("securityReviewQueue");
+ const canReview=currentIsSuperAdmin||currentAdminRoles.includes("support");
+ card.style.display=canReview?"block":"none";
+ if(!canReview)return;
+ box.textContent="Security Appeal লোড হচ্ছে...";
+ const render=docs=>{
+  latestSecurityReviewDocs=docs;
+  box.replaceChildren();
+  if(!docs.length){box.textContent="এখনো কোনো Pending Security Appeal নেই।";return;}
+  docs.forEach(ticketDoc=>{
+   const ticket=ticketDoc.data(),ticketId=ticketDoc.id;
+   const row=document.createElement("section");row.className="application";
+   const heading=document.createElement("strong");heading.textContent="Appeal: "+ticketId;
+   const detail=document.createElement("p");
+   detail.textContent="Customer UID: "+(ticket.customerUid||"")+" | Status: "+(ticket.status||"pending")+" | Assigned: "+(ticket.assignedSupportUid||"নির্ধারিত নয়");
+   const reason=document.createElement("p");reason.textContent="Customer-এর বক্তব্য: "+(ticket.reason||"");
+   row.append(heading,detail,reason);
+   if(currentIsSuperAdmin&&!ticket.assignedSupportUid){
+    const select=document.createElement("select");
+    select.setAttribute("aria-label","Support প্রতিনিধি নির্বাচন");
+    const empty=document.createElement("option");empty.value="";empty.textContent="Support প্রতিনিধি নির্বাচন";select.append(empty);
+    activeSecuritySupportAdmins.forEach(admin=>{
+     const option=document.createElement("option");option.value=admin.uid;option.textContent=(admin.name||admin.email||admin.uid)+" — "+admin.uid;select.append(option);
+    });
+    const assign=document.createElement("button");assign.className="assignBtn";assign.textContent="Assign করুন";
+    assign.onclick=async()=>{if(!select.value){alert("সক্রিয় Support প্রতিনিধি নির্বাচন করুন।");return;}assign.disabled=true;try{await httpsCallable(functions,"assignSecurityReviewRequest")({ticketId,supportUid:select.value});}catch(e){alert("Assign হয়নি: "+(e.message||e.code));}finally{assign.disabled=false;}};
+    row.append(select,assign);
+   }
+   if(currentIsSuperAdmin||(ticket.assignedSupportUid===auth.currentUser?.uid)){
+    const note=document.createElement("textarea");note.maxLength=1000;note.placeholder="Review-এর কারণ/নোট (কমপক্ষে ২ অক্ষর)";
+    const actions=document.createElement("div");
+    [["restore","অ্যাকাউন্ট চালু করুন"],["monitor","Monitoring-এ রাখুন"],["keep_restricted","Restriction বহাল রাখুন"]].forEach(([decision,label])=>{
+     const button=document.createElement("button");button.textContent=label;button.className=decision==="keep_restricted"?"rejectBtn":"approveBtn";
+     button.onclick=async()=>{if(note.value.trim().length<2){alert("Review নোট লিখুন।");return;}button.disabled=true;try{await httpsCallable(functions,"reviewSecurityReviewRequest")({ticketId,decision,note:note.value.trim()});alert("Security Review সংরক্ষিত হয়েছে।");}catch(e){alert("Review হয়নি: "+(e.message||e.code));}finally{button.disabled=false;}};
+     actions.append(button);
+    });
+    row.append(note,actions);
+   }
+   box.append(row);
+  });
+ };
+ if(currentIsSuperAdmin){
+  stopSecurityReviewAdmins=onSnapshot(query(collection(db,"adminAccounts"),where("role","==","support"),where("status","==","active")),snap=>{
+   activeSecuritySupportAdmins=snap.docs.map(d=>({uid:d.id,...d.data()}));
+   if(latestSecurityReviewDocs.length)render(latestSecurityReviewDocs);
+  },err=>{console.warn("Support roster unavailable",err.code);});
+  stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Appeal Queue পড়া যায়নি: "+(err.code||err.message);});
+ }else{
+  stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("assignedSupportUid","==",auth.currentUser.uid),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Assigned Appeal পড়া যায়নি: "+(err.code||err.message);});
+ }
+}
+
 // AUTH CHECK
 onAuthStateChanged(auth,async user=>{
 
+ stopScopedSupportTicketListeners();
+ if(stopParcelRiders)stopParcelRiders();
+ if(stopParcelOrders)stopParcelOrders();
+ if(stopBusinessOrders)stopBusinessOrders();
+ stopParcelRiders=stopParcelOrders=stopBusinessOrders=null;
+ if(stopSuperAdminSupportTickets)stopSuperAdminSupportTickets();
+ if(stopSecurityReviewQueue)stopSecurityReviewQueue();
+ if(stopSecurityReviewAdmins)stopSecurityReviewAdmins();
+ stopSecurityReviewQueue=stopSecurityReviewAdmins=null;
+ activeSecuritySupportAdmins=[];
+ latestSecurityReviewDocs=[];
  if(stopApplications)stopApplications();
  if(stopPresence)stopPresence();
  if(stopBookings)stopBookings();
  if(stopPayments)stopPayments();
+ if(stopWithdrawals)stopWithdrawals();
  if(stopDeposits)stopDeposits();
  if(stopFoodCustomers)stopFoodCustomers();
  if(stopMerchants)stopMerchants();
@@ -658,15 +965,19 @@ onAuthStateChanged(auth,async user=>{
  if(stopFoodLedger)stopFoodLedger();
 
  stopApplications=stopPresence=stopBookings=stopPayments=stopDeposits=null;
+ stopWithdrawals=null;
+ latestWithdrawalDocs=[];
  stopFoodCustomers=stopMerchants=stopFoodRiders=stopFoodOrders=null;
  stopMerchantWallets=stopFoodRiderWallets=stopFoodLedger=null;
  if(stopAdminAccounts)stopAdminAccounts();
  if(stopFinanceApplications)stopFinanceApplications();
  if(stopFinanceBookings)stopFinanceBookings();
  if(stopRideOperationsSettings)stopRideOperationsSettings();
+ if(stopGlobalOperations)stopGlobalOperations();
  stopAdminAccounts=null;
  stopFinanceApplications=stopFinanceBookings=null;
  stopRideOperationsSettings=null;
+ stopGlobalOperations=null;
 
  availableDrivers=[];
  latestBookingDocs=[];
@@ -676,14 +987,15 @@ onAuthStateChanged(auth,async user=>{
  migratingBookings.clear();
 
  if(!user){
-  $("login").style.display="block";
-  $("dashboard").style.display="none";
+  setCardVisible("login",true);
+  setCardVisible("dashboard",false);
   return;
  }
 
  try{
   currentIsSuperAdmin=user.uid===SUPER_ADMIN_UID;
   currentAdminRoles=[];
+  currentAdminAccessScope=null;
   if(!currentIsSuperAdmin){
    const adminSnap=await getDoc(doc(db,"adminAccounts",user.uid));
    if(adminSnap.exists()){
@@ -692,47 +1004,66 @@ onAuthStateChanged(auth,async user=>{
      // This panel assigns exactly one primary role per Service Admin.
      // Prefer the canonical role field so stale/extra roles cannot widen access.
      currentAdminRoles=adminData.role?[adminData.role]:(Array.isArray(adminData.roles)?adminData.roles:[]);
+     currentAdminAccessScope=adminData.accessScope||null;
     }
    }
   }
   if(currentIsSuperAdmin || currentAdminRoles.length){
-   $("login").style.display="none";
-   $("dashboard").style.display="block";
+   setCardVisible("login",false);
+   setCardVisible("dashboard",true);
    applyAdminRoleVisibility();
 
+   // Provider profiles and GPS presence use exact Country/Service/Area queries.
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
-    loadApplications();loadOnlineDrivers();loadRideBookings();
+    loadApplications();
+    loadOnlineDrivers();
    }
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
+    loadRideBookings();
+   }
+   setCardVisible("driverPaymentManagement",currentIsSuperAdmin);
+   setCardVisible("passengerDepositApproval",currentIsSuperAdmin);
+   if(currentIsSuperAdmin){
     loadPayments();loadDepositRequests();loadFinanceRideData();loadRideCommissionSettings();
    }
-   if(currentIsSuperAdmin || currentAdminRoles.includes("parcel")){loadParcelRiderApplications();}
+   const withdrawalReviewPanel=$("driverWithdrawalReview");
+   if(withdrawalReviewPanel){
+    if(currentIsSuperAdmin){
+     withdrawalReviewPanel.style.display="block";
+     loadDriverWithdrawalRequests();
+    }else{
+     withdrawalReviewPanel.style.display="none";
+    }
+   }
+   if(currentIsSuperAdmin || currentAdminRoles.includes("parcel")){loadParcelRiderApplications();loadParcelOrders();}
    if(currentIsSuperAdmin || currentAdminRoles.includes("food") || currentAdminRoles.includes("food_rider")){
     loadFoodDeliveryAdmin({
      food:currentIsSuperAdmin||currentAdminRoles.includes("food"),
      foodRider:currentIsSuperAdmin||currentAdminRoles.includes("food_rider"),
-     finance:currentIsSuperAdmin||currentAdminRoles.includes("food")
+     finance:currentIsSuperAdmin||currentAdminRoles.includes("food")||currentAdminRoles.includes("food_rider")
     });
    }
    if(currentIsSuperAdmin){
-    loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();
-    $("customerCommunicationAdmin").style.display="block";
+    loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();loadGlobalOperationsControl();loadCountryRegistryEditor();
+    setCardVisible("customerCommunicationAdmin",true);
     loadCustomerCommunicationAdmin();
-    loadCustomerSupportInbox();
+    loadSuperAdminSupportTickets();
+    loadSecurityReviewQueue();
    }else{
-    $("customerCommunicationAdmin").style.display="none";
-    if(currentAdminRoles.includes("support")) loadCustomerSupportInbox();
+    setCardVisible("customerCommunicationAdmin",false);
+    // Only Support Admins may subscribe to the scoped Support Ticket collection.
+    if(currentAdminRoles.includes("support")){loadScopedSupportTickets();loadSecurityReviewQueue();}
    }
   }else{
    await signOut(auth);
-   $("login").style.display="block";
+   setCardVisible("login",true);
    $("message").textContent="এই অ্যাকাউন্টে Admin অনুমতি নেই।";
   }
 
  }catch(error){
   console.error(error);
   await signOut(auth);
-  $("login").style.display="block";
+  setCardVisible("login",true);
   $("message").textContent="Admin অনুমতি যাচাই করা যায়নি: "+(error.code||error.message);
  }
 });
@@ -741,51 +1072,104 @@ onAuthStateChanged(auth,async user=>{
 
 
 let stopParcelRiders=null,stopParcelOrders=null,stopBusinessOrders=null;
-function loadParcelRiderApplications(){
- if(stopParcelRiders)stopParcelRiders();
+let approvedParcelRiders=[];
+let latestParcelOrderDocs=[],latestBusinessOrderDocs=[];
+
+function drawParcelOrders(){
+ const box=$("parcelAdminOrders");if(!box)return;box.replaceChildren();
+ const all=[
+  ...latestParcelOrderDocs.map(d=>({d,type:"parcelOrders",label:"Parcel"})),
+  ...latestBusinessOrderDocs.map(d=>({d,type:"businessDeliveryOrders",label:"Business Delivery"}))
+ ];
+ if(!all.length){box.textContent="এখনো কোনো অনুমোদিত এলাকার Parcel/Business Delivery Order নেই।";return;}
+ all.forEach(({d,type,label})=>{
+  const x=d.data(),card=document.createElement("div");card.className="application";
+  const info=document.createElement("p");
+  info.textContent=label+" • "+d.id+" • "+(x.pickupAddress||"")+" → "+(x.deliveryAddress||"")+" • "+(x.status||"unknown");
+  card.append(info);
+  if(currentIsSuperAdmin){
+   const select=document.createElement("select");
+   select.innerHTML='<option value="">Approved Rider নির্বাচন</option>';
+   approvedParcelRiders.forEach(r=>{const o=document.createElement("option");o.value=r.uid;o.textContent=r.name;select.append(o);});
+   if(x.assignedRiderId)select.value=x.assignedRiderId;
+   const assign=document.createElement("button");assign.textContent="Rider Assign করুন";assign.className="approveBtn";
+   assign.onclick=async()=>{
+    if(!select.value){alert("Approved Rider নির্বাচন করুন।");return;}
+    assign.disabled=true;
+    try{await updateDoc(doc(db,type,d.id),{assignedRiderId:select.value,status:"assigned",assignedAt:serverTimestamp()});}
+    catch(e){alert("Assign হয়নি: "+e.message);}
+    finally{assign.disabled=false;}
+   };
+   card.append(select,assign);
+  }
+  box.append(card);
+ });
+}
+
+function loadParcelOrders(){
  if(stopParcelOrders)stopParcelOrders();
  if(stopBusinessOrders)stopBusinessOrders();
- let riders=[];
- stopParcelRiders=onSnapshot(collection(db,"parcelRiderProfiles"),snap=>{
-  riders=snap.docs.filter(d=>d.data().status==="approved").map(d=>({uid:d.id,name:d.data().fullName||d.data().phone||d.id}));
+ latestParcelOrderDocs=[];latestBusinessOrderDocs=[];
+ if(!currentIsSuperAdmin){
+  approvedParcelRiders=[];
+  $("parcelAssignmentNotice").textContent="Parcel Admin নিজের অনুমোদিত Area-এর Order দেখতে পারবেন। Rider Profile-এর verified market scope সম্পূর্ণ না হওয়া পর্যন্ত Rider assignment শুধু Super Admin করতে পারবেন।";
+ }else{
+  $("parcelAssignmentNotice").textContent="শুধু Approved Parcel Rider-কে Order Assign করুন।";
+ }
+ stopParcelOrders=subscribeAdminMarketOrders("parcelOrders",["parcel"],docs=>{
+  latestParcelOrderDocs=docs;drawParcelOrders();
+ },error=>{
+  $("parcelAdminOrders").textContent="Parcel order load error: "+(error.code||error.message);
+ });
+ stopBusinessOrders=subscribeAdminMarketOrders("businessDeliveryOrders",["business_delivery"],docs=>{
+  latestBusinessOrderDocs=docs;drawParcelOrders();
+ },error=>{
+  $("parcelAdminOrders").textContent="Business order load error: "+(error.code||error.message);
+ });
+}
+
+function loadParcelRiderApplications(){
+ if(stopParcelRiders){stopParcelRiders();stopParcelRiders=null;}
+ approvedParcelRiders=[];
+ const box=$("parcelRidersList");
+ if(!currentIsSuperAdmin && !currentAdminRoles.includes("parcel")){
+  if(box)box.textContent="এই Admin-এর Parcel Rider Profile দেখার অনুমতি নেই।";
+  return;
+ }
+ stopParcelRiders=subscribeAdminMarketProfiles("parcelRiderProfiles",["parcel"],"parcel_rider",docs=>{
+  approvedParcelRiders=docs.filter(d=>d.data().status==="approved")
+   .map(d=>({uid:d.id,name:d.data().fullName||d.data().phone||d.id}));
   const box=$("parcelRidersList");if(!box)return;box.replaceChildren();
-  if(snap.empty){box.textContent="এখনো কোনো Parcel Rider আবেদন নেই।";return;}
-  snap.forEach(d=>{
+  if(!docs.length){box.textContent="এই Admin-এর নির্ধারিত Area-তে কোনো Parcel Rider আবেদন নেই।";drawParcelOrders();return;}
+  docs.forEach(d=>{
    const x=d.data(),card=document.createElement("div");card.className="application";
    const info=document.createElement("p");info.textContent=(x.fullName||"")+" • "+(x.phone||"")+" • "+(x.status||"pending");card.append(info);
    if(["pending","approved"].includes(x.status)){
     ["approved","rejected","suspended"].forEach(status=>{
-     const b=document.createElement("button");b.textContent=status==="approved"?"Approve":status==="rejected"?"Reject":"Suspend";b.className=status==="approved"?"approveBtn":"rejectBtn";
-     b.onclick=async()=>{b.disabled=true;try{await updateDoc(doc(db,"parcelRiderProfiles",d.id),{status,reviewedBy:auth.currentUser.uid,reviewedAt:serverTimestamp()});}catch(e){alert("পরিবর্তন হয়নি: "+e.message);}finally{b.disabled=false;}};
+     const b=document.createElement("button");
+     b.textContent=status==="approved"?"Approve":status==="rejected"?"Reject":"Suspend";
+     b.className=status==="approved"?"approveBtn":"rejectBtn";
+     b.onclick=async()=>{
+      b.disabled=true;
+      try{await httpsCallable(functions,"reviewProviderApplication")({providerType:"parcel_rider",uid:d.id,status});}
+      catch(e){alert("পরিবর্তন হয়নি: "+e.message);}
+      finally{b.disabled=false;}
+     };
      card.append(b);
     });
-   }box.append(card);
+   }
+   box.append(card);
   });
   drawParcelOrders();
+ },error=>{
+  $("parcelRidersList").textContent="Parcel Rider profile load error: "+(error.code||error.message);
  });
- let parcelDocs=[],businessDocs=[];
- function drawParcelOrders(){
-  const box=$("parcelAdminOrders");if(!box)return;box.replaceChildren();
-  const all=[...parcelDocs.map(d=>({d,type:"parcelOrders",label:"Parcel"})),...businessDocs.map(d=>({d,type:"businessDeliveryOrders",label:"Business Delivery"}))];
-  if(!all.length){box.textContent="এখনো কোনো বুকিং নেই।";return;}
-  all.forEach(({d,type,label})=>{
-   const x=d.data(),card=document.createElement("div");card.className="application";
-   const info=document.createElement("p");info.textContent=label+" • "+(x.pickupAddress||"")+" → "+(x.deliveryAddress||"")+" • "+x.status;card.append(info);
-   const select=document.createElement("select");select.innerHTML='<option value="">Approved Rider নির্বাচন</option>';
-   riders.forEach(r=>{const o=document.createElement("option");o.value=r.uid;o.textContent=r.name;select.append(o);});
-   if(x.assignedRiderId)select.value=x.assignedRiderId;
-   const assign=document.createElement("button");assign.textContent="Rider Assign করুন";assign.className="approveBtn";
-   assign.onclick=async()=>{if(!select.value){alert("Approved Rider নির্বাচন করুন।");return;}assign.disabled=true;try{await updateDoc(doc(db,type,d.id),{assignedRiderId:select.value,status:"assigned",assignedAt:serverTimestamp()});}catch(e){alert("Assign হয়নি: "+e.message);}finally{assign.disabled=false;}};
-   card.append(select,assign);box.append(card);
-  });
- }
- stopParcelOrders=onSnapshot(collection(db,"parcelOrders"),s=>{parcelDocs=s.docs;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Parcel order load error: "+e.code;});
- stopBusinessOrders=onSnapshot(collection(db,"businessDeliveryOrders"),s=>{businessDocs=s.docs;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Business order load error: "+e.code;});
 }
-
 
 let stopAdminOffers=null;
 let stopCustomerMessages=null;
+let stopScopedSupportTickets=[];
+let stopSuperAdminSupportTickets=null;
 function loadCustomerCommunicationAdmin(){
  if(stopAdminOffers)stopAdminOffers();
  if(stopCustomerMessages)stopCustomerMessages();
@@ -802,6 +1186,106 @@ function loadCustomerCommunicationAdmin(){
    row.append(title,detail,state,toggle);box.appendChild(row);
   });
  },e=>{$("adminOffersList").textContent="Offers Rules পরীক্ষা করুন: "+e.code;});
+}
+function stopScopedSupportTicketListeners(){
+ stopScopedSupportTickets.forEach(stop=>{try{stop();}catch(e){}});
+ stopScopedSupportTickets=[];
+}
+function loadScopedSupportTickets(){
+ stopScopedSupportTicketListeners();
+ const box=$("adminCustomerMessages");box.replaceChildren();
+ const scope=currentAdminAccessScope;
+ if(!scope||!Array.isArray(scope.countryCodes)||!Array.isArray(scope.serviceKeys)||!scope.serviceAreas){
+  box.textContent="আপনার Support Country/Service/Area Scope নির্ধারিত নেই। Super Admin-এর সঙ্গে যোগাযোগ করুন।";return;
+ }
+ const tuples=[];
+ for(const countryCode of scope.countryCodes){
+  const areas=scope.serviceAreas[countryCode];
+  if(!Array.isArray(areas))continue;
+  for(const serviceKey of scope.serviceKeys){
+   for(const serviceAreaId of areas)tuples.push({countryCode,serviceKey,serviceAreaId});
+  }
+ }
+ if(!tuples.length){box.textContent="আপনার জন্য কোনো সক্রিয় Support Area নির্ধারিত নেই।";return;}
+ box.textContent="আপনার অনুমোদিত এলাকার Support Ticket লোড হচ্ছে...";
+ const docsByTuple=tuples.map(()=>new Map()),ready=new Set(),messageStops=new Map();
+ let failed=false;
+ const render=()=>{
+  messageStops.forEach(stop=>stop());messageStops.clear();
+  const tickets=new Map();docsByTuple.forEach(map=>map.forEach((data,id)=>tickets.set(id,data)));
+  box.replaceChildren();
+  const entries=[...tickets.entries()].sort((a,b)=>(b[1].updatedAt?.toMillis?.()||0)-(a[1].updatedAt?.toMillis?.()||0));
+  if(!entries.length){box.textContent="আপনার অনুমোদিত এলাকার নতুন Support Ticket নেই।";return;}
+  entries.forEach(([ticketId,ticket])=>{
+   const row=document.createElement("section");row.className="application";
+   const heading=document.createElement("strong");heading.textContent="Ticket: "+ticketId+" | "+ticket.serviceKey+" | "+ticket.countryCode+"/"+ticket.serviceAreaId;
+   const state=document.createElement("p");state.textContent="অবস্থা: "+(ticket.status||"unknown")+" | Customer: "+(ticket.customerId||"");
+   const messages=document.createElement("div");messages.textContent="বার্তা লোড হচ্ছে...";
+   const reply=document.createElement("button");reply.textContent="Reply দিন";reply.className="approveBtn";reply.disabled=ticket.status!=="open";
+   reply.onclick=async()=>{
+    const value=prompt("Customer-কে উত্তর লিখুন:");
+    if(!value||value.trim().length<2)return;
+    reply.disabled=true;
+    try{await httpsCallable(functions,"sendSupportTicketMessage")({ticketId,body:value.trim().slice(0,1000)});alert("Support Reply পাঠানো হয়েছে।");}
+    catch(e){alert("Reply পাঠানো যায়নি: "+(e.code||e.message));}
+    finally{reply.disabled=ticket.status!=="open";}
+   };
+   row.append(heading,state,messages,reply);box.appendChild(row);
+   const stop=onSnapshot(query(collection(db,"supportTickets",ticketId,"messages")),snap=>{
+    messages.replaceChildren();
+    snap.docs.sort((a,b)=>(a.data().createdAt?.toMillis?.()||0)-(b.data().createdAt?.toMillis?.()||0)).forEach(d=>{
+     const line=document.createElement("p");line.textContent=(d.data().senderRole||"user")+": "+(d.data().body||"");messages.appendChild(line);
+    });
+   },err=>{messages.textContent="Message access error: "+(err.code||"unknown");});
+   messageStops.set(ticketId,stop);
+  });
+ };
+ tuples.forEach((tuple,index)=>{
+  const q=query(collection(db,"supportTickets"),
+   where("marketMetadataVersion","==",1),where("marketMetadataSource","==","server_registry"),
+   where("countryCode","==",tuple.countryCode),where("serviceKey","==",tuple.serviceKey),
+   where("serviceAreaId","==",tuple.serviceAreaId));
+  const stop=onSnapshot(q,snap=>{
+   docsByTuple[index].clear();snap.docs.forEach(d=>docsByTuple[index].set(d.id,d.data()));
+   ready.add(index);if(ready.size===tuples.length)render();
+  },err=>{if(!failed){failed=true;box.textContent="Scoped Support Ticket লোড করা যায়নি: "+(err.code||err.message);}});
+  stopScopedSupportTickets.push(stop);
+ });
+ stopScopedSupportTickets.push(()=>messageStops.forEach(stop=>stop()));
+}
+function loadSuperAdminSupportTickets(){
+ if(stopSuperAdminSupportTickets)stopSuperAdminSupportTickets();
+ const box=$("adminCustomerMessages");box.replaceChildren();
+ box.textContent="সব দেশের Support Ticket লোড হচ্ছে...";
+ const messageStops=new Map();
+ const stop=onSnapshot(query(collection(db,"supportTickets"),orderBy("updatedAt","desc"),limit(100)),snap=>{
+  messageStops.forEach(unsub=>unsub());messageStops.clear();box.replaceChildren();
+  if(snap.empty){box.textContent="এখনো কোনো Support Ticket নেই।";return;}
+  snap.docs.forEach(ticketDoc=>{
+   const ticket=ticketDoc.data(),ticketId=ticketDoc.id;
+   const row=document.createElement("section");row.className="application";
+   const heading=document.createElement("strong");
+   heading.textContent="Ticket: "+ticketId+" | "+(ticket.serviceKey||"")+" | "+(ticket.countryCode||"")+"/"+(ticket.serviceAreaId||"");
+   const state=document.createElement("p");state.textContent="অবস্থা: "+(ticket.status||"unknown")+" | Customer: "+(ticket.customerId||"");
+   const messages=document.createElement("div");messages.textContent="বার্তা লোড হচ্ছে...";
+   const reply=document.createElement("button");reply.textContent="Reply দিন";reply.className="approveBtn";reply.disabled=ticket.status!=="open";
+   reply.onclick=async()=>{
+    const value=prompt("Customer-কে উত্তর লিখুন:");if(!value||value.trim().length<2)return;
+    reply.disabled=true;
+    try{await httpsCallable(functions,"sendSupportTicketMessage")({ticketId,body:value.trim().slice(0,1000)});alert("Support Reply পাঠানো হয়েছে।");}
+    catch(e){alert("Reply পাঠানো যায়নি: "+(e.code||e.message));}
+    finally{reply.disabled=ticket.status!=="open";}
+   };
+   row.append(heading,state,messages,reply);box.appendChild(row);
+   const stopMessages=onSnapshot(query(collection(db,"supportTickets",ticketId,"messages"),orderBy("createdAt","asc")),messageSnap=>{
+    messages.replaceChildren();
+    if(messageSnap.empty){messages.textContent="এখনো কোনো বার্তা নেই।";return;}
+    messageSnap.forEach(messageDoc=>{const line=document.createElement("p");line.textContent=(messageDoc.data().senderRole||"user")+": "+(messageDoc.data().body||"");messages.appendChild(line);});
+   },err=>{messages.textContent="Message access error: "+(err.code||"unknown");});
+   messageStops.set(ticketId,stopMessages);
+  });
+ },err=>{box.textContent="Super Admin Support Ticket লোড করা যায়নি: "+(err.code||err.message);});
+ stopSuperAdminSupportTickets=()=>{stop();messageStops.forEach(unsub=>unsub());messageStops.clear();stopSuperAdminSupportTickets=null;};
 }
 function loadCustomerSupportInbox(){
  if(stopCustomerMessages)stopCustomerMessages();
@@ -838,31 +1322,20 @@ $("publishOfferBtn").addEventListener("click",async()=>{
 
 // DRIVER APPLICATIONS
 function loadApplications(){
-
  $("applications").textContent="আবেদন লোড হচ্ছে...";
-
- stopApplications=onSnapshot(collection(db,"driverApplications"),snapshot=>{
-
-  latestApplicationDocs=snapshot.docs;
-  renderPaymentManagement();
-
+ stopApplications=subscribeAdminMarketProfiles("driverApplications",["bike_ride","car_ride"],"driver",docs=>{
+  latestApplicationDocs=docs;
+  if(currentIsSuperAdmin)renderPaymentManagement();
   $("applications").replaceChildren();
-
-  const pending=snapshot.docs.filter(x=>x.data().status==="pending").length;
-
-  $("driverCount").textContent=
-   "মোট আবেদন: "+snapshot.size+" | Pending: "+pending;
-
-  if(snapshot.empty){
-   $("applications").textContent="এখনো কোনো আবেদন নেই।";
-   return;
-  }
-
-  snapshot.forEach(item=>{
+  const pending=docs.filter(x=>x.data().status==="pending").length;
+  $("driverCount").textContent="মোট: "+docs.length+" | Pending: "+pending;
+  if(!docs.length){$("applications").textContent="এই Admin-এর নির্ধারিত Area-তে কোনো Driver আবেদন নেই।";return;}
+  docs.forEach(item=>{
 
    const d=item.data();
    const card=document.createElement("div");
    card.className="application";
+   card.dataset.driverUid=item.id;
 
    const name=document.createElement("h3");
    name.textContent=d.fullName||"নাম নেই";
@@ -902,11 +1375,78 @@ function loadApplications(){
 
    $("applications").appendChild(card);
   });
-
  },error=>{
   console.error(error);
-  $("applications").textContent="আবেদন লোড হয়নি। Rules পরীক্ষা করুন।";
+  $("applications").textContent="আবেদন লোড হয়নি: "+(error.code||error.message);
  });
+}
+
+// SUPER ADMIN LIVE DRIVER MAP
+function ensureLiveDriverMap(){
+ if(!currentIsSuperAdmin||!window.L)return null;
+ if(!liveDriverMap){
+  liveDriverMap=L.map("liveDriverMap",{scrollWheelZoom:false}).setView([23.8103,90.4125],11);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+   maxZoom:19,attribution:"© OpenStreetMap contributors"
+  }).addTo(liveDriverMap);
+ }
+ return liveDriverMap;
+}
+function refreshOnlineDriverFreshness(){
+ const now=Date.now();
+ latestOnlineDriverRecords.forEach(driver=>{
+  const updatedMs=driver.presence.updatedAt?.toMillis?.()||0;
+  driver.gpsFresh=updatedMs>0&&(now-updatedMs)<=120000;
+  const card=[...document.querySelectorAll("#onlineDrivers [data-driver-uid]")].find(node=>node.dataset.driverUid===driver.uid);
+  if(!card)return;
+  const status=card.querySelector(".driverPresenceStatus");
+  const last=card.querySelector(".lastUpdate");
+  if(status){
+   status.textContent=driver.gpsFresh?"🟢 ONLINE • GPS LIVE":"🟠 STALE • GPS আপডেট নেই";
+   status.className=driver.gpsFresh?"online driverPresenceStatus":"stale driverPresenceStatus";
+  }
+  if(last){
+   last.textContent=driver.presence.updatedAt?.toDate?
+    "সর্বশেষ GPS আপডেট: "+driver.presence.updatedAt.toDate().toLocaleString("bn-BD"):
+    "সর্বশেষ GPS আপডেট পাওয়া যায়নি";
+   if(!driver.gpsFresh)last.textContent+=" • Dispatch-এর জন্য অনুপযুক্ত";
+  }
+ });
+ availableDrivers=latestOnlineDriverRecords.filter(driver=>driver.gpsFresh);
+ renderLiveDriverMap(latestOnlineDriverRecords);
+}
+
+function renderLiveDriverMap(drivers){
+ const map=ensureLiveDriverMap();
+ if(!map)return;
+ liveDriverMarkers.forEach(marker=>marker.remove());
+ liveDriverMarkers.clear();
+ let mapped=0,stale=0;
+ const bounds=[];
+ const now=Date.now();
+ drivers.forEach(driver=>{
+  const p=driver.presence||{},lat=Number(p.lat),lng=Number(p.lng);
+  if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return;
+  const updated=p.updatedAt?.toDate?p.updatedAt.toDate().getTime():0;
+  const ageSeconds=updated?Math.max(0,Math.round((now-updated)/1000)):null;
+  // Match Cloud Functions dispatch freshness window (120 seconds).
+  const isStale=ageSeconds===null||ageSeconds>120;
+  if(isStale)stale++;
+  const marker=L.marker([lat,lng]).addTo(map);
+  const popup=document.createElement("div");
+  const heading=document.createElement("strong");heading.textContent=driver.name;
+  const status=document.createElement("p");status.textContent=isStale?"GPS পুরোনো/সময় অজানা":"GPS Live • "+ageSeconds+" সেকেন্ড আগে";
+  const accuracy=document.createElement("p");accuracy.textContent="GPS Accuracy: "+(Number.isFinite(Number(p.accuracy))?Math.round(Number(p.accuracy))+" মিটার":"অজানা");
+  popup.append(heading,status,accuracy);
+  marker.bindPopup(popup);
+  liveDriverMarkers.set(driver.uid,marker);
+  bounds.push([lat,lng]);mapped++;
+ });
+ if(bounds.length===1)map.setView(bounds[0],15);
+ else if(bounds.length>1)map.fitBounds(bounds,{padding:[30,30],maxZoom:15});
+ $("liveDriverMapStatus").textContent="Map-এ "+mapped+" জন Driver-এর GPS পাওয়া গেছে; "+stale+" জনের GPS পুরোনো/সময় অজানা।";
+ if(!mapped)$("liveDriverMapStatus").textContent="কোনো Online Driver-এর বৈধ GPS coordinate পাওয়া যায়নি।";
+ setTimeout(()=>map.invalidateSize(),100);
 }
 
 // ONLINE DRIVERS
@@ -914,15 +1454,17 @@ function loadOnlineDrivers(){
 
  $("onlineDrivers").textContent="চালকদের তথ্য লোড হচ্ছে...";
 
- const q=query(collection(db,"driverPresence"),where("online","==",true));
-
- stopPresence=onSnapshot(q,async snapshot=>{
+ stopPresence=subscribeAdminMarketProfiles("driverPresence",["bike_ride","car_ride"],"",async docs=>{
+  const snapshot={docs,empty:docs.length===0};
 
   const version=++presenceVersion;
   availableDrivers=[];
   $("onlineDrivers").replaceChildren();
 
   if(snapshot.empty){
+   latestOnlineDriverRecords=[];
+   availableDrivers=[];
+   renderLiveDriverMap([]);
    $("onlineDrivers").textContent="এখন কোনো চালক Online নেই।";
    renderRideBookings(latestBookingDocs);
    return;
@@ -939,12 +1481,16 @@ function loadOnlineDrivers(){
     const d=appDoc.data();
     if(d.status!=="approved")continue;
 
+    const presenceData=item.data();
+    const updatedMs=presenceData.updatedAt?.toMillis?.()||0;
+    const gpsFresh=updatedMs>0&&(Date.now()-updatedMs)<=120000;
     drivers.push({
      uid:item.id,
      name:d.fullName||"নাম নেই",
      phone:d.phone||"নেই",
      vehicleType:d.vehicleType||"",
-     presence:item.data()
+     presence:presenceData,
+     gpsFresh
     });
 
    }catch(error){
@@ -954,7 +1500,10 @@ function loadOnlineDrivers(){
 
   if(version!==presenceVersion)return;
 
-  availableDrivers=drivers;
+  // Show stale online records for Super Admin visibility, but never offer them for assignment.
+  latestOnlineDriverRecords=drivers;
+  refreshOnlineDriverFreshness();
+  if(!presenceFreshnessTimer)presenceFreshnessTimer=setInterval(refreshOnlineDriverFreshness,15000);
 
   if(!drivers.length){
    $("onlineDrivers").textContent="অনুমোদিত Online Driver পাওয়া যায়নি।";
@@ -969,8 +1518,8 @@ function loadOnlineDrivers(){
    name.textContent=driver.name;
 
    const status=document.createElement("p");
-   status.textContent="🟢 ONLINE";
-   status.className="online";
+   status.textContent=driver.gpsFresh?"🟢 ONLINE • GPS LIVE":"🟠 STALE • GPS আপডেট নেই";
+   status.className=driver.gpsFresh?"online driverPresenceStatus":"stale driverPresenceStatus";
 
    const vehicle=document.createElement("p");
    vehicle.textContent="গাড়ি: "+
@@ -982,8 +1531,9 @@ function loadOnlineDrivers(){
    const last=document.createElement("p");
    last.className="lastUpdate";
    last.textContent=driver.presence.updatedAt?.toDate?
-    "সর্বশেষ আপডেট: "+driver.presence.updatedAt.toDate().toLocaleString("bn-BD"):
-    "সর্বশেষ আপডেট পাওয়া যায়নি";
+    "সর্বশেষ GPS আপডেট: "+driver.presence.updatedAt.toDate().toLocaleString("bn-BD"):
+    "সর্বশেষ GPS আপডেট পাওয়া যায়নি";
+   if(!driver.gpsFresh)last.textContent+=" • Dispatch-এর জন্য অনুপযুক্ত";
 
    const offline=document.createElement("button");
    offline.textContent="Set Offline";
@@ -1010,7 +1560,8 @@ function loadOnlineDrivers(){
     }
    };
 
-   card.append(name,status,vehicle,phone,last,offline);
+   if(currentIsSuperAdmin)card.append(name,status,vehicle,phone,last,offline);
+   else card.append(name,status,vehicle,phone,last);
    $("onlineDrivers").appendChild(card);
   });
 
@@ -1018,8 +1569,8 @@ function loadOnlineDrivers(){
 
  },error=>{
   console.error(error);
-  $("onlineDrivers").textContent="Online তালিকা লোড হয়নি।";
- });
+  $("onlineDrivers").textContent="Online তালিকা লোড হয়নি: "+(error.code||error.message);
+ },[where("online","==",true)]);
 }
 
 // RIDE BOOKINGS
@@ -1027,15 +1578,13 @@ function loadRideBookings(){
 
  $("rideBookings").textContent="বুকিং লোড হচ্ছে...";
 
- stopBookings=onSnapshot(collection(db,"rideBookings"),snapshot=>{
-
-  latestBookingDocs=snapshot.docs;
+ stopBookings=subscribeAdminMarketOrders("rideBookings",["bike_ride","car_ride"],docs=>{
+  latestBookingDocs=docs;
   renderRideBookings(latestBookingDocs);
   renderPaymentManagement();
-
  },error=>{
   console.error(error);
-  $("rideBookings").textContent="বুকিং লোড হয়নি। Rules পরীক্ষা করুন।";
+  $("rideBookings").textContent="বুকিং লোড হয়নি: "+(error.code||error.message);
  });
 }
 
@@ -1344,11 +1893,7 @@ async function reviewApplication(id,status,approve,reject){
 
  try{
 
-  await updateDoc(doc(db,"driverApplications",id),{
-   status,
-   reviewedBy:auth.currentUser.uid,
-   reviewedAt:serverTimestamp()
-  });
+  await httpsCallable(functions,"reviewProviderApplication")({providerType:"driver",uid:id,status});
 
   alert(status==="approved"?"Driver Approve হয়েছে।":"আবেদন Reject হয়েছে।");
 
@@ -1381,6 +1926,80 @@ function loadPayments(){
  });
 }
 
+// SUPER ADMIN-ONLY DRIVER WITHDRAWAL REVIEW LIST
+function loadDriverWithdrawalRequests(){
+ const area=$("driverWithdrawalRequests");
+ if(!currentIsSuperAdmin){area.textContent="শুধু Super Admin এই তালিকা দেখতে পারবেন।";return;}
+ area.textContent="Withdrawal Request লোড হচ্ছে...";
+ stopWithdrawals=onSnapshot(collection(db,"withdrawalRequests"),snapshot=>{
+  latestWithdrawalDocs=snapshot.docs.filter(x=>["driver","passenger"].includes(x.data()?.walletType));
+  renderDriverWithdrawalRequests();
+ },error=>{
+  console.error("Driver withdrawals:",error);
+  area.textContent="Withdrawal Request লোড হয়নি: "+(error.code||error.message);
+ });
+}
+
+function renderDriverWithdrawalRequests(){
+ const area=$("driverWithdrawalRequests");
+ area.replaceChildren();
+ const docs=[...latestWithdrawalDocs].sort((a,b)=>
+  (b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0)
+ );
+ if(!docs.length){area.textContent="কোনো Passenger বা Driver Withdrawal Request নেই।";return;}
+ docs.forEach(item=>{
+  const d=item.data();
+  const card=document.createElement("div");card.className="paymentCard";
+  const walletLabel=d.walletType==="driver"?"Driver":"Passenger";
+   const h=document.createElement("h3");h.textContent=walletLabel+" Withdrawal — ৳"+money(d.amount);
+  const status=document.createElement("p");status.textContent="অবস্থা: "+(d.status||"unknown");
+  status.className=d.status==="paid"?"approved":d.status==="pending"?"pending":"rejected";
+  function line(k,v){const p=document.createElement("p");p.textContent=k+": "+String(v??"—");return p;}
+  const date=d.createdAt?.toDate?d.createdAt.toDate().toLocaleString("bn-BD"):"সময় পাওয়া যায়নি";
+  card.append(h,line("Request ID",item.id),line(walletLabel+" UID",d.userId),line("Amount","৳"+money(d.amount)),
+   line("আগে Wallet থেকে কাটা","৳"+money(d.totalDebited)),line("Payment Method",d.method),
+   line("Account",d.accountNumber),line("Request time",date),status);
+  if(d.status==="paid")card.appendChild(line("Payout Reference",d.payoutReference||"—"));
+  if(d.status==="rejected")card.appendChild(line("Refund","৳"+money(d.totalDebited)));
+  if(d.status==="pending"){
+   const paid=document.createElement("button");paid.className="approveBtn";paid.textContent="External Payout সম্পন্ন — Mark Paid";
+   const reject=document.createElement("button");reject.className="rejectBtn";reject.textContent="Reject & Refund Wallet";
+   paid.onclick=()=>reviewDriverWithdrawal(item.id,"paid",paid,reject);
+   reject.onclick=()=>reviewDriverWithdrawal(item.id,"rejected",paid,reject);
+   card.append(paid,reject);
+  }
+  area.appendChild(card);
+ });
+}
+
+async function reviewDriverWithdrawal(requestId,decision,paidButton,rejectButton){
+ if(!currentIsSuperAdmin||!auth.currentUser){alert("শুধু Super Admin এই কাজ করতে পারবেন।");return;}
+ const item=latestWithdrawalDocs.find(x=>x.id===requestId);
+ if(!item||item.data().status!=="pending"){alert("Request পাওয়া যায়নি অথবা আগেই Review হয়েছে।");return;}
+ let payoutReference="";
+ if(decision==="paid"){
+  payoutReference=prompt("External payout-এর Transaction/Bank Reference দিন (টাকা পাঠানো সম্পন্ন হওয়ার পর):")||"";
+  if(payoutReference.trim().length<2){alert("সঠিক payout reference ছাড়া Paid করা যাবে না।");return;}
+ }else if(!confirm("এই Request Reject করলে ৳"+money(item.data().totalDebited)+" সংশ্লিষ্ট Wallet-এ ফেরত যাবে। নিশ্চিত?"))return;
+ paidButton.disabled=true;rejectButton.disabled=true;
+ $("driverWithdrawalMessage").textContent="Withdrawal Request আপডেট হচ্ছে...";
+ try{
+  const result=await httpsCallable(functions,"reviewDriverWithdrawal")({
+   requestId,decision,payoutReference,reason:decision==="rejected"?"Rejected by Super Admin":""
+  });
+  const data=result.data||{};
+  $("driverWithdrawalMessage").textContent=decision==="paid"
+   ?"External payout reference audit করে Request Paid করা হয়েছে।"
+   :"Request Reject হয়েছে; ৳"+money(data.refunded)+" Wallet-এ ফেরত গেছে।";
+ }catch(error){
+  console.error("Driver withdrawal review:",error);
+  $("driverWithdrawalMessage").textContent="Review হয়নি: "+(error.code||error.message);
+  alert("Withdrawal Review হয়নি: "+(error.code||error.message));
+ }finally{
+  paidButton.disabled=false;rejectButton.disabled=false;
+ }
+}
+
 // CALCULATE DRIVER EARNINGS AND PAYMENTS
 function getDriverPaymentData(){
 
@@ -1405,7 +2024,7 @@ function getDriverPaymentData(){
  });
 
  // COMPLETED RIDE EARNINGS
- latestBookingDocs.forEach(item=>{
+ latestCompletedRideDocs.forEach(item=>{
 
   const d=item.data();
 
@@ -1646,22 +2265,14 @@ $("savePaymentBtn").onclick=async()=>{
 
  try{
 
-  await addDoc(collection(db,"driverPayments"),{
-
-   driverId:driver.id,
-   driverName:driver.name,
-   amount:amount,
-   method:method,
-   reference:reference,
-   paidAt:serverTimestamp(),
-   recordedBy:auth.currentUser.uid,
-   createdAt:serverTimestamp()
-
+  const idempotencyKey=crypto.randomUUID();
+  const result=await httpsCallable(functions,"recordDriverPayment")({
+   driverId:driver.id,amount,method,reference,idempotencyKey
   });
 
   $("paymentAmount").value="";
   $("paymentReference").value="";
-  message.textContent="Payment সফলভাবে সংরক্ষিত হয়েছে।";
+  message.textContent="Payment সফলভাবে সংরক্ষিত হয়েছে। বাকি: ৳"+money(result.data.remainingDue);
 
   alert("Payment History-তে Payment যুক্ত হয়েছে।");
 
@@ -1835,58 +2446,14 @@ async function reviewDeposit(requestId,status,approveButton,rejectButton){
  $("depositMessage").textContent="Request আপডেট হচ্ছে...";
 
  try{
-  if(status==="approved"){
-   const requestRef=doc(db,"depositRequests",requestId);
-   const walletRef=doc(db,"passengerWallets",passengerId);
-   // Request ID is also the ledger document ID: this prevents duplicate credit.
-   const ledgerRef=doc(db,"walletTransactions",requestId);
-
-   await runTransaction(db,async transaction=>{
-    const requestSnap=await transaction.get(requestRef);
-    if(!requestSnap.exists())throw new Error("REQUEST_NOT_FOUND");
-    const fresh=requestSnap.data();
-    if(fresh.status!=="pending")throw new Error("REQUEST_ALREADY_REVIEWED");
-    if(fresh.passengerId!==passengerId)throw new Error("PASSENGER_MISMATCH");
-
-    const walletSnap=await transaction.get(walletRef);
-    const ledgerSnap=await transaction.get(ledgerRef);
-    if(ledgerSnap.exists())throw new Error("DUPLICATE_LEDGER");
-    const oldBalance=walletSnap.exists()?Number(walletSnap.data().balance||0):0;
-    if(!Number.isFinite(oldBalance)||oldBalance<0)throw new Error("INVALID_WALLET_BALANCE");
-
-    transaction.set(walletRef,{
-     balance:Number((oldBalance+amount).toFixed(2)),
-     updatedAt:serverTimestamp()
-    },{merge:true});
-
-    transaction.update(requestRef,{
-     status:"approved",
-     reviewedBy:auth.currentUser.uid,
-     reviewedAt:serverTimestamp()
-    });
-
-    transaction.set(ledgerRef,{
-     userId:passengerId,
-     passengerId,
-     type:"deposit",
-     amount,
-     method:fresh.method,
-     transactionId:fresh.transactionId,
-     depositRequestId:requestId,
-     createdAt:serverTimestamp()
-    });
-   });
-   $("depositMessage").textContent="Deposit অনুমোদিত হয়েছে এবং Wallet Balance যোগ হয়েছে।";
-   alert("Deposit Approved! Passenger Wallet-এ ৳"+money(amount)+" যোগ হয়েছে।");
-  }else{
-   await updateDoc(doc(db,"depositRequests",requestId),{
-    status:"rejected",
-    reviewedBy:auth.currentUser.uid,
-    reviewedAt:serverTimestamp()
-   });
-   $("depositMessage").textContent="Deposit Request Reject করা হয়েছে।";
-   alert("Deposit Request Reject হয়েছে।");
-  }
+  const result=await httpsCallable(functions,"reviewPassengerDeposit")({requestId,status});
+  const outcome=result.data||{};
+  $("depositMessage").textContent=status==="approved"
+   ? "Deposit অনুমোদিত হয়েছে এবং Wallet Balance যোগ হয়েছে।"
+   : "Deposit Request Reject করা হয়েছে।";
+  alert(status==="approved"
+   ? "Deposit Approved! Passenger Wallet-এ ৳"+money(outcome.amount)+" যোগ হয়েছে।"
+   : "Deposit Request Reject হয়েছে।");
  }catch(error){
   console.error("Deposit approval:",error);
   const reason=({
@@ -1927,10 +2494,10 @@ function reviewFoodProfile(collectionName,id,status,button){
  const verb=status==="approved"?"Approve":status==="rejected"?"Reject":"Suspend";
  if(!confirm("এই অ্যাকাউন্ট "+verb+" করবেন?"))return;
  button.disabled=true;
- updateDoc(doc(db,collectionName,id),{
-  status,reviewedBy:auth.currentUser.uid,reviewedAt:serverTimestamp()
- }).then(()=>alert("অ্যাকাউন্টের অবস্থা "+status+" করা হয়েছে।"))
- .catch(error=>{console.error(error);alert("আপডেট হয়নি: "+error.code);button.disabled=false;});
+ const providerType=collectionName==="merchantProfiles"?"merchant":"food_rider";
+ httpsCallable(functions,"reviewProviderApplication")({providerType,uid:id,status})
+  .then(()=>alert("অ্যাকাউন্টের অবস্থা "+status+" করা হয়েছে।"))
+  .catch(error=>{console.error(error);alert("আপডেট হয়নি: "+(error.code||error.message));button.disabled=false;});
 }
 function renderFoodProfiles(docs,areaId,collectionName,kind){
  const area=$(areaId);area.replaceChildren();
@@ -1996,8 +2563,8 @@ function renderFoodWalletReport(){
   if(d.type==="merchant_acceptance_fee")merchantFees+=Number(d.amount||0);
   if(d.type==="rider_acceptance_fee")riderFees+=Number(d.amount||0);
  });
- $("merchantWalletTotal").textContent="৳"+money(merchantBalance);
- $("foodRiderWalletTotal").textContent="৳"+money(riderBalance);
+ $("merchantWalletTotal").textContent=currentIsSuperAdmin?"৳"+money(merchantBalance):"শুধু Super Admin";
+ $("foodRiderWalletTotal").textContent=currentIsSuperAdmin?"৳"+money(riderBalance):"শুধু Super Admin";
  $("merchantFeeTotal").textContent="৳"+money(merchantFees);
  $("riderFeeTotal").textContent="৳"+money(riderFees);
  const area=$("foodWalletLedger");area.replaceChildren();
@@ -2013,26 +2580,34 @@ function renderFoodWalletReport(){
  });
 }
 function loadFoodDeliveryAdmin({food=false,foodRider=false,finance=false}={}){
- if(food){
+ // Profile collections do not yet have trusted market metadata and scoped queries.
+ // Keep these global listeners Super Admin-only; Service Admin panels remain fail-closed.
+ if(currentIsSuperAdmin&&food){
   stopFoodCustomers=onSnapshot(collection(db,"foodCustomerProfiles"),s=>{
    latestFoodCustomerDocs=s.docs;$("foodCustomerCount").textContent="মোট: "+s.size;renderFoodCustomers();
   },e=>{$("foodCustomers").textContent="Customer data load হয়নি: "+e.code;});
-  stopMerchants=onSnapshot(collection(db,"merchantProfiles"),s=>{
-   latestMerchantDocs=s.docs;setFoodCount("merchantCount",s.docs);renderFoodProfiles(s.docs,"foodMerchants","merchantProfiles","merchant");
-  },e=>{$("foodMerchants").textContent="Merchant data load হয়নি: "+e.code;});
+ }
+ if(food){
+  stopMerchants=subscribeAdminMarketProfiles("merchantProfiles",["food"],"merchant",docs=>{
+   latestMerchantDocs=docs;setFoodCount("merchantCount",docs);renderFoodProfiles(docs,"foodMerchants","merchantProfiles","merchant");
+  },e=>{$("foodMerchants").textContent="Merchant data load হয়নি: "+(e.code||e.message);});
  }
  if(foodRider){
-  stopFoodRiders=onSnapshot(collection(db,"foodRiderProfiles"),s=>{
-   latestFoodRiderDocs=s.docs;setFoodCount("foodRiderCount",s.docs);renderFoodProfiles(s.docs,"foodRiders","foodRiderProfiles","rider");
-  },e=>{$("foodRiders").textContent="Food Rider data load হয়নি: "+e.code;});
+  stopFoodRiders=subscribeAdminMarketProfiles("foodRiderProfiles",["food_delivery"],"food_rider",docs=>{
+   latestFoodRiderDocs=docs;setFoodCount("foodRiderCount",docs);renderFoodProfiles(docs,"foodRiders","foodRiderProfiles","rider");
+  },e=>{$("foodRiders").textContent="Food Rider data load হয়নি: "+(e.code||e.message);});
  }
  if(food||foodRider){
-  stopFoodOrders=onSnapshot(collection(db,"foodOrders"),s=>{
-   latestFoodOrderDocs=s.docs;const pending=s.docs.filter(x=>["pending","accepted","ready","rider_assigned","picked_up"].includes(x.data().status)).length;
-   $("foodOrderCount").textContent="মোট: "+s.size+" | চলমান: "+pending;renderFoodOrders();
-  },e=>{$("foodOrders").textContent="Food Order load হয়নি: "+e.code;});
+  const foodServices=[];
+  if(currentIsSuperAdmin||food)foodServices.push("food");
+  if(currentIsSuperAdmin||foodRider)foodServices.push("food_delivery");
+  stopFoodOrders=subscribeAdminMarketOrders("foodOrders",foodServices,s=>{
+   latestFoodOrderDocs=s;const pending=s.filter(x=>["pending","accepted","ready","rider_assigned","picked_up"].includes(x.data().status)).length;
+   $("foodOrderCount").textContent="মোট: "+s.length+" | চলমান: "+pending;renderFoodOrders();
+  },e=>{$("foodOrders").textContent="Food Order load হয়নি: "+(e.code||e.message);},foodRider&&!food?"deliveryServiceKey":"serviceKey");
  }
- if(finance){
+ // Aggregate wallet balances stay owner/Super Admin-only. Individual fee ledger rows carry verified market metadata.
+ if(finance&&currentIsSuperAdmin){
   stopMerchantWallets=onSnapshot(collection(db,"merchantWallets"),s=>{
    latestMerchantWalletDocs=s.docs;renderFoodWalletReport();
   },e=>console.error("Merchant wallets:",e));
@@ -2042,6 +2617,14 @@ function loadFoodDeliveryAdmin({food=false,foodRider=false,finance=false}={}){
   stopFoodLedger=onSnapshot(collection(db,"foodWalletTransactions"),s=>{
    latestFoodLedgerDocs=s.docs;renderFoodWalletReport();
   },e=>{$("foodWalletLedger").textContent="Ledger load হয়নি: "+e.code;});
+ }else if(finance&&food){
+  stopFoodLedger=subscribeAdminMarketOrders("foodWalletTransactions",["food"],docs=>{
+   latestFoodLedgerDocs=docs;renderFoodWalletReport();
+  },e=>{$("foodWalletLedger").textContent="Merchant Ledger load হয়নি: "+(e.code||e.message);},"serviceKey",[where("ownerRole","==","merchant")]);
+ }else if(finance&&foodRider){
+  stopFoodLedger=subscribeAdminMarketOrders("foodWalletTransactions",["food_delivery"],docs=>{
+   latestFoodLedgerDocs=docs;renderFoodWalletReport();
+  },e=>{$("foodWalletLedger").textContent="Food Rider Ledger load হয়নি: "+(e.code||e.message);},"deliveryServiceKey",[where("serviceKey","==","food"),where("ownerRole","==","food_rider")]);
  }
 }
 
@@ -2050,8 +2633,8 @@ function loadFinanceRideData(){
  stopFinanceApplications=onSnapshot(query(collection(db,"driverApplications"),where("status","==","approved")),s=>{
   latestApplicationDocs=s.docs;renderPaymentManagement();
  },e=>console.error("Finance driver list:",e));
- stopFinanceBookings=onSnapshot(query(collection(db,"rideBookings"),where("status","==","completed")),s=>{
-  latestBookingDocs=s.docs;renderPaymentManagement();
+ stopFinanceBookings=subscribeAdminMarketOrders("rideBookings",["bike_ride","car_ride"],s=>{
+  latestCompletedRideDocs=s.filter(x=>x.data().status==="completed");renderPaymentManagement();
  },e=>console.error("Finance completed rides:",e));
 }
 

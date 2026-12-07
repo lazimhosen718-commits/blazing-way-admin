@@ -80,6 +80,10 @@ function normalizeAdminAccessScope(role, input) {
   if (Object.keys(areasByCountry).some((country) => !countries.includes(country))) {
     return deny("unexpected_country_area_mapping");
   }
+  const queryTupleCount = countries.reduce(
+    (total, country) => total + services.length * normalizedAreas[country].length, 0
+  );
+  if (queryTupleCount > 50) return deny("scope_query_limit_exceeded");
   return {
     valid: true,
     accessScope: {
@@ -90,4 +94,37 @@ function normalizeAdminAccessScope(role, input) {
   };
 }
 
-module.exports = { getAdminScopeDecision, normalizeAdminAccessScope, ROLE_SERVICE_KEYS };
+
+/**
+ * Scope identifiers must exist in the current server-managed registry and
+ * every assigned country, service and area must be active. Client-provided
+ * strings alone can never create an authorization grant.
+ */
+function validateAdminScopeAgainstRegistry(accessScope, registry) {
+  const deny = (reason) => ({ valid: false, reason });
+  if (!accessScope || !registry || !registry.countries || typeof registry.countries !== "object") {
+    return deny("registry_unavailable");
+  }
+  for (const countryCode of accessScope.countryCodes || []) {
+    const country = registry.countries[countryCode];
+    if (!country || country.countryCode !== countryCode || country.status !== "active") {
+      return deny("country_not_active_" + countryCode);
+    }
+    for (const serviceKey of accessScope.serviceKeys || []) {
+      const service = country.services && country.services[serviceKey];
+      if (!service || service.enabled !== true || service.status !== "active") {
+        return deny("service_not_active_" + countryCode + "_" + serviceKey);
+      }
+      for (const areaId of (accessScope.serviceAreas && accessScope.serviceAreas[countryCode]) || []) {
+        const area = (country.serviceAreas || []).find((entry) => entry && entry.areaId === areaId);
+        if (!area || area.status !== "active" || !Array.isArray(area.serviceKeys) ||
+            !area.serviceKeys.includes(serviceKey)) {
+          return deny("area_not_active_or_service_not_enabled_" + countryCode + "_" + areaId + "_" + serviceKey);
+        }
+      }
+    }
+  }
+  return { valid: true };
+}
+
+module.exports = { getAdminScopeDecision, normalizeAdminAccessScope, validateAdminScopeAgainstRegistry, ROLE_SERVICE_KEYS };

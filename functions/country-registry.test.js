@@ -128,6 +128,9 @@ test("rejects malformed country, currency, timezone and language records", () =>
 
 test("active service areas require a valid geographic polygon", () => {
   assert.equal(validPolygon([[90, 23], [91, 23], [91, 24]]), true);
+  const firestoreSafe = [{ longitude: 90, latitude: 23 }, { longitude: 91, latitude: 23 }, { longitude: 91, latitude: 24 }];
+  assert.equal(validPolygon(firestoreSafe), true);
+  assert.equal(isPointInPolygon(90.5, 23.5, firestoreSafe), true);
   assert.equal(validPolygon([[90, 23], [91, 23]]), false);
 
   const noBoundary = structuredClone(registryDraft);
@@ -210,10 +213,14 @@ test("normalized registry preserves launch gates for later eligibility checks", 
   active.countries.BD.services.bike_ride = { enabled: true, status: "active" };
   const normalized = normalizeCountryServiceRegistry(active);
   assert.equal(normalized.valid, true);
+  assert.deepEqual(normalized.registry.countries.BD.serviceAreas[0].boundaryPolygon[0], {
+    longitude: 90, latitude: 23
+  });
   assert.equal(
     getCountryServiceDecision(normalized.registry, "BD", "bike_ride", "dhaka-core", "BDT").allowed,
     true
   );
+  assert.equal(isPointInPolygon(90.5, 23.5, normalized.registry.countries.BD.serviceAreas[0].boundaryPolygon), true);
 });
 
 test("enabled service must be listed on an active area, not merely any area", () => {
@@ -283,4 +290,31 @@ test("fails closed when service-area polygons overlap ambiguously", () => {
     resolveServiceAreaForPoint(overlapping, "BD", "bike_ride", 23.5, 90.5).reason,
     "service_area_ambiguous"
   );
+});
+
+
+test("supports a Dhaka-scale draft registry with the 131-entry Dhaka draft ward register", () => {
+  const manyAreas = structuredClone(registryDraft);
+  manyAreas.countries.BD.serviceAreas = Array.from({ length: 131 }, (_, index) => ({
+    areaId: "dhaka-ward-" + String(index + 1).padStart(3, "0"),
+    status: "planned",
+    serviceKeys: []
+  }));
+  const result = normalizeCountryServiceRegistry(manyAreas);
+  assert.equal(result.valid, true);
+  assert.equal(result.registry.countries.BD.serviceAreas.length, 131);
+  assert.equal(result.registry.countries.BD.serviceAreas.every((area) => area.status === "planned"), true);
+});
+
+
+
+test("rejects self-intersecting, zero-area, and duplicate-edge polygons", () => {
+  assert.equal(validPolygon([[0, 0], [2, 2], [0, 2], [2, 0]]), false);
+  assert.equal(validPolygon([[0, 0], [1, 1], [2, 2]]), false);
+  assert.equal(validPolygon([[0, 0], [1, 0], [1, 0], [0, 1]]), false);
+});
+
+test("accepts a valid closed GeoJSON ring and rejects non-adjacent edge touching", () => {
+  assert.equal(validPolygon([[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]), true);
+  assert.equal(validPolygon([[0, 0], [2, 0], [1, 0], [1, 2], [0, 2]]), false);
 });

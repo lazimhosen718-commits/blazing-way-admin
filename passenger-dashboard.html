@@ -185,7 +185,7 @@ button{border-radius:14px}
 </style>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
 <style>
-.live-map{height:280px;width:100%;border-radius:10px;border:1px solid #cbd5e1;margin-top:10px}
+.live-map{height:280px;width:100%;border-radius:10px;border:1px solid #cbd5e1;margin-top:10px}#homeLiveMap{height:250px;background:#e8eef3}#gpsCoordinates{line-height:1.5;overflow-wrap:anywhere}
 .track-panel{background:#eff6ff;border:1px solid #bfdbfe;padding:12px;border-radius:10px;margin-top:12px}
 .track-btn{background:#087443;color:white;border:0;padding:11px;border-radius:7px;width:100%;margin-top:8px}
 .track-note{font-size:13px;color:#475569;line-height:1.5}
@@ -215,12 +215,24 @@ button{border-radius:14px}
 </div>
 </section>
 
+<section class="card" id="securityRestrictionNotice" style="display:none;border:2px solid #b42318;background:#fff7f7">
+ <h2>🛡️ অ্যাকাউন্ট নিরাপত্তা যাচাই</h2>
+ <p id="securityRestrictionReason">আপনার অ্যাকাউন্ট সাময়িকভাবে সীমিত।</p>
+ <p class="small">VPN বা বিদেশি IP ব্যবহার একা Restriction-এর কারণ নয়। Customer Service প্রতিনিধি আপনার Appeal পর্যালোচনা করবেন।</p>
+ <label for="securityAppealText">আপনার বক্তব্য</label>
+ <textarea id="securityAppealText" maxlength="1000" placeholder="কেন Restriction পুনরায় যাচাই করা প্রয়োজন লিখুন (২–১০০০ অক্ষর)"></textarea>
+ <button type="button" id="submitSecurityAppeal">Review-এর আবেদন পাঠান</button>
+ <p id="securityAppealStatus" class="small"></p>
+</section>
+
 <div class="card" id="accountPanel">
 <h2>স্বাগতম!</h2>
 <p id="passengerName">তথ্য লোড হচ্ছে...</p>
 <p id="passengerEmail"></p>
-<div id="gpsStatus" class="notice" style="margin:12px 0">📍 আপনার বর্তমান অবস্থান নেওয়ার জন্য GPS অনুমতি চাওয়া হবে...</div>
-<button type="button" id="gpsRetryBtn" style="background:#087443">📍 GPS আবার চালু করুন</button>
+<div id="gpsStatus" class="notice" style="margin:12px 0">📍 অ্যাপ চালু হলে GPS অনুমতি চাওয়া হবে...</div>
+<div id="homeLiveMap" class="live-map" role="region" aria-label="আপনার বর্তমান অবস্থানের মানচিত্র"></div>
+<p id="gpsCoordinates" class="small" aria-live="polite">আপনার অবস্থান এখনো পাওয়া যায়নি।</p>
+<button type="button" id="gpsRetryBtn" style="background:#087443">📍 GPS চালু / আবার চেষ্টা করুন</button>
 <button class="logout" id="logoutBtn">Logout</button>
 <a href="passenger-wallet.html" style="display:block;text-align:center;background:#087443;color:white;text-decoration:none;padding:13px;border-radius:7px;margin-top:10px">💳 আমার Wallet খুলুন</a>
 <a href="language-settings.html?app=customer" style="display:block;text-align:center;background:#edf5ff;color:#1456a0;text-decoration:none;padding:12px;border-radius:9px;margin-top:10px">🌐 Language & Country Settings</a>
@@ -337,7 +349,7 @@ button{border-radius:14px}
 <!-- PARCEL & BUSINESS DELIVERY -->
 <section class="card" id="parcelSection" style="display:none">
  <h2>📦 Parcel Delivery</h2>
- <p class="small">ব্যক্তিগত পার্সেল পাঠানোর বুকিং। Pickup ও Delivery তথ্য দিন।</p>
+ <p class="small">ব্যক্তিগত পার্সেল পাঠানোর বুকিং। Pickup ও Delivery তথ্য দিন। বুকিংয়ের সময় Pickup GPS দিয়ে সার্ভার Area যাচাই করবে।</p>
  <button type="button" id="parcelBackBtn" style="background:#475569">Home-এ ফিরুন</button>
  <label>Pickup Address</label><input id="parcelPickup" placeholder="যেখান থেকে পার্সেল নেওয়া হবে">
  <label>Delivery Address</label><input id="parcelDrop" placeholder="যেখানে পৌঁছে দিতে হবে">
@@ -402,7 +414,6 @@ Food Delivery ও Ride বুকিং ব্যবহার করতে পা
 <script type="module">
 
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import L from "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/+esm";
 
 import {
  getAuth,
@@ -452,33 +463,90 @@ const bookingBtn=document.getElementById("bookingBtn");
 const bookingMessage=document.getElementById("bookingMessage");
 const myBookings=document.getElementById("myBookings");
 
+let L=null;
+async function ensureLeaflet(){
+ if(L)return L;
+ const leaflet=await import("https://cdn.jsdelivr.net/npm/leaflet@1.9.4/+esm");
+ L=leaflet.default;
+ return L;
+}
 let passengerReady=false;
 let unsubscribeBookings=null;
 let currentGps=null;
 let gpsRequested=false;
+let gpsWatchId=null;
+let homeGpsMap=null;
+let homeGpsMarker=null;
+let homeGpsAccuracy=null;
 let currentRoute=null;
 let routeMap=null;
 let routeLine=null;
+async function ensureHomeGpsMap(){
+ if(homeGpsMap)return homeGpsMap;
+ const box=document.getElementById("homeLiveMap");
+ if(!box)return null;
+ await ensureLeaflet();
+ homeGpsMap=L.map(box,{zoomControl:true}).setView([23.8103,90.4125],11);
+ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+  maxZoom:19,attribution:"© OpenStreetMap contributors"
+ }).addTo(homeGpsMap);
+ setTimeout(()=>homeGpsMap&&homeGpsMap.invalidateSize(),150);
+ return homeGpsMap;
+}
+function updateHomeGps(pos){
+ currentGps={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy||0};
+ const lat=currentGps.lat,lng=currentGps.lng;
+ const status=document.getElementById("gpsStatus");
+ const coords=document.getElementById("gpsCoordinates");
+ status.textContent="✅ Live GPS চালু — আপনার অবস্থান আপডেট হচ্ছে।";
+ coords.textContent="অক্ষাংশ: "+lat.toFixed(6)+" • দ্রাঘিমাংশ: "+lng.toFixed(6)+" • নির্ভুলতা প্রায় "+Math.round(currentGps.accuracy)+" মিটার";
+ document.getElementById("recentPlace").textContent="📍 আপনার বর্তমান GPS অবস্থান পাওয়া গেছে।";
+ if(!document.getElementById("pickup").value.trim()){
+  document.getElementById("pickup").value=lat.toFixed(6)+", "+lng.toFixed(6);
+ }
+ ensureHomeGpsMap().then(map=>{
+  if(!map||!L)return;
+  const point=[lat,lng];
+  if(homeGpsMarker)homeGpsMarker.setLatLng(point);
+  else homeGpsMarker=L.marker(point).addTo(map).bindPopup("আপনার বর্তমান অবস্থান");
+  if(homeGpsAccuracy)homeGpsAccuracy.setLatLng(point).setRadius(Math.max(10,currentGps.accuracy));
+  else homeGpsAccuracy=L.circle(point,{radius:Math.max(10,currentGps.accuracy),color:"#087443",weight:1,fillOpacity:0.08}).addTo(map);
+  map.setView(point,Math.max(map.getZoom(),15));
+ }).catch(error=>{console.warn("Passenger GPS map unavailable; coordinates remain available",error);});
+}
+function stopAppGpsWatch(){
+ if(gpsWatchId!==null&&navigator.geolocation){
+  navigator.geolocation.clearWatch(gpsWatchId);
+  gpsWatchId=null;
+ }
+}
 function requestAppLocation(){
- if(gpsRequested)return;
+ if(gpsRequested||!passengerReady)return;
  gpsRequested=true;
  const status=document.getElementById("gpsStatus");
- if(!navigator.geolocation){status.textContent="এই ব্রাউজারে GPS সুবিধা পাওয়া যাচ্ছে না।";return;}
- status.textContent="📍 আপনার অবস্থানের অনুমতি দিন...";
- navigator.geolocation.getCurrentPosition(pos=>{
-  currentGps={lat:pos.coords.latitude,lng:pos.coords.longitude};
-  status.textContent="✅ GPS চালু হয়েছে। আপনার বর্তমান অবস্থান পাওয়া গেছে।";
-  document.getElementById("recentPlace").textContent="📍 GPS-এ আপনার বর্তমান অবস্থান পাওয়া গেছে।";
- },err=>{
+ if(!navigator.geolocation){
+  status.textContent="এই ব্রাউজারে GPS সুবিধা পাওয়া যাচ্ছে না। ঠিকানা লিখে Ride বুক করতে পারবেন।";
+  return;
+ }
+ status.textContent="📍 আপনার অবস্থানের অনুমতি দিন; GPS চালু করা হচ্ছে...";
+ ensureHomeGpsMap().catch(error=>console.warn("Passenger GPS map unavailable",error));
+ gpsWatchId=navigator.geolocation.watchPosition(updateHomeGps,err=>{
+  gpsRequested=false;
   currentGps=null;
   status.textContent=err.code===1
-   ?"GPS অনুমতি দেওয়া হয়নি। Ride বুকিংয়ের সময় Pickup Location লিখতে পারবেন।"
-   :"বর্তমান GPS পাওয়া যায়নি। ফোনের Location চালু করে আবার চেষ্টা করুন।";
- },{enableHighAccuracy:true,maximumAge:30000,timeout:15000});
+   ?"GPS অনুমতি দেওয়া হয়নি। ফোনের Settings থেকে Location অনুমতি দিন, অথবা ঠিকানা লিখুন।"
+   :"GPS সিগন্যাল পাওয়া যায়নি। ফোনের Location চালু করে আবার চেষ্টা করুন।";
+  document.getElementById("gpsCoordinates").textContent="বর্তমান অবস্থান পাওয়া যায়নি।";
+ },{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
 }
 document.getElementById("gpsRetryBtn").addEventListener("click",()=>{
- gpsRequested=false;requestAppLocation();
+ stopAppGpsWatch();gpsRequested=false;requestAppLocation();
 });
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden)stopAppGpsWatch();
+ else if(passengerReady){gpsRequested=false;requestAppLocation();}
+});
+window.addEventListener("pagehide",stopAppGpsWatch);
 ["pickup","destination"].forEach(id=>document.getElementById(id).addEventListener("input",()=>{
  currentRoute=null;
  document.getElementById("distance").value="";
@@ -583,18 +651,22 @@ function startPassengerLocationShare(bookingId,uid,note){
  if(!navigator.geolocation){note.textContent="এই ডিভাইসে GPS পাওয়া যাচ্ছে না।";return;}
  if(activeTrackers.has(bookingId))return;
  note.textContent="আপনার Location শেয়ার করার অনুমতি দিন...";
- let lastWrite=0;
- const watch=navigator.geolocation.watchPosition(async pos=>{
-  const now=Date.now(); if(now-lastWrite<8000)return; lastWrite=now;
+ let lastWrite=0,watch=null;
+ watch=navigator.geolocation.watchPosition(async pos=>{
+  const now=Date.now(); if(now-lastWrite<8000)return;
   try{
    await setDoc(doc(db,"rideLocations",bookingId,"participants",uid),{
     uid,role:"passenger",lat:pos.coords.latitude,lng:pos.coords.longitude,
     accuracy:Math.round(pos.coords.accuracy||0),updatedAt:serverTimestamp()
    },{merge:true});
+   lastWrite=now;
    note.textContent="আপনার Live Location চালকের সঙ্গে শেয়ার হচ্ছে।";
-  }catch(e){console.error(e);note.textContent="Location শেয়ার হয়নি: "+e.code;}
- },err=>{note.textContent="GPS অনুমতি/সেবা পাওয়া যায়নি: "+err.message;},
- {enableHighAccuracy:true,maximumAge:5000,timeout:15000});
+  }catch(e){console.error(e);note.textContent="Location শেয়ার হয়নি: "+(e.code||e.message);}
+ },err=>{
+  if(watch!==null)navigator.geolocation.clearWatch(watch);
+  activeTrackers.delete(bookingId);
+  note.textContent="GPS সমস্যা হয়েছে: "+err.message+"। অনুমতি/Location চালু করে আবার Share চাপুন।";
+ },{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
  activeTrackers.set(bookingId,watch);
 }
 function addPassengerLivePanel(booking,item){
@@ -641,28 +713,39 @@ function renderDeliveryOrders(queryRef,boxId,label){
   });
  },err=>{box.textContent="বুকিং লোড হয়নি: "+err.code;});
 }
+async function getVerifiedPickupGps(){
+ if(!navigator.geolocation)throw new Error("এই ডিভাইসে GPS পাওয়া যাচ্ছে না।");
+ return new Promise((resolve,reject)=>{
+  navigator.geolocation.getCurrentPosition(
+   pos=>resolve({pickupLat:pos.coords.latitude,pickupLng:pos.coords.longitude}),
+   err=>reject(new Error("Pickup GPS পাওয়া যায়নি। Location Permission চালু করে আবার চেষ্টা করুন।")),
+   {enableHighAccuracy:true,maximumAge:15000,timeout:15000}
+  );
+ });
+}
 async function submitParcelBooking(){
  const user=auth.currentUser;if(!user){parcelMsg("parcelMessage","প্রথমে Customer Login করুন।");return;}
  const pickup=document.getElementById("parcelPickup").value.trim(),drop=document.getElementById("parcelDrop").value.trim();
  const receiver=document.getElementById("parcelReceiver").value.trim(),phone=document.getElementById("parcelReceiverPhone").value.trim(),description=document.getElementById("parcelDescription").value.trim();
  if(pickup.length<4||drop.length<4||receiver.length<2||!/^01[3-9][0-9]{8}$/.test(phone)||description.length<2){parcelMsg("parcelMessage","সব তথ্য সঠিকভাবে পূরণ করুন।");return;}
- const b=document.getElementById("parcelBookBtn");b.disabled=true;
+ const b=document.getElementById("parcelBookBtn");b.disabled=true;parcelMsg("parcelMessage","GPS ও সার্ভিস Area যাচাই করা হচ্ছে...");
  try{
-  const profile=(await getDoc(doc(db,"passengerProfiles",user.uid))).data()||{};
-  const ref=await addDoc(collection(db,"parcelOrders"),{customerId:user.uid,customerName:profile.fullName||user.displayName||"Customer",customerPhone:profile.phone||"",pickupAddress:pickup,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
-  parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+ref.id,true);
+  const gps=await getVerifiedPickupGps();
+  const result=await httpsCallable(functions,"placeParcelOrder")({...gps,pickupAddress:pickup,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description});
+  parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+result.data.orderId,true);
   ["parcelPickup","parcelDrop","parcelReceiver","parcelReceiverPhone","parcelDescription"].forEach(id=>document.getElementById(id).value="");
- }catch(e){parcelMsg("parcelMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
+ }catch(e){parcelMsg("parcelMessage","বুকিং হয়নি: "+(e.message||e.code));}finally{b.disabled=false;}
 }
 async function submitBusinessBooking(){
  const user=auth.currentUser;if(!user){parcelMsg("businessMessage","প্রথমে Customer Login করুন।");return;}
  const business=document.getElementById("businessName").value.trim(),contact=document.getElementById("businessContact").value.trim(),phone=document.getElementById("businessPhone").value.trim(),pickup=document.getElementById("businessPickup").value.trim(),drop=document.getElementById("businessDrop").value.trim(),description=document.getElementById("businessDescription").value.trim();
  if(business.length<2||contact.length<2||!/^01[3-9][0-9]{8}$/.test(phone)||pickup.length<4||drop.length<4||description.length<2){parcelMsg("businessMessage","সব তথ্য সঠিকভাবে পূরণ করুন।");return;}
- const b=document.getElementById("businessBookBtn");b.disabled=true;
+ const b=document.getElementById("businessBookBtn");b.disabled=true;parcelMsg("businessMessage","GPS ও সার্ভিস Area যাচাই করা হচ্ছে...");
  try{
-  const ref=await addDoc(collection(db,"businessDeliveryOrders"),{customerId:user.uid,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,deliveryAddress:drop,productDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
-  parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+ref.id,true);
- }catch(e){parcelMsg("businessMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
+  const gps=await getVerifiedPickupGps();
+  const result=await httpsCallable(functions,"placeBusinessDeliveryOrder")({...gps,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,deliveryAddress:drop,productDescription:description});
+  parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+result.data.orderId,true);
+ }catch(e){parcelMsg("businessMessage","বুকিং হয়নি: "+(e.message||e.code));}finally{b.disabled=false;}
 }
 document.getElementById("parcelBookBtn").addEventListener("click",submitParcelBooking);
 document.getElementById("businessBookBtn").addEventListener("click",submitBusinessBooking);
@@ -744,6 +827,7 @@ async function buildRideRoute(){
  currentRoute={pickup,destination,distanceKm,geometry:route.geometry};
  document.getElementById("distance").value=distanceKm+" কিমি";
  status.textContent="✅ ম্যাপ অনুযায়ী রাস্তার দূরত্ব: "+distanceKm+" কিমি";
+ await ensureLeaflet();
  const mapBox=document.getElementById("rideRouteMap");mapBox.style.display="block";
  if(!routeMap){routeMap=L.map(mapBox).setView([pickup.lat,pickup.lng],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap contributors"}).addTo(routeMap);}
  if(routeLine)routeLine.remove();
@@ -919,6 +1003,17 @@ function loadMyBookings(uid){
       /^01[3-9][0-9]{8}$/.test(booking.driverPhone)
      ){
 
+      const copyPhoneButton=document.createElement("button");
+      copyPhoneButton.type="button";
+      copyPhoneButton.className="call-link";
+      copyPhoneButton.textContent="📋 নম্বর কপি করুন";
+      copyPhoneButton.addEventListener("click",async()=>{
+       const copied=await copyAllowedPhoneNumber(booking.driverPhone);
+       copyPhoneButton.textContent=copied?"✓ নম্বর কপি হয়েছে":"কপি হয়নি — আবার চেষ্টা করুন";
+       window.setTimeout(()=>{copyPhoneButton.textContent="📋 নম্বর কপি করুন";},2200);
+      });
+      driverBox.appendChild(copyPhoneButton);
+
       const callLink=document.createElement("a");
       callLink.className="call-link";
       callLink.href="tel:"+booking.driverPhone;
@@ -1017,7 +1112,9 @@ async function loadFoodOrders(){
  snap.forEach(d=>{const x=d.data(),el=document.createElement("div");el.className="booking-item";
  const h=document.createElement("b");h.textContent=(x.merchantName||"Merchant")+" — ৳"+x.subtotal;
  const p=document.createElement("p");p.textContent="Order: "+d.id+" | Status: "+x.status+" | "+(x.items||[]).map(i=>i.itemName+" × "+i.quantity).join(", ");
- el.append(h,p);box.append(el);});
+ el.append(h,p);
+ if(x.status==="picked_up"&&x.riderId&&x.riderAcceptedAt){const otpBtn=document.createElement("button");otpBtn.type="button";otpBtn.textContent="Delivery OTP নিন";otpBtn.onclick=async()=>{otpBtn.disabled=true;try{const result=await httpsCallable(functions,"createFoodDeliveryOtp")({orderId:d.id});const code=String(result.data.otp||"");const note=document.createElement("p");note.textContent="আপনার Delivery OTP: "+code+" (১০ মিনিটের মধ্যে খাবার হাতে পাওয়ার পর Rider-কে দিন।)";note.setAttribute("role","status");el.append(note);otpBtn.textContent="OTP তৈরি হয়েছে";}catch(error){otpBtn.disabled=false;foodSay(error.message||"OTP নেওয়া যায়নি।");}};el.append(otpBtn);}
+ box.append(el);});
  }catch(e){box.textContent="অর্ডার লোড করা যায়নি: "+e.message;}
 }
 document.getElementById("foodBackBtn").onclick=()=>{
@@ -1065,7 +1162,31 @@ onAuthStateChanged(auth,async(user)=>{
   }
 
   const profile=profileSnap.data();
-  requestAppLocation();
+  const restrictionSnap=await getDoc(doc(db,"securityRestrictions",user.uid));
+  const restriction=restrictionSnap.exists()?restrictionSnap.data():null;
+  if(restriction?.status==="restricted"){
+   const notice=document.getElementById("securityRestrictionNotice");
+   notice.style.display="block";
+   document.getElementById("securityRestrictionReason").textContent="কারণ: "+(restriction.reason||"নিরাপত্তা যাচাই প্রয়োজন।");
+   bookingBtn.disabled=true;
+   passengerReady=false;
+   document.getElementById("submitSecurityAppeal").addEventListener("click",async()=>{
+    const body=document.getElementById("securityAppealText").value.trim();
+    const status=document.getElementById("securityAppealStatus");
+    const button=document.getElementById("submitSecurityAppeal");
+    if(body.length<2){status.textContent="কমপক্ষে ২ অক্ষরের বক্তব্য লিখুন।";return;}
+    button.disabled=true;status.textContent="Appeal পাঠানো হচ্ছে...";
+    try{
+     const result=await httpsCallable(functions,"submitSecurityReviewRequest")({body});
+     status.textContent="Appeal জমা হয়েছে। Ticket ID: "+result.data.ticketId+" | Customer Service Review করবে।";
+    }catch(error){status.textContent="Appeal জমা হয়নি: "+(error.message||error.code);}
+    finally{button.disabled=false;}
+   },{once:true});
+   document.getElementById("homeIntro").style.display="none";
+   document.getElementById("accountPanel").style.display="none";
+   document.querySelectorAll("main > .card:not(#securityRestrictionNotice)").forEach(el=>el.style.display="none");
+   return;
+  }
   const foodProfileRef=doc(db,"foodCustomerProfiles",user.uid);
   const foodProfileSnap=await getDoc(foodProfileRef);
   if(!foodProfileSnap.exists()) await setDoc(foodProfileRef,{uid:user.uid,fullName:profile.fullName||user.displayName||"Customer",email:user.email,phone:profile.phone||"",role:"food_customer",createdAt:serverTimestamp()});
@@ -1076,6 +1197,7 @@ onAuthStateChanged(auth,async(user)=>{
 
   passengerReady=true;
   bookingBtn.disabled=false;
+  requestAppLocation();
 
   const requestedService=new URLSearchParams(window.location.search).get("service");
   if(["bike","car","food","parcel","courier"].includes(requestedService)){
@@ -1098,7 +1220,33 @@ onAuthStateChanged(auth,async(user)=>{
 
 });
 
-document.addEventListener("copy",e=>e.preventDefault());
+// Only the explicit assigned-driver phone copy action may use the clipboard.
+async function copyAllowedPhoneNumber(phone){
+ if(typeof phone!=="string"||!/^01[3-9][0-9]{8}$/.test(phone))return false;
+ try{
+  if(navigator.clipboard&&window.isSecureContext){
+   await navigator.clipboard.writeText(phone);
+   return true;
+  }
+  const field=document.createElement("textarea");
+  field.value=phone;
+  field.setAttribute("readonly","");
+  field.dataset.bwPhoneCopy="true";
+  field.style.position="fixed";
+  field.style.opacity="0";
+  document.body.appendChild(field);
+  field.select();
+  const copied=document.execCommand("copy");
+  field.remove();
+  return copied;
+ }catch(error){
+  console.warn("Phone copy unavailable",error);
+  return false;
+ }
+}
+document.addEventListener("copy",e=>{
+ if(!(e.target instanceof Element)||!e.target.closest("[data-bw-phone-copy]"))e.preventDefault();
+});
 document.addEventListener("cut",e=>e.preventDefault());
 document.addEventListener("contextmenu",e=>e.preventDefault());
 
@@ -1185,52 +1333,38 @@ bookingBtn.addEventListener("click",async()=>{
   await buildRideRoute();
   result=calculateFare();
   let pickupGps = currentRoute?.pickup || currentGps;
-  if (!pickupGps && navigator.geolocation && window.confirm("বর্তমান GPS-কে Pickup হিসেবে ব্যবহার করতে চান? OK চাপুন।")) {
-   try {
-    pickupGps = await new Promise((resolve, reject) => {
-     navigator.geolocation.getCurrentPosition(
-      pos => resolve({lat:pos.coords.latitude,lng:pos.coords.longitude}),
-      reject,
-      {enableHighAccuracy:true,maximumAge:30000,timeout:10000}
-     );
-    });
-    currentGps=pickupGps;
-   } catch (gpsError) {
-    console.warn("Pickup GPS unavailable; dispatch will use fallback mode.",gpsError);
-   }
+  if (!pickupGps) {
+   if (!navigator.geolocation) throw new Error("এই ডিভাইসে GPS পাওয়া যাচ্ছে না। Ride বুক করতে Pickup GPS প্রয়োজন।");
+   pickupGps = await new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+     pos => resolve({lat:pos.coords.latitude,lng:pos.coords.longitude}),
+     () => reject(new Error("Pickup GPS পাওয়া যায়নি। Location Permission চালু করে আবার চেষ্টা করুন।")),
+     {enableHighAccuracy:true,maximumAge:15000,timeout:15000}
+    );
+   });
+   currentGps=pickupGps;
   }
 
-  const bookingData={
-   passengerId:auth.currentUser.uid,
-   pickup:pickup,
-   destination:destination,
-   vehicleType:result.vehicle,
-   distanceKm:result.distance,
-   estimatedFare:result.total,
-   ...(pickupGps ? {pickupLat:pickupGps.lat,pickupLng:pickupGps.lng} : {}),
-   ...(currentRoute?.destination ? {destinationLat:currentRoute.destination.lat,destinationLng:currentRoute.destination.lng} : {}),
-   routeDistanceKm:result.distance,
-   status:"pending",
-   createdAt:serverTimestamp()
-  };
-
-  const bookingRef=await addDoc(
-   collection(db,"rideBookings"),
-   bookingData
-  );
+  const createRide=httpsCallable(functions,"createRideBooking");
+  const created=await createRide({
+   pickup, destination, vehicleType:result.vehicle, distanceKm:result.distance,
+   estimatedFare:result.total, pickupLat:pickupGps.lat, pickupLng:pickupGps.lng,
+   ...(currentRoute?.destination ? {destinationLat:currentRoute.destination.lat,destinationLng:currentRoute.destination.lng} : {})
+  });
+  const bookingId=created.data.rideId;
 
   bookingMessage.style.color="#8a5a00";
   bookingMessage.textContent="Ride Request কাছাকাছি Online Driver-দের কাছে পাঠানো হচ্ছে...";
   try{
-   const dispatch=await httpsCallable(functions,"dispatchRideRequest")({rideId:bookingRef.id});
+   const dispatch=await httpsCallable(functions,"dispatchRideRequest")({rideId:bookingId});
    bookingMessage.style.color="green";
    bookingMessage.textContent=dispatch.data.offersSent>0
-    ? (dispatch.data.dispatchMode==="nearest_gps" ? "নিকটতম "+dispatch.data.offersSent+" জন উপযুক্ত Driver-এর কাছে Request পাঠানো হয়েছে। প্রথম Accept করা Driver Ride পাবেন। Booking: " : "Pickup GPS না থাকায় উপযুক্ত Online Driver-দের কাছে Request পাঠানো হয়েছে। Booking: ")+bookingRef.id
-    : "Booking হয়েছে, কিন্তু এখন কোনো উপযুক্ত Online Driver পাওয়া যায়নি। পরে আবার চেষ্টা করুন। Booking: "+bookingRef.id;
+    ? (dispatch.data.dispatchMode==="nearest_gps" ? "নিকটতম "+dispatch.data.offersSent+" জন উপযুক্ত Driver-এর কাছে Request পাঠানো হয়েছে। প্রথম Accept করা Driver Ride পাবেন। Booking: " : "Pickup GPS না থাকায় উপযুক্ত Online Driver-দের কাছে Request পাঠানো হয়েছে। Booking: ")+bookingId
+    : "Booking হয়েছে, কিন্তু এখন কোনো উপযুক্ত Online Driver পাওয়া যায়নি। পরে আবার চেষ্টা করুন। Booking: "+bookingId;
   }catch(dispatchError){
    console.error("Ride dispatch failed:",dispatchError);
    bookingMessage.style.color="#b42318";
-   bookingMessage.textContent="Booking হয়েছে, কিন্তু Driver Request পাঠানো যায়নি। Support-এ Booking ID দিন: "+bookingRef.id;
+   bookingMessage.textContent="Booking হয়েছে, কিন্তু Driver Request পাঠানো যায়নি। Support-এ Booking ID দিন: "+bookingId;
   }
 
   document.getElementById("pickup").value="";
@@ -1248,7 +1382,7 @@ bookingBtn.addEventListener("click",async()=>{
 
   bookingMessage.style.color="#b42318";
   bookingMessage.textContent=
-   "বুকিং করা যায়নি। আবার চেষ্টা করুন। Error: "+error.code;
+   "বুকিং করা যায়নি। আবার চেষ্টা করুন। Error: "+(error.message||error.code||"unknown");
 
  }finally{
 

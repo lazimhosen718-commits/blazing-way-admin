@@ -3,9 +3,10 @@
 /**
  * Pure, fail-closed country/service eligibility checks.
  *
- * This module is intentionally not wired into existing order flows yet.
- * Existing Bangladesh records and direct-client order paths must be inventoried
- * and covered by regression tests before enforcement is enabled.
+ * This module is used by trusted Cloud Functions when creating Ride, Food,
+ * Parcel, and Business Delivery orders. Client-supplied market identifiers
+ * are never trusted; GPS resolution fails closed until an exact active area
+ * polygon and all country launch gates have been validated.
  */
 
 const COUNTRY_CODE = /^[A-Z]{2}$/;
@@ -19,17 +20,93 @@ const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Z]{2})?$/;
 const AREA_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const REQUIRED_LAUNCH_GATES = ["phoneVerification", "payments", "providerOnboarding", "compliance", "support", "localization"];
 
+function polygonCoordinatePairs(polygon) {
+  if (!Array.isArray(polygon)) return null;
+  const pairs = [];
+  for (const point of polygon) {
+    if (Array.isArray(point) && point.length === 2 &&
+        Number.isFinite(point[0]) && Number.isFinite(point[1])) {
+      pairs.push([point[0], point[1]]);
+    } else if (point && typeof point === "object" && !Array.isArray(point) &&
+        Number.isFinite(point.longitude) && Number.isFinite(point.latitude)) {
+      pairs.push([point.longitude, point.latitude]);
+    } else {
+      return null;
+    }
+  }
+  return pairs;
+}
+
+/**
+ * Firestore cannot persist nested arrays. Accept [longitude, latitude] pairs
+ * from JSON editors, but store normalized polygon vertices as maps so the
+ * Country Registry can be saved to Firestore without INVALID_ARGUMENT.
+ */
+function firestoreSafePolygon(polygon) {
+  const pairs = polygonCoordinatePairs(polygon);
+  // Preserve malformed draft payload size for the registry preflight without
+  // writing nested arrays to Firestore. Active areas are rejected earlier by
+  // validPolygon, so this representation can exist only on non-active drafts.
+  if (!pairs) return [{ invalidPolygonJson: JSON.stringify(polygon) }];
+  return pairs.map(([longitude, latitude]) => ({ longitude, latitude }));
+}
+
 function validPolygon(polygon) {
-  if (!Array.isArray(polygon) || polygon.length < 3 || polygon.length > 500) return false;
-  return polygon.every((point) =>
-    Array.isArray(point) && point.length === 2 &&
-    Number.isFinite(point[0]) && point[0] >= -180 && point[0] <= 180 &&
-    Number.isFinite(point[1]) && point[1] >= -90 && point[1] <= 90
-  );
+  const inputPoints = polygonCoordinatePairs(polygon);
+  if (!inputPoints || inputPoints.length < 3 || inputPoints.length > 500) return false;
+  if (!inputPoints.every(([longitude, latitude]) =>
+    longitude >= -180 && longitude <= 180 && latitude >= -90 && latitude <= 90
+  )) return false;
+
+  const points = inputPoints.map(point => [...point]);
+  // Accept either an open ring or a GeoJSON-style ring whose last point
+  // repeats the first. Remove that closing duplicate for topology checks.
+  const first = points[0], last = points[points.length - 1];
+  if (first[0] === last[0] && first[1] === last[1]) points.pop();
+  if (points.length < 3) return false;
+
+  const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+  if (new Set(points.map((p) => p[0] + "," + p[1])).size < 3) return false;
+  for (let i = 0; i < points.length; i++) {
+    if (same(points[i], points[(i + 1) % points.length])) return false;
+  }
+
+  const cross = (a, b, c) =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const onSegment = (p, a, b) =>
+    Math.abs(cross(a, b, p)) <= 1e-10 &&
+    p[0] >= Math.min(a[0], b[0]) - 1e-10 && p[0] <= Math.max(a[0], b[0]) + 1e-10 &&
+    p[1] >= Math.min(a[1], b[1]) - 1e-10 && p[1] <= Math.max(a[1], b[1]) + 1e-10;
+  const intersects = (a, b, c, d) => {
+    const abC = cross(a, b, c), abD = cross(a, b, d);
+    const cdA = cross(c, d, a), cdB = cross(c, d, b);
+    if (((abC > 1e-10 && abD < -1e-10) || (abC < -1e-10 && abD > 1e-10)) &&
+        ((cdA > 1e-10 && cdB < -1e-10) || (cdA < -1e-10 && cdB > 1e-10))) return true;
+    return onSegment(c, a, b) || onSegment(d, a, b) ||
+      onSegment(a, c, d) || onSegment(b, c, d);
+  };
+
+  let twiceArea = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    twiceArea += a[0] * b[1] - b[0] * a[1];
+  }
+  if (Math.abs(twiceArea) <= 1e-12) return false;
+
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    for (let j = i + 1; j < points.length; j++) {
+      if (j === i || j === (i + 1) % points.length || (j + 1) % points.length === i) continue;
+      const c = points[j], d = points[(j + 1) % points.length];
+      if (intersects(a, b, c, d)) return false;
+    }
+  }
+  return true;
 }
 
 /** Polygon points are [longitude, latitude]. Boundary points count as inside. */
 function isPointInPolygon(longitude, latitude, polygon) {
+  const points = polygonCoordinatePairs(polygon);
   if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
       !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
       !validPolygon(polygon)) return false;
@@ -42,9 +119,9 @@ function isPointInPolygon(longitude, latitude, polygon) {
       y >= Math.min(y1, y2) - 1e-10 && y <= Math.max(y1, y2) + 1e-10;
   };
 
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [xi, yi] = polygon[i];
-    const [xj, yj] = polygon[j];
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [xi, yi] = points[i];
+    const [xj, yj] = points[j];
     if (onSegment(longitude, latitude, xi, yi, xj, yj)) return true;
     const crosses = ((yi > latitude) !== (yj > latitude)) &&
       (longitude < ((xj - xi) * (latitude - yi)) / (yj - yi) + xi);
@@ -146,7 +223,7 @@ function normalizeCountryServiceRegistry(input) {
     if (raw.status === "active" && REQUIRED_LAUNCH_GATES.some((gate) => launchGates[gate] !== true)) {
       return deny("country_launch_gates_incomplete");
     }
-    if (!Array.isArray(raw.serviceAreas) || raw.serviceAreas.length > 100) {
+    if (!Array.isArray(raw.serviceAreas) || raw.serviceAreas.length > 200) {
       return deny("service_areas_invalid");
     }
     totalServiceAreas += raw.serviceAreas.length;
@@ -178,7 +255,7 @@ function normalizeCountryServiceRegistry(input) {
         status: area.status,
         serviceKeys: [...areaServices],
         ...(typeof area.label === "string" ? { label: area.label.slice(0, 100) } : {}),
-        ...(area.boundaryPolygon ? { boundaryPolygon: area.boundaryPolygon.map((point) => [...point]) } : {})
+        ...(area.boundaryPolygon ? { boundaryPolygon: firestoreSafePolygon(area.boundaryPolygon) } : {})
       });
     }
 

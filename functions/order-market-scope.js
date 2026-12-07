@@ -1,6 +1,6 @@
 "use strict";
 
-const { getCountryServiceDecision } = require("./country-registry");
+const { getCountryServiceDecision, resolveServiceAreaForPoint } = require("./country-registry");
 const { getAdminScopeDecision, normalizeAdminAccessScope } = require("./admin-scope");
 
 /**
@@ -79,4 +79,50 @@ function buildAdminOrderQueryScopes(admin) {
   return { allowed: true, queries };
 }
 
-module.exports = { getOrderAdminScopeDecision, buildAdminOrderQueryScopes };
+
+/**
+ * A Driver may receive an automatic Ride offer only when their latest
+ * server-stamped GPS presence belongs to the exact same active market tuple.
+ */
+function isPresenceInRideMarket(presence, ride) {
+  return Boolean(presence && ride &&
+    presence.marketMetadataVersion === 1 &&
+    presence.marketMetadataSource === "server_registry" &&
+    presence.countryCode === ride.countryCode &&
+    presence.serviceKey === ride.serviceKey &&
+    presence.serviceAreaId === ride.serviceAreaId &&
+    presence.serviceKey === (ride.vehicleType === "bike" ? "bike_ride" : ride.vehicleType === "car" ? "car_ride" : ""));
+}
+
+/**
+ * Resolve customer GPS coordinates against the authoritative registry.
+ * A point must match exactly one active country/service area; zero or multiple
+ * matches fail closed. Coordinates are never accepted as market identifiers.
+ */
+function resolveOrderMarketForPoint(registry, serviceKey, latitude, longitude) {
+  if (!registry || !registry.countries || typeof registry.countries !== "object") {
+    return { allowed: false, reason: "registry_unavailable" };
+  }
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return { allowed: false, reason: "coordinates_invalid" };
+  }
+  const matches = [];
+  for (const countryCode of Object.keys(registry.countries)) {
+    const result = resolveServiceAreaForPoint(registry, countryCode, serviceKey, latitude, longitude);
+    if (result.allowed) matches.push(result);
+    else if (result.reason === "service_area_ambiguous") {
+      return { allowed: false, reason: result.reason };
+    }
+  }
+  if (matches.length === 0) return { allowed: false, reason: "outside_active_service_area" };
+  if (matches.length > 1) return { allowed: false, reason: "country_area_ambiguous" };
+  const country = registry.countries[matches[0].countryCode];
+  return {
+    ...matches[0],
+    currencyCode: country.currencyCode,
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry"
+  };
+}
+
+module.exports = { getOrderAdminScopeDecision, buildAdminOrderQueryScopes, resolveOrderMarketForPoint, isPresenceInRideMarket };

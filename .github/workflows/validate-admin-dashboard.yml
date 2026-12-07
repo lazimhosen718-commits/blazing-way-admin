@@ -1,0 +1,32 @@
+name: Validate BLAZING-WAY Admin Dashboard
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'admin.html'
+      - 'scripts/check-admin-inline.js'
+      - '.github/workflows/validate-admin-dashboard.yml'
+  push:
+    branches: [main, security/market-scope-enforcement]
+    paths:
+      - 'admin.html'
+      - 'scripts/check-admin-inline.js'
+      - '.github/workflows/validate-admin-dashboard.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    name: Admin dashboard JavaScript syntax
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Check Admin dashboard module syntax
+        run: node scripts/check-admin-inline.js

@@ -267,3 +267,62 @@ Reviewed the current `main` versions of `admin.html`, `firestore.rules`, and `fu
 - This validates the repository's Node.js unit tests and static Pages artifact only. It does **not** connect scope helpers to live Admin dashboard queries, migrate order creation to trusted market metadata, test live Firestore Rules, or prove Firebase deployment.
 - The next launch blocker remains Admin market-scope enforcement. Existing Service Admin scope assignment is storage-only, and whole-collection Admin listeners must not be represented as safely scoped. A coordinated order-metadata + constrained-query + emulator/rules migration is still required.
 - No Firebase Rules publication, Cloud Functions deployment, live registry write, production data migration, or billing-plan change was performed.
+
+## Free-plan completion pass — 2026-12-07
+
+- Owner decision: keep Firebase on the Spark Free plan ($0). No Blaze upgrade, billing-account attachment, paid provider activation, Firebase production deployment, PR merge, or production data mutation is authorized by this decision.
+- Free-compatible repository work remains CI, Firebase Emulator tests, source/security review, dashboard code, and Android debug-build preparation. Emulator/CI success must not be described as live Firebase service availability.
+- The latest full validation set confirmed in this audit is commit `25db3cbe01486e9c553d0426b78f2368bd36d185`: Admin Dashboard, Firestore Rules Emulator, Cloud Functions Emulator, Dependency Audit, and Browser E2E all completed successfully; Browser E2E reported 16/16 tests. Links: [Dashboard](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47677953926), [Firestore Rules](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47677954125), [Cloud Functions](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47677953924), [Dependency Audit](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47677953952), [Browser E2E](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47677954000).
+- A preceding Browser E2E run on commit `7cd095e8157e082807c5d861cf0a5c6eb84592bb` failed because the dashboard remained hidden in the browser tests. The later `25db3cbe` dashboard visibility fix was followed by a successful Browser E2E run (16/16); the earlier failure is retained as history, not represented as the latest result.
+- APK workflows can build unsigned/debug test APKs without Firebase billing. Signed release APKs still require the owner's original keystore and the four GitHub Actions signing secrets; those secrets must never be pasted into chat. No signed release is confirmed by this audit.
+- Firebase Rules and Firestore indexes are repository-prepared and Emulator-tested, but their live Firebase publication/index readiness is not verified here. Publishing them requires authenticated Firebase project access and explicit release approval; it does not justify upgrading the billing plan.
+- Cloud Functions/Scheduler-dependent automatic payout and scheduled escalation are not represented as active on Spark. GPS/SOS/OTP, payment rails, SMS provider, and identity verification still require their respective real-device/provider tests. Emergency delivery UI remains prototype-only until trusted dispatch and payment flows are connected.
+- Production readiness remains **blocked** by trusted market-metadata migration and scoped queries for all sensitive datasets, live Rules/index verification, signed release builds, two-device tests, and provider integrations. PR #4 remains Draft and unmerged.
+
+## Final Security Test pass — 2026-12-07 (PR head 536d315beed8ccdd14cd31122339976f8f000c59)
+
+The latest GitHub Actions run set for this exact Draft PR head completed successfully:
+- Admin Dashboard JavaScript syntax: PASS.
+- Firestore Security Rules Emulator: **72 tests passed, 0 failed**.
+- Cloud Functions validation: Node.js syntax and ride-settlement unit-test step passed; Callable Admin Scope Emulator completed successfully.
+- Admin Browser E2E: **19 tests passed**. Coverage includes exact Support country/service/area ticket visibility and reply, disabled Support denial, Ride/Food/Food Rider/Parcel/System role panel boundaries, out-of-area order visibility, unscoped driver application/presence and wallet/ledger listener restrictions, in-scope Bike booking update, and Super Admin Emergency Stop save/reload.
+- Dependency audits: root and Functions each reported **0 vulnerabilities**.
+
+Workflow runs: [Dashboard](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47846765811), [Dependency Audit](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47846765979), [Browser E2E](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47846765838), [Cloud Functions](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47846765887), [Firestore Rules](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47846765851).
+
+**Scope of this result:** these are CI and isolated Firebase Emulator tests only. They do not establish that live Firebase Rules/Functions are deployed, do not cover every production collection/query/role action, and do not prove resistance to real external attackers or device/network attacks. Remaining security launch gates include trusted market metadata + scoped access for driver applications/presence, profiles, wallets, deposits/payouts and Food/Parcel records; broader adversarial tests and authoritative GIS verification; live Firebase version verification; and real-device/provider validation. PR #4 remains Draft and unmerged. No production deployment, data migration, paid-plan change, or live financial action was performed.
+
+
+## GPS Provider Market Scoping — implementation and emulator validation (2026-12-07, code head 1de9236b80349a6aa4c61d19e8fd1e234d2dae50)
+
+Implemented on the Draft security branch:
+- Driver, Food Rider, Merchant, and Parcel Rider registration pages request GPS coordinates. The client submits coordinates and accuracy only; the callable derives provider service type, resolves the coordinates against the server-managed Country Registry, and stamps `countryCode`, `serviceKey`, `serviceAreaId`, `currencyCode`, metadata version/source, and server resolution time. Onboarding coordinates are not stored in the provider profile.
+- Provider profile creation and review transitions are server-only. `reviewProviderApplication` validates the active Admin role and the provider's exact market tuple before approving, rejecting, or suspending.
+- Driver GPS presence is written through `updateDriverPresence`; the first verified online update also refreshes an existing approved Driver profile's market metadata. Driver presence and the four provider profile collections now have fail-closed, market-scoped Firestore reads.
+- Admin Dashboard provider listeners now issue exact Country/Service/Area equality queries. Food Admin sees in-scope Merchant profiles and Merchant fee-ledger entries; Food Rider Admin sees in-scope Food Rider profiles and Food Rider fee-ledger entries; Parcel Admin sees in-scope Parcel Rider profiles; Ride Admin sees in-scope Driver applications and GPS presence.
+- Market-specific Ride settlement and Food acceptance-fee ledger entries receive server-derived market metadata. Aggregate wallet balances, Passenger deposits, payout requests/preferences, and global payment summaries remain owner/Super Admin-only: these records can span multiple markets and must not be assigned one area or exposed by UI-only filtering.
+- Country Registry polygon normalization now stores vertex maps (`{longitude, latitude}`) rather than nested arrays, because Firestore does not allow arrays nested inside arrays. The resolver accepts both JSON coordinate pairs and stored vertex maps; invalid inactive draft payloads remain subject to shard-size preflight.
+- The legacy Driver login's Online action now uses the GPS-scoped callable instead of direct client writes.
+
+Validation for code head `079e6391ad731229e080d66382c504944a882352`:
+- Firestore Rules Emulator: **76/76 tests passed, 0 failed**, including server-only provider profile create/review checks — [run 47852861122](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47852524450).
+- Cloud Functions syntax, unit tests, and real Auth + Firestore + Functions Emulator integration: **PASS**, including all four GPS application types, out-of-area rejection, scoped Merchant review, wrong-role denial, Super Admin review, and legacy Driver GPS market refresh — [run 47851846088](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47851846088).
+- Admin Dashboard JavaScript validation: **PASS** — [run 47852860861](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47852524746).
+- Root and Functions dependency audits: **0 vulnerabilities** — [run 47851846084](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846084).
+- Admin Browser E2E is still running; do not count it as passed until its workflow completes — [run 47851846074](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846074).
+
+Remaining limits:
+- Current Dhaka Country Registry entries noted in this audit are inactive and/or have no verified polygons. GPS onboarding therefore correctly fails closed until Super Admin supplies and activates accurate service-area boundaries; no boundary has been invented.
+- Existing legacy Food Rider, Merchant, and Parcel Rider profiles without server-stamped metadata remain hidden from Service Admins until their market is revalidated. Driver profiles are refreshed on the first successful GPS-online update.
+- Aggregate wallets, deposits, and payouts are not yet segmented into per-market ledgers and remain Super Admin/owner-only. They are not represented as fully scoped.
+- These are CI and isolated emulator results only. No live Firestore Rules/Functions deployment, production data migration, PR merge, paid-plan upgrade, or production financial action was performed. PR #4 remains Draft and unmerged; Firebase remains on Spark Free.
+
+
+## Provider GPS revalidation and market-ledger hardening — 2026-12-07
+
+- Added `revalidateProviderMarket`: provider type and vehicle type are derived from the authenticated user's stored profile; fresh GPS is resolved against the active server Country Registry; only trusted market metadata is persisted; GPS coordinates are not stored; an audit event is written.
+- Added explicit GPS revalidation actions to Food Rider, Merchant, and Parcel Rider dashboards. The action is user-triggered and does not block login if GPS permission is denied.
+- Added `market-ledger.js` and tests. Ride settlement and Food acceptance-fee ledger entries now copy market dimensions only from complete server-registry-stamped source events. Partial, client-stamped, or legacy metadata stays unscoped.
+- Important financial boundary: user-level wallet balances and aggregate deposits/withdrawals can span several markets. They are not attributed to the provider's current GPS area and remain Super Admin-only until a source-ledger allocation model is implemented. No Service Admin financial visibility was widened.
+- Added emulator integration coverage for legacy Food Rider, Merchant, and Parcel Rider GPS revalidation, including fail-closed coordinates outside active areas.
+- These changes are in Draft PR #4 only. Automated CI is pending; no merge, Firebase deployment, production migration, live financial action, or payout occurred. Dhaka's inactive draft polygons and device GPS spoofing limitations remain launch blockers.

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - customer-app-v2.0
+      - security/market-scope-enforcement
     paths:
       - 'android-apk/**'
       - '.github/workflows/build-customer-apk.yml'
@@ -60,6 +61,7 @@ jobs:
 
   release:
     name: Build and publish signed release
+    if: github.ref == 'refs/heads/customer-app-v2.0'
     needs: validate
     runs-on: ubuntu-latest
     steps:

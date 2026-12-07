@@ -2,7 +2,7 @@
 <html lang="bn"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102a56"><title>BLAZING-WAY | Customer App</title>
 <style>
 *{box-sizing:border-box}html,body,body *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}input,textarea{ -webkit-user-select:text!important;user-select:text!important}body{margin:0;background:#f1f5f9;color:#14213d;font-family:Arial,sans-serif}header{background:#fff;color:#102a56;text-align:center;padding:5px 15px 7px;border-bottom:1px solid #e2e8f0}header .brand-logo{display:block;width:68px;height:auto;max-height:46px;margin:0 auto;object-fit:contain}header p{margin:0;color:#475569;font-size:11px}main{max-width:760px;margin:22px auto;padding:0 14px 35px}.card{background:white;border-radius:14px;padding:19px;margin:14px 0;box-shadow:0 3px 14px #0f172a12}input,button{width:100%;padding:13px;margin:7px 0;border:1px solid #cbd5e1;border-radius:8px;font-size:16px}button,.btn{background:#1456a0;color:#fff;border:0;font-weight:bold;cursor:pointer;text-align:center;text-decoration:none;display:block;padding:13px;border-radius:8px;margin-top:10px}.secondary{background:#475569}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}.service{border:1px solid #e2e8f0;border-radius:12px;padding:15px}.hidden{display:none!important}.muted{color:#64748b;line-height:1.5}#message{white-space:pre-wrap;overflow-wrap:anywhere}.ok{color:#087443}.err{color:#b42318}a{color:#1456a0}
-</style><script src="assets/bw-global-settings.js" defer></script>
+</style><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/><style>#customerLiveMap{height:230px;width:100%;border-radius:12px;border:1px solid #dbe3ef;margin-top:10px;background:#e8eef3}#customerGpsDetails{font-size:13px;color:#475569;line-height:1.5;overflow-wrap:anywhere}</style><script src="assets/bw-global-settings.js" defer></script>
 </head><body>
 <header><svg class="brand-logo" viewBox="0 0 600 400" role="img" aria-label="BZ logo"><path d="M180 92 C225 48 375 48 420 92" fill="none" stroke="#0b2854" stroke-width="9"/><path d="M300 8 C265 8 240 34 240 68 C240 111 300 157 300 157 C300 157 360 111 360 68 C360 34 335 8 300 8Z" fill="#ed1018"/><circle cx="300" cy="66" r="20" fill="#fff"/><path d="M95 166 L265 166 C315 166 330 197 300 223 L264 247 C245 260 222 266 190 266 L70 266 L100 225 L205 225 C225 225 235 214 221 207 L110 207Z" fill="#0b2854"/><path d="M345 166 L525 166 L450 210 L510 210 L360 266 L180 266 L255 222 L315 222Z" fill="#ed1018"/><path d="M190 274 C260 267 345 193 470 184" fill="none" stroke="#0b2854" stroke-width="24" stroke-linecap="round"/><path d="M220 263 L240 253 M270 238 L290 228 M320 214 L340 204 M370 195 L390 189 M420 184 L440 181" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg><p>একটি Customer Account • সব সার্ভিস</p></header><main>
 <section class="card" id="authCard"><h2 id="authTitle">Customer Login</h2><form id="authForm">
@@ -11,7 +11,7 @@
 <input id="email" type="email" placeholder="আপনার Gmail" required><input id="password" type="password" placeholder="Password (কমপক্ষে ৬ অক্ষর)" minlength="6" required>
 <button id="submitBtn" type="submit">Login</button></form>
 <button id="toggleBtn" class="secondary" type="button">নতুন Customer অ্যাকাউন্ট খুলুন</button><p id="message"></p><p class="muted">একই Customer Login দিয়ে Ride ও Food Delivery ব্যবহার করতে পারবেন।</p></section>
-<section class="card hidden" id="services"><p><a href="language-settings.html?app=customer">🌐 Language & Country Settings</a></p><h2>আপনার BLAZING-WAY</h2><p id="welcome" class="muted"></p><div class="grid">
+<section class="card hidden" id="services"><p><a href="language-settings.html?app=customer">🌐 Language & Country Settings</a></p><h2>আপনার BLAZING-WAY</h2><p id="welcome" class="muted"></p><div class="service"><h3>📍 আপনার Live GPS অবস্থান</h3><p id="customerGpsStatus" class="muted">অ্যাপ খোলার পর GPS অনুমতি চাইবে।</p><div id="customerLiveMap"></div><p id="customerGpsDetails" class="muted">বুকিং ছাড়া আপনার অবস্থান অন্য ব্যবহারকারীর সঙ্গে শেয়ার হবে না।</p><button type="button" id="customerGpsRetry" class="secondary">GPS আবার চালু করুন</button></div><div class="grid">
 <div class="service"><h3>🏍️ Bike / 🚘 Car Ride</h3><p class="muted">রাইড বুক করুন ও বুকিং দেখুন।</p><a class="btn" href="passenger-dashboard.html">Ride Sharing খুলুন</a></div>
 <div class="service"><h3>🍔 Food Delivery</h3><p class="muted">রেস্টুরেন্ট থেকে খাবার অর্ডার করুন।</p><button class="btn" id="openFoodBtn" type="button">Food Delivery খুলুন</button></div>
 <div class="service"><h3>📦 Parcel Delivery</h3><p class="muted">ব্যক্তিগত পার্সেল পাঠান ও বুকিং দেখুন।</p><a class="btn" href="passenger-dashboard.html?service=parcel">Parcel Delivery খুলুন</a></div>
@@ -43,7 +43,38 @@ import{getFunctions,httpsCallable}from"https://www.gstatic.com/firebasejs/12.0.0
 const app=initializeApp({apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",authDomain:"blazing-way.firebaseapp.com",projectId:"blazing-way",storageBucket:"blazing-way.firebasestorage.app",messagingSenderId:"100523779075",appId:"1:100523779075:web:732df54a1b0565f02e1a36",measurementId:"G-9V8GMD28ST"});
 const auth=getAuth(app),db=getFirestore(app),functions=getFunctions(app,"asia-south1"),$=id=>document.getElementById(id);let registering=false,busy=false,cart=new Map(),merchantForCart="";
 function say(t,ok=false){$("message").textContent=t;$("message").className=ok?"ok":"err";}
-async function showApp(user){const r=await getDoc(doc(db,"passengerProfiles",user.uid));if(!r.exists())throw Error("Customer profile পাওয়া যায়নি।");$("authCard").classList.add("hidden");$("services").classList.remove("hidden");$("welcome").textContent="স্বাগতম, "+(r.data().fullName||user.displayName||"Customer")+"। একই অ্যাকাউন্ট দিয়ে নিচের সার্ভিস ব্যবহার করুন।";}
+let customerGpsWatch=null,customerMap=null,customerMarker=null,customerAccuracy=null,customerGpsStarted=false,customerLeaflet=null;
+async function startCustomerGps(){
+ if(customerGpsStarted)return;
+ if(!navigator.geolocation){$("customerGpsStatus").textContent="এই ডিভাইস/ব্রাউজারে GPS সুবিধা পাওয়া যাচ্ছে না।";return;}
+ customerGpsStarted=true;
+ const status=$("customerGpsStatus"),details=$("customerGpsDetails");
+ status.textContent="📍 GPS অনুমতি দিন; আপনার অবস্থান খোঁজা হচ্ছে...";
+ try{
+  if(!customerLeaflet){const leaflet=await import("https://cdn.jsdelivr.net/npm/leaflet@1.9.4/+esm");customerLeaflet=leaflet.default;}
+  if(!customerMap){customerMap=customerLeaflet.map("customerLiveMap").setView([23.8103,90.4125],11);customerLeaflet.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"}).addTo(customerMap);}
+ }catch(mapError){
+  customerLeaflet=null;customerMap=null;
+  status.textContent="GPS চালু হচ্ছে; মানচিত্র লোড হয়নি। অবস্থানের লেখা দেখা যাবে।";
+  console.warn("Customer map unavailable; keeping GPS text preview",mapError);
+ }
+ customerGpsWatch=navigator.geolocation.watchPosition(pos=>{
+  const lat=pos.coords.latitude,lng=pos.coords.longitude,accuracy=pos.coords.accuracy||0,point=[lat,lng];
+  status.textContent="✅ Live GPS চালু — অবস্থান আপডেট হচ্ছে।";
+  details.textContent="অক্ষাংশ "+lat.toFixed(6)+" • দ্রাঘিমাংশ "+lng.toFixed(6)+" • নির্ভুলতা প্রায় "+Math.round(accuracy)+" মিটার। বুকিং ছাড়া আপনার অবস্থান অন্য কারও সঙ্গে শেয়ার হচ্ছে না।";
+  if(customerMap&&customerLeaflet){
+   if(customerMarker)customerMarker.setLatLng(point);else customerMarker=customerLeaflet.marker(point).addTo(customerMap).bindPopup("আপনার বর্তমান অবস্থান");
+   if(customerAccuracy)customerAccuracy.setLatLng(point).setRadius(Math.max(10,accuracy));else customerAccuracy=customerLeaflet.circle(point,{radius:Math.max(10,accuracy),color:"#087443",weight:1,fillOpacity:.08}).addTo(customerMap);
+   customerMap.setView(point,15);
+  }
+ },err=>{customerGpsStarted=false;status.textContent=err.code===1?"GPS অনুমতি বন্ধ আছে। ফোনের Settings থেকে Location permission দিন।":"GPS পাওয়া যায়নি। ফোনের Location চালু করে আবার চেষ্টা করুন।";},{enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+ setTimeout(()=>customerMap&&customerMap.invalidateSize(),200);
+}
+function stopCustomerGps(){if(customerGpsWatch!==null&&navigator.geolocation){navigator.geolocation.clearWatch(customerGpsWatch);customerGpsWatch=null;customerGpsStarted=false;}}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopCustomerGps();else if(auth.currentUser&&$("services")&&!$("services").classList.contains("hidden"))startCustomerGps();});
+window.addEventListener("pagehide",stopCustomerGps);
+$("customerGpsRetry").addEventListener("click",()=>{stopCustomerGps();startCustomerGps();});
+async function showApp(user){const r=await getDoc(doc(db,"passengerProfiles",user.uid));if(!r.exists())throw Error("Customer profile পাওয়া যায়নি।");$("authCard").classList.add("hidden");$("services").classList.remove("hidden");$("welcome").textContent="স্বাগতম, "+(r.data().fullName||user.displayName||"Customer")+"। একই অ্যাকাউন্ট দিয়ে নিচের সার্ভিস ব্যবহার করুন।";startCustomerGps();}
 $("toggleBtn").onclick=()=>{registering=!registering;$("nameField").classList.toggle("hidden",!registering);$("phoneField").classList.toggle("hidden",!registering);$("authTitle").textContent=registering?"নতুন Customer Registration":"Customer Login";$("submitBtn").textContent=registering?"অ্যাকাউন্ট তৈরি করুন":"Login";$("toggleBtn").textContent=registering?"আগে থেকেই অ্যাকাউন্ট আছে? Login":"নতুন Customer অ্যাকাউন্ট খুলুন";};
 $("authForm").onsubmit=async e=>{e.preventDefault();$("submitBtn").disabled=true;say("");try{
 let user;if(registering){const name=$("fullName").value.trim(),phone=$("phone").value.trim();if(name.length<2||!/^01[3-9][0-9]{8}$/.test(phone))throw Error("সঠিক নাম ও বাংলাদেশি মোবাইল নম্বর দিন।");user=(await createUserWithEmailAndPassword(auth,$("email").value.trim(),$("password").value)).user;await updateProfile(user,{displayName:name});const profile={uid:user.uid,fullName:name,email:user.email,phone,createdAt:serverTimestamp()};await setDoc(doc(db,"passengerProfiles",user.uid),{...profile,role:"passenger"});await setDoc(doc(db,"foodCustomerProfiles",user.uid),{...profile,role:"food_customer"});await showApp(user);return;

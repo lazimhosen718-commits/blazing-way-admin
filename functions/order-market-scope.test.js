@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getOrderAdminScopeDecision, buildAdminOrderQueryScopes } = require("./order-market-scope");
+const { getOrderAdminScopeDecision, buildAdminOrderQueryScopes, resolveOrderMarketForPoint, isPresenceInRideMarket } = require("./order-market-scope");
 
 const registry = {
   countries: {
@@ -199,4 +199,42 @@ test("refuses malformed or wildcard-like scope records", () => {
     assert.equal(result.allowed, false);
     assert.deepEqual(result.queries, []);
   }
+});
+
+test("resolves GPS coordinates to one active server registry market", () => {
+  assert.deepEqual(resolveOrderMarketForPoint(registry, "food", 23.5, 90.5), {
+    allowed: true,
+    countryCode: "BD",
+    serviceKey: "food",
+    serviceAreaId: "dhaka-north",
+    currencyCode: "BDT",
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry"
+  });
+});
+
+test("fails closed for missing, invalid, outside, or overlapping GPS markets", () => {
+  assert.equal(resolveOrderMarketForPoint(null, "food", 23.5, 90.5).reason, "registry_unavailable");
+  assert.equal(resolveOrderMarketForPoint(registry, "food", NaN, 90.5).reason, "coordinates_invalid");
+  assert.equal(resolveOrderMarketForPoint(registry, "food", 0, 0).reason, "outside_active_service_area");
+  const overlap = structuredClone(registry);
+  overlap.countries.BD.serviceAreas.push({
+    areaId: "dhaka-east", status: "active", serviceKeys: ["food"],
+    boundaryPolygon: [[90.2, 23.2], [90.8, 23.2], [90.8, 23.8], [90.2, 23.8]]
+  });
+  assert.equal(resolveOrderMarketForPoint(overlap, "food", 23.5, 90.5).reason, "service_area_ambiguous");
+});
+
+test("driver GPS presence must be server-stamped for the exact Ride market", () => {
+  const ride = { countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core", vehicleType: "bike" };
+  const presence = {
+    countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry"
+  };
+  assert.equal(isPresenceInRideMarket(presence, ride), true);
+  assert.equal(isPresenceInRideMarket({ ...presence, serviceAreaId: "chattogram" }, ride), false);
+  assert.equal(isPresenceInRideMarket({ ...presence, countryCode: "US" }, ride), false);
+  assert.equal(isPresenceInRideMarket({ ...presence, marketMetadataSource: "client" }, ride), false);
+  assert.equal(isPresenceInRideMarket({ ...presence, serviceKey: "car_ride" }, ride), false);
+  assert.equal(isPresenceInRideMarket(presence, { ...ride, vehicleType: "car" }), false);
 });

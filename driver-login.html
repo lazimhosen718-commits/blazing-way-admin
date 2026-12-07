@@ -176,6 +176,9 @@ import {
  signOut
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 
+import {getFunctions,httpsCallable}
+from "https://www.gstatic.com/firebasejs/12.0.0/firebase-functions.js";
+
 import {
  getFirestore,
  doc,
@@ -205,6 +208,8 @@ const app=initializeApp({
 
 const auth=getAuth(app);
 const db=getFirestore(app);
+const functions=getFunctions(app,"asia-south1");
+const updateDriverPresence=httpsCallable(functions,"updateDriverPresence");
 
 const form=document.getElementById("loginForm");
 const result=document.getElementById("result");
@@ -619,31 +624,18 @@ onlineBtn.onclick=async()=>{
 
  try{
 
-  const ref=doc(
-   db,"driverPresence",currentDriver.uid
-  );
-
-  const snap=await getDoc(ref);
-
   const newStatus=!currentOnline;
-
-  if(snap.exists()){
-
-   await updateDoc(ref,{
-    online:newStatus,
-    updatedAt:serverTimestamp()
-   });
-
+  if(newStatus){
+   if(!navigator.geolocation)throw new Error("এই ডিভাইসে GPS পাওয়া যাচ্ছে না।");
+   const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{
+    enableHighAccuracy:true,timeout:15000,maximumAge:0
+   }));
+   const coords=position.coords;
+   if(!Number.isFinite(coords.accuracy)||coords.accuracy>10000)throw new Error("GPS Accuracy দুর্বল। বাইরে গিয়ে আবার চেষ্টা করুন।");
+   await updateDriverPresence({online:true,lat:coords.latitude,lng:coords.longitude,accuracy:Math.round(coords.accuracy)});
   }else{
-
-   await setDoc(ref,{
-    uid:currentDriver.uid,
-    online:newStatus,
-    updatedAt:serverTimestamp()
-   });
-
+   await updateDriverPresence({online:false});
   }
-
   currentOnline=newStatus;
   updateOnlineDisplay();
 

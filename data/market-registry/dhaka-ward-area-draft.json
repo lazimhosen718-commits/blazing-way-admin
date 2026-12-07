@@ -1,0 +1,1202 @@
+{
+  "schemaVersion": 1,
+  "countryCode": "BD",
+  "currencyCode": "BDT",
+  "registryStatus": "draft_only_not_for_gps_resolution",
+  "updatedAt": "2026-12-04",
+  "summary": {
+    "dnccGazettedWardEntries": 55,
+    "dnccProposedWardEntries": 1,
+    "dsccWardEntries": 75,
+    "totalEntries": 131,
+    "activeEntries": 0
+  },
+  "sources": {
+    "dnccNotice2026": "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dncc/2026/10/942f2b00-1625-4bc2-8667-473c3c3a2a82.pdf",
+    "dnccWard55GazetteReference": "46.00.0000.070.22.265.12(অংশ-1)-672 dated 2026-07-21",
+    "dsccWardMap": "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dscc/2024/12/cfda1edb78ef4c8e8bff78764f2aea4c.pdf",
+    "dnccPreliminaryWard2And56Schedule2026": "https://objectstorage.ap-dcc-gazipur-1.oraclecloud15.com/n/axvjbnqprylg/b/V2Ministry/o/office-dncc/2026/10/942f2b00-1625-4bc2-8667-473c3c3a2a82.pdf#page=2",
+    "dnccPreliminaryWard2And56NoticeMemo": "46.10.0000.020.55.001.26-133 dated 2026-11-08; objections deadline 2026-11-15; final order/GIS polygon not verified"
+  },
+  "areas": [
+    {
+      "areaId": "dncc-ward-01",
+      "cityCorporation": "DNCC",
+      "wardNumber": 1,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-02",
+      "cityCorporation": "DNCC",
+      "wardNumber": 2,
+      "status": "planned",
+      "administrativeStatus": "preliminary_boundary_schedule_published_objections_closed_final_order_and_gis_polygon_unverified_as_of_2026-12-04",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-03",
+      "cityCorporation": "DNCC",
+      "wardNumber": 3,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-04",
+      "cityCorporation": "DNCC",
+      "wardNumber": 4,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-05",
+      "cityCorporation": "DNCC",
+      "wardNumber": 5,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-06",
+      "cityCorporation": "DNCC",
+      "wardNumber": 6,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-07",
+      "cityCorporation": "DNCC",
+      "wardNumber": 7,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-08",
+      "cityCorporation": "DNCC",
+      "wardNumber": 8,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-09",
+      "cityCorporation": "DNCC",
+      "wardNumber": 9,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-10",
+      "cityCorporation": "DNCC",
+      "wardNumber": 10,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-11",
+      "cityCorporation": "DNCC",
+      "wardNumber": 11,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-12",
+      "cityCorporation": "DNCC",
+      "wardNumber": 12,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-13",
+      "cityCorporation": "DNCC",
+      "wardNumber": 13,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-14",
+      "cityCorporation": "DNCC",
+      "wardNumber": 14,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-15",
+      "cityCorporation": "DNCC",
+      "wardNumber": 15,
+      "status": "planned",
+      "administrativeStatus": "2026_gazetted_split_boundary_file_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-16",
+      "cityCorporation": "DNCC",
+      "wardNumber": 16,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-17",
+      "cityCorporation": "DNCC",
+      "wardNumber": 17,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-18",
+      "cityCorporation": "DNCC",
+      "wardNumber": 18,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-19",
+      "cityCorporation": "DNCC",
+      "wardNumber": 19,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-20",
+      "cityCorporation": "DNCC",
+      "wardNumber": 20,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-21",
+      "cityCorporation": "DNCC",
+      "wardNumber": 21,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-22",
+      "cityCorporation": "DNCC",
+      "wardNumber": 22,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-23",
+      "cityCorporation": "DNCC",
+      "wardNumber": 23,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-24",
+      "cityCorporation": "DNCC",
+      "wardNumber": 24,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-25",
+      "cityCorporation": "DNCC",
+      "wardNumber": 25,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-26",
+      "cityCorporation": "DNCC",
+      "wardNumber": 26,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-27",
+      "cityCorporation": "DNCC",
+      "wardNumber": 27,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-28",
+      "cityCorporation": "DNCC",
+      "wardNumber": 28,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-29",
+      "cityCorporation": "DNCC",
+      "wardNumber": 29,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-30",
+      "cityCorporation": "DNCC",
+      "wardNumber": 30,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-31",
+      "cityCorporation": "DNCC",
+      "wardNumber": 31,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-32",
+      "cityCorporation": "DNCC",
+      "wardNumber": 32,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-33",
+      "cityCorporation": "DNCC",
+      "wardNumber": 33,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-34",
+      "cityCorporation": "DNCC",
+      "wardNumber": 34,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-35",
+      "cityCorporation": "DNCC",
+      "wardNumber": 35,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-36",
+      "cityCorporation": "DNCC",
+      "wardNumber": 36,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-37",
+      "cityCorporation": "DNCC",
+      "wardNumber": 37,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-38",
+      "cityCorporation": "DNCC",
+      "wardNumber": 38,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-39",
+      "cityCorporation": "DNCC",
+      "wardNumber": 39,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-40",
+      "cityCorporation": "DNCC",
+      "wardNumber": 40,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-41",
+      "cityCorporation": "DNCC",
+      "wardNumber": 41,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-42",
+      "cityCorporation": "DNCC",
+      "wardNumber": 42,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-43",
+      "cityCorporation": "DNCC",
+      "wardNumber": 43,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-44",
+      "cityCorporation": "DNCC",
+      "wardNumber": 44,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-45",
+      "cityCorporation": "DNCC",
+      "wardNumber": 45,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-46",
+      "cityCorporation": "DNCC",
+      "wardNumber": 46,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-47",
+      "cityCorporation": "DNCC",
+      "wardNumber": 47,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-48",
+      "cityCorporation": "DNCC",
+      "wardNumber": 48,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-49",
+      "cityCorporation": "DNCC",
+      "wardNumber": 49,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-50",
+      "cityCorporation": "DNCC",
+      "wardNumber": 50,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-51",
+      "cityCorporation": "DNCC",
+      "wardNumber": 51,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-52",
+      "cityCorporation": "DNCC",
+      "wardNumber": 52,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-53",
+      "cityCorporation": "DNCC",
+      "wardNumber": 53,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-54",
+      "cityCorporation": "DNCC",
+      "wardNumber": 54,
+      "status": "planned",
+      "administrativeStatus": "legacy_ward_register_geometry_requires_current_verification",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-55",
+      "cityCorporation": "DNCC",
+      "wardNumber": 55,
+      "status": "planned",
+      "administrativeStatus": "2026_gazetted_split_boundary_file_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dncc-ward-56",
+      "cityCorporation": "DNCC",
+      "wardNumber": 56,
+      "status": "planned",
+      "administrativeStatus": "preliminary_boundary_schedule_published_not_final_or_operational_as_of_2026-12-04",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-01",
+      "cityCorporation": "DSCC",
+      "wardNumber": 1,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-02",
+      "cityCorporation": "DSCC",
+      "wardNumber": 2,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-03",
+      "cityCorporation": "DSCC",
+      "wardNumber": 3,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-04",
+      "cityCorporation": "DSCC",
+      "wardNumber": 4,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-05",
+      "cityCorporation": "DSCC",
+      "wardNumber": 5,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-06",
+      "cityCorporation": "DSCC",
+      "wardNumber": 6,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-07",
+      "cityCorporation": "DSCC",
+      "wardNumber": 7,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-08",
+      "cityCorporation": "DSCC",
+      "wardNumber": 8,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-09",
+      "cityCorporation": "DSCC",
+      "wardNumber": 9,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-10",
+      "cityCorporation": "DSCC",
+      "wardNumber": 10,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-11",
+      "cityCorporation": "DSCC",
+      "wardNumber": 11,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-12",
+      "cityCorporation": "DSCC",
+      "wardNumber": 12,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-13",
+      "cityCorporation": "DSCC",
+      "wardNumber": 13,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-14",
+      "cityCorporation": "DSCC",
+      "wardNumber": 14,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-15",
+      "cityCorporation": "DSCC",
+      "wardNumber": 15,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-16",
+      "cityCorporation": "DSCC",
+      "wardNumber": 16,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-17",
+      "cityCorporation": "DSCC",
+      "wardNumber": 17,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-18",
+      "cityCorporation": "DSCC",
+      "wardNumber": 18,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-19",
+      "cityCorporation": "DSCC",
+      "wardNumber": 19,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-20",
+      "cityCorporation": "DSCC",
+      "wardNumber": 20,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-21",
+      "cityCorporation": "DSCC",
+      "wardNumber": 21,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-22",
+      "cityCorporation": "DSCC",
+      "wardNumber": 22,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-23",
+      "cityCorporation": "DSCC",
+      "wardNumber": 23,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-24",
+      "cityCorporation": "DSCC",
+      "wardNumber": 24,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-25",
+      "cityCorporation": "DSCC",
+      "wardNumber": 25,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-26",
+      "cityCorporation": "DSCC",
+      "wardNumber": 26,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-27",
+      "cityCorporation": "DSCC",
+      "wardNumber": 27,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-28",
+      "cityCorporation": "DSCC",
+      "wardNumber": 28,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-29",
+      "cityCorporation": "DSCC",
+      "wardNumber": 29,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-30",
+      "cityCorporation": "DSCC",
+      "wardNumber": 30,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-31",
+      "cityCorporation": "DSCC",
+      "wardNumber": 31,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-32",
+      "cityCorporation": "DSCC",
+      "wardNumber": 32,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-33",
+      "cityCorporation": "DSCC",
+      "wardNumber": 33,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-34",
+      "cityCorporation": "DSCC",
+      "wardNumber": 34,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-35",
+      "cityCorporation": "DSCC",
+      "wardNumber": 35,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-36",
+      "cityCorporation": "DSCC",
+      "wardNumber": 36,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-37",
+      "cityCorporation": "DSCC",
+      "wardNumber": 37,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-38",
+      "cityCorporation": "DSCC",
+      "wardNumber": 38,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-39",
+      "cityCorporation": "DSCC",
+      "wardNumber": 39,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-40",
+      "cityCorporation": "DSCC",
+      "wardNumber": 40,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-41",
+      "cityCorporation": "DSCC",
+      "wardNumber": 41,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-42",
+      "cityCorporation": "DSCC",
+      "wardNumber": 42,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-43",
+      "cityCorporation": "DSCC",
+      "wardNumber": 43,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-44",
+      "cityCorporation": "DSCC",
+      "wardNumber": 44,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-45",
+      "cityCorporation": "DSCC",
+      "wardNumber": 45,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-46",
+      "cityCorporation": "DSCC",
+      "wardNumber": 46,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-47",
+      "cityCorporation": "DSCC",
+      "wardNumber": 47,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-48",
+      "cityCorporation": "DSCC",
+      "wardNumber": 48,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-49",
+      "cityCorporation": "DSCC",
+      "wardNumber": 49,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-50",
+      "cityCorporation": "DSCC",
+      "wardNumber": 50,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-51",
+      "cityCorporation": "DSCC",
+      "wardNumber": 51,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-52",
+      "cityCorporation": "DSCC",
+      "wardNumber": 52,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-53",
+      "cityCorporation": "DSCC",
+      "wardNumber": 53,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-54",
+      "cityCorporation": "DSCC",
+      "wardNumber": 54,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-55",
+      "cityCorporation": "DSCC",
+      "wardNumber": 55,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-56",
+      "cityCorporation": "DSCC",
+      "wardNumber": 56,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-57",
+      "cityCorporation": "DSCC",
+      "wardNumber": 57,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-58",
+      "cityCorporation": "DSCC",
+      "wardNumber": 58,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-59",
+      "cityCorporation": "DSCC",
+      "wardNumber": 59,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-60",
+      "cityCorporation": "DSCC",
+      "wardNumber": 60,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-61",
+      "cityCorporation": "DSCC",
+      "wardNumber": 61,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-62",
+      "cityCorporation": "DSCC",
+      "wardNumber": 62,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-63",
+      "cityCorporation": "DSCC",
+      "wardNumber": 63,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-64",
+      "cityCorporation": "DSCC",
+      "wardNumber": 64,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-65",
+      "cityCorporation": "DSCC",
+      "wardNumber": 65,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-66",
+      "cityCorporation": "DSCC",
+      "wardNumber": 66,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-67",
+      "cityCorporation": "DSCC",
+      "wardNumber": 67,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-68",
+      "cityCorporation": "DSCC",
+      "wardNumber": 68,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-69",
+      "cityCorporation": "DSCC",
+      "wardNumber": 69,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-70",
+      "cityCorporation": "DSCC",
+      "wardNumber": 70,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-71",
+      "cityCorporation": "DSCC",
+      "wardNumber": 71,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-72",
+      "cityCorporation": "DSCC",
+      "wardNumber": 72,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-73",
+      "cityCorporation": "DSCC",
+      "wardNumber": 73,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-74",
+      "cityCorporation": "DSCC",
+      "wardNumber": 74,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    },
+    {
+      "areaId": "dscc-ward-75",
+      "cityCorporation": "DSCC",
+      "wardNumber": 75,
+      "status": "planned",
+      "administrativeStatus": "75_ward_map_reference_only_current_official_polygon_required",
+      "serviceKeys": [],
+      "boundaryPolygon": null
+    }
+  ]
+}
