@@ -1356,7 +1356,8 @@ function renderLiveDriverMap(drivers){
   if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)return;
   const updated=p.updatedAt?.toDate?p.updatedAt.toDate().getTime():0;
   const ageSeconds=updated?Math.max(0,Math.round((now-updated)/1000)):null;
-  const isStale=ageSeconds===null||ageSeconds>45;
+  // Match Cloud Functions dispatch freshness window (120 seconds).
+  const isStale=ageSeconds===null||ageSeconds>120;
   if(isStale)stale++;
   const marker=L.marker([lat,lng]).addTo(map);
   const popup=document.createElement("div");
@@ -1406,12 +1407,16 @@ function loadOnlineDrivers(){
     const d=appDoc.data();
     if(d.status!=="approved")continue;
 
+    const presenceData=item.data();
+    const updatedMs=presenceData.updatedAt?.toMillis?.()||0;
+    const gpsFresh=updatedMs>0&&(Date.now()-updatedMs)<=120000;
     drivers.push({
      uid:item.id,
      name:d.fullName||"নাম নেই",
      phone:d.phone||"নেই",
      vehicleType:d.vehicleType||"",
-     presence:item.data()
+     presence:presenceData,
+     gpsFresh
     });
 
    }catch(error){
@@ -1421,7 +1426,8 @@ function loadOnlineDrivers(){
 
   if(version!==presenceVersion)return;
 
-  availableDrivers=drivers;
+  // Show stale online records for Super Admin visibility, but never offer them for assignment.
+  availableDrivers=drivers.filter(driver=>driver.gpsFresh);
   renderLiveDriverMap(drivers);
 
   if(!drivers.length){
@@ -1437,8 +1443,8 @@ function loadOnlineDrivers(){
    name.textContent=driver.name;
 
    const status=document.createElement("p");
-   status.textContent="🟢 ONLINE";
-   status.className="online";
+   status.textContent=driver.gpsFresh?"🟢 ONLINE • GPS LIVE":"🟠 STALE • GPS আপডেট নেই";
+   status.className=driver.gpsFresh?"online":"stale";
 
    const vehicle=document.createElement("p");
    vehicle.textContent="গাড়ি: "+
@@ -1450,8 +1456,9 @@ function loadOnlineDrivers(){
    const last=document.createElement("p");
    last.className="lastUpdate";
    last.textContent=driver.presence.updatedAt?.toDate?
-    "সর্বশেষ আপডেট: "+driver.presence.updatedAt.toDate().toLocaleString("bn-BD"):
-    "সর্বশেষ আপডেট পাওয়া যায়নি";
+    "সর্বশেষ GPS আপডেট: "+driver.presence.updatedAt.toDate().toLocaleString("bn-BD"):
+    "সর্বশেষ GPS আপডেট পাওয়া যায়নি";
+   if(!driver.gpsFresh)last.textContent+=" • Dispatch-এর জন্য অনুপযুক্ত";
 
    const offline=document.createElement("button");
    offline.textContent="Set Offline";
