@@ -198,7 +198,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <h2>🟢 Online Drivers — Super Admin Live Map</h2>
 <p class="small">শুধু Super Admin অনুমোদিত Online Driver-এর সর্বশেষ শেয়ার করা GPS অবস্থান দেখতে পারবেন। ৪৫ সেকেন্ডের বেশি পুরোনো GPS-কে Stale হিসেবে দেখানো হবে; এটি ব্যাকগ্রাউন্ড GPS চালু থাকার নিশ্চয়তা নয়।</p>
 <div id="liveDriverMap" role="region" aria-label="Live Driver GPS Map"></div>
-<p id="liveDriverMapStatus" class="mapLegend">Map প্রস্তুত হচ্ছে...</p>
+<p id="liveDriverMapStatus" class="mapLegend">GPS Map প্রস্তুত হচ্ছে...</p>
 <div id="onlineDrivers">লোড হচ্ছে...</div>
 </div>
 
@@ -1389,6 +1389,7 @@ function loadOnlineDrivers(){
   $("onlineDrivers").replaceChildren();
 
   if(snapshot.empty){
+   renderLiveDriverMap([]);
    $("onlineDrivers").textContent="এখন কোনো চালক Online নেই।";
    renderRideBookings(latestBookingDocs);
    return;
