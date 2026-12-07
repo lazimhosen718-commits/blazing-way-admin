@@ -165,23 +165,8 @@ service cloud.firestore {
     match /driverApplications/{driverId} {
       allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == driverId);
 
-      allow create: if signedIn()
-        && request.auth.uid == driverId
-        && request.resource.data.keys().hasAll([
-          'uid', 'fullName', 'email', 'phone', 'vehicleType', 'status', 'submittedAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'uid', 'fullName', 'email', 'phone', 'vehicleType', 'status', 'submittedAt'
-        ])
-        && request.resource.data.uid == driverId
-        && request.resource.data.email == request.auth.token.email
-        && request.resource.data.fullName is string
-        && request.resource.data.fullName.size() >= 2
-        && request.resource.data.phone is string
-        && request.resource.data.phone.matches('^01[3-9][0-9]{8}$')
-        && request.resource.data.vehicleType in ['bike', 'car']
-        && request.resource.data.status == 'pending'
-        && request.resource.data.submittedAt == request.time;
+      // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
+      allow create: if false;
 
       allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
@@ -419,25 +404,8 @@ service cloud.firestore {
     match /merchantProfiles/{merchantId} {
       allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == merchantId);
 
-      allow create: if signedIn()
-        && request.auth.uid == merchantId
-        && request.resource.data.keys().hasAll([
-          'uid', 'businessName', 'ownerName', 'email', 'phone', 'role', 'status', 'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'uid', 'businessName', 'ownerName', 'email', 'phone', 'role', 'status', 'createdAt'
-        ])
-        && request.resource.data.uid == merchantId
-        && request.resource.data.businessName is string
-        && request.resource.data.businessName.size() >= 2
-        && request.resource.data.ownerName is string
-        && request.resource.data.ownerName.size() >= 2
-        && request.resource.data.email == request.auth.token.email
-        && request.resource.data.phone is string
-        && request.resource.data.phone.matches('^01[3-9][0-9]{8}$')
-        && request.resource.data.role == 'merchant'
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
+      // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
+      allow create: if false;
 
       allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -453,23 +421,8 @@ service cloud.firestore {
     match /foodRiderProfiles/{riderId} {
       allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == riderId);
 
-      allow create: if signedIn()
-        && request.auth.uid == riderId
-        && request.resource.data.keys().hasAll([
-          'uid', 'fullName', 'email', 'phone', 'role', 'status', 'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'uid', 'fullName', 'email', 'phone', 'role', 'status', 'createdAt'
-        ])
-        && request.resource.data.uid == riderId
-        && request.resource.data.fullName is string
-        && request.resource.data.fullName.size() >= 2
-        && request.resource.data.email == request.auth.token.email
-        && request.resource.data.phone is string
-        && request.resource.data.phone.matches('^01[3-9][0-9]{8}$')
-        && request.resource.data.role == 'food_rider'
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
+      // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
+      allow create: if false;
 
       allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -567,16 +520,9 @@ service cloud.firestore {
     // PARCEL & BUSINESS DELIVERY — isolated from Ride and Food collections.
     match /parcelRiderProfiles/{riderId} {
       allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == riderId);
-      allow create: if signedIn() && request.auth.uid == riderId
-        && request.resource.data.keys().hasAll(['uid','fullName','email','phone','role','status','createdAt'])
-        && request.resource.data.keys().hasOnly(['uid','fullName','email','phone','role','status','createdAt'])
-        && request.resource.data.uid == riderId
-        && request.resource.data.fullName is string && request.resource.data.fullName.size() >= 2
-        && request.resource.data.email == request.auth.token.email
-        && request.resource.data.phone is string && request.resource.data.phone.matches('^01[3-9][0-9]{8}$')
-        && request.resource.data.role == 'parcel_rider'
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
+      // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
+      allow create: if false;
+
       allow update: if isSuperAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedBy','reviewedAt','adminNote'])
         && request.resource.data.status in ['approved','rejected','suspended']
