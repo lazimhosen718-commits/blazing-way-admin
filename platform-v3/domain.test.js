@@ -38,7 +38,8 @@ test('journal requires exact zero-sum integer minor units and freezes the result
     market,
     entries: [
       { accountId: 'customer-clearing', amountMinor: -10000, currency: 'BDT' },
-      { accountId: 'driver-payable', amountMinor: 9750, currency: 'BDT' },
+      { accountId: 'driver-payable', amountMinor: 9500, currency: 'BDT' },
+      { accountId: 'driver-incentive-payable', amountMinor: 250, currency: 'BDT' },
       { accountId: 'platform-income', amountMinor: 250, currency: 'BDT' }
     ]
   });
