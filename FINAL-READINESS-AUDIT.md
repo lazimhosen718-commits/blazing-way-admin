@@ -305,9 +305,9 @@ Implemented on the Draft security branch:
 - The legacy Driver login's Online action now uses the GPS-scoped callable instead of direct client writes.
 
 Validation for code head `079e6391ad731229e080d66382c504944a882352`:
-- Firestore Rules Emulator: **76/76 tests passed, 0 failed**, including server-only provider profile create/review checks — [run 47852524450](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47852524450).
+- Firestore Rules Emulator: **76/76 tests passed, 0 failed**, including server-only provider profile create/review checks — [run 47852861122](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47852524450).
 - Cloud Functions syntax, unit tests, and real Auth + Firestore + Functions Emulator integration: **PASS**, including all four GPS application types, out-of-area rejection, scoped Merchant review, wrong-role denial, Super Admin review, and legacy Driver GPS market refresh — [run 47851846088](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47851846088).
-- Admin Dashboard JavaScript validation: **PASS** — [run 47852524746](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47852524746).
+- Admin Dashboard JavaScript validation: **PASS** — [run 47852860861](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47852524746).
 - Root and Functions dependency audits: **0 vulnerabilities** — [run 47851846084](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846084).
 - Admin Browser E2E is still running; do not count it as passed until its workflow completes — [run 47851846074](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846074).
 
