@@ -25,11 +25,15 @@ Use Firestore collections only after security review and emulator validation:
 The above are logical collection paths; deployment-specific Firestore path layout must be finalized before implementation.
 
 ## Initial domain invariants
-- A market is the tuple `countryCode + serviceCode + areaId`.
-- Every scoped admin operation must be authorized server-side against all three dimensions.
-- Super Admin is the only global-scope principal.
-- Ride acceptance: approved Bike Driver accepts Bike; approved Car Driver accepts Car. Other provider classes cannot accept passenger rides.
-- Delivery acceptance is separately permissioned for eligible approved delivery providers.
+- A market is the tuple `countryCode + serviceCode + areaId` for scoped administration and accounting.
+- GPS dispatch for Ride, Food, Bike Ride, Car Ride and SOS does not require a fixed service area or area ID.
+- Every scoped admin operation remains authorized server-side; Super Admin is the only global-scope principal.
+- Bike Ride requests go only to approved online Bike Drivers; Car Ride requests go only to approved online Car Drivers.
+- Food and SOS requests may go to approved online Bike Drivers, Car Drivers, General Riders, Food Riders and Parcel Riders.
+- All five request types use a maximum 200,000 metre GPS radius and closest-first ranking. Providers beyond 200 km are excluded.
+- Each provider receives a 30-second offer window; on timeout the next closest eligible provider is offered the request. Acceptance stops the sequence.
+- Provider GPS must be fresh (at most 120 seconds old) and accurate within 100 metres. Customer GPS must also be fresh and accurate within 100 metres.
+- Ride completion requires passenger OTP; Food delivery completion requires customer OTP.
 - Ride commission: 5% total, split 2.5% driver incentive and 2.5% platform income; customer discount 2.5% is report-only.
 - Food fees are fixed ৳1 merchant accepted-order fee and ৳1 food-rider accepted-delivery fee; no 5% food commission.
 
@@ -39,14 +43,4 @@ Run from repository root:
 node --test platform-v3/*.test.js
 ```
 
-This foundation is a domain kernel only. It is not a payment processor, geospatial polygon engine, Firebase adapter, or production security boundary.
-
-
-## SOS and Food GPS dispatch
-
-- SOS and Food Delivery use a 20,000 metre GPS search radius; there is no fixed area-ID restriction for nearby dispatch.
-- Eligible providers must be approved, online, have a recent GPS fix (at most 120 seconds old), and GPS accuracy of 100 metres or better.
-- Candidates are ranked by straight-line GPS distance. The closest provider receives the first offer.
-- Each offer has a 30-second response window. If it expires without acceptance, the server advances to the next closest candidate. Acceptance closes the dispatch.
-- This is a deterministic dispatch policy/state machine. A trusted backend must persist the dispatch atomically and trigger `advanceSequentialDispatch` when an offer expires; the pure core does not itself send push notifications or run a timer.
-- Routing/road distance may differ from straight-line GPS distance. Revalidate provider online status, location freshness, and request state before each offer.
+This foundation is a domain kernel only. A trusted backend must atomically persist dispatch state, re-check current online/GPS/request status before each offer, send push notifications and trigger the 30-second timeout transition. It is not yet wired to production Firebase or live app traffic. GPS distance is straight-line distance; road distance can differ.
