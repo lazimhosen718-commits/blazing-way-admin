@@ -66,7 +66,7 @@ service cloud.firestore {
         && exists(adminPath)
         && account.status == 'active'
         && account.role == adminRole
-        && (providerRole == '' || resource.data.role == providerRole)
+        && (providerRole == '' || (resource.data.role is string && resource.data.role == providerRole))
         && resource.data.marketMetadataVersion == 1
         && resource.data.marketMetadataSource == 'server_registry'
         && resource.data.countryCode is string
@@ -187,7 +187,7 @@ service cloud.firestore {
 
     match /driverApplications/{driverId} {
       allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == driverId)
-        || (isRideAdmin() && resource.data.serviceKey in ['bike_ride', 'car_ride'] && hasAdminProviderMarketScope('ride', 'driver'));
+        || (isRideAdmin() && resource.data.serviceKey is string && resource.data.serviceKey in ['bike_ride', 'car_ride'] && hasAdminProviderMarketScope('ride', 'driver'));
 
       // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
       allow create: if false;
@@ -200,7 +200,7 @@ service cloud.firestore {
 
     match /driverPresence/{driverId} {
       allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == driverId)
-        || (isRideAdmin() && resource.data.serviceKey in ['bike_ride', 'car_ride'] && hasAdminProviderMarketScope('ride', ''));
+        || (isRideAdmin() && resource.data.serviceKey is string && resource.data.serviceKey in ['bike_ride', 'car_ride'] && hasAdminProviderMarketScope('ride', ''));
 
       // Presence writes must pass updateDriverPresence so the server can
       // resolve GPS against the active Country Registry and stamp trusted market metadata.
