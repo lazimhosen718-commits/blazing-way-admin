@@ -1376,7 +1376,7 @@ function refreshOnlineDriverFreshness(){
  latestOnlineDriverRecords.forEach(driver=>{
   const updatedMs=driver.presence.updatedAt?.toMillis?.()||0;
   driver.gpsFresh=updatedMs>0&&(now-updatedMs)<=120000;
-  const card=document.querySelector('#onlineDrivers [data-driver-uid="'+CSS.escape(driver.uid)+'"]');
+  const card=[...document.querySelectorAll("#onlineDrivers [data-driver-uid]")].find(node=>node.dataset.driverUid===driver.uid);
   if(!card)return;
   const status=card.querySelector(".driverPresenceStatus");
   const last=card.querySelector(".lastUpdate");
