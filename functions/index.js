@@ -231,14 +231,8 @@ exports.createRideBooking = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "Ride-এর Pickup GPS, গন্তব্য, দূরত্ব ও ভাড়া সঠিকভাবে দিন।");
   }
   const ref = db.collection("rideBookings").doc();
-  const profileRef = db.collection("driverApplications").doc(uid);
   let market;
   await db.runTransaction(async (tx) => {
-    const currentProfileSnap = await tx.get(profileRef);
-    if (!currentProfileSnap.exists || currentProfileSnap.data()?.status !== "approved" ||
-        currentProfileSnap.data()?.vehicleType !== profileSnap.data()?.vehicleType) {
-      throw new HttpsError("permission-denied", "অনুমোদিত Driver Profile পরিবর্তিত হয়েছে; আবার Login করুন।");
-    }
     const loaded = await readCountryRegistry(tx, db);
     if (!loaded.exists || loaded.valid === false) throw new HttpsError("failed-precondition", "সার্ভিস এলাকার Registry এখনো প্রস্তুত নয়।");
     market = resolveOrderMarketForPoint(loaded.registry, serviceKey, pickupLat, pickupLng);
@@ -347,6 +341,7 @@ exports.updateDriverPresence = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "Online Status সঠিক নয়।");
   }
   const ref = db.collection("driverPresence").doc(uid);
+  const profileRef = db.collection("driverApplications").doc(uid);
   if (!online) {
     await ref.set({ uid, online: false, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     return { success: true, online: false };
@@ -364,6 +359,11 @@ exports.updateDriverPresence = onCall(async (request) => {
   await assertPlatformServiceEnabled(serviceKey);
   let market;
   await db.runTransaction(async (tx) => {
+    const currentProfileSnap = await tx.get(profileRef);
+    if (!currentProfileSnap.exists || currentProfileSnap.data()?.status !== "approved" ||
+        currentProfileSnap.data()?.vehicleType !== profileSnap.data()?.vehicleType) {
+      throw new HttpsError("permission-denied", "অনুমোদিত Driver Profile পরিবর্তিত হয়েছে; আবার Login করুন।");
+    }
     const loaded = await readCountryRegistry(tx, db);
     if (!loaded.exists || loaded.valid === false) {
       throw new HttpsError("failed-precondition", "Country Registry প্রস্তুত নয়; GPS Presence নিরাপদে সংরক্ষণ করা যায়নি।");
