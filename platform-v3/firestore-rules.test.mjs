@@ -50,10 +50,10 @@ test('provider can submit only a pending profile and cannot self-assign verified
   await assertSucceeds(setDoc(doc(db, 'platformV3Providers/new-provider'), {
     uid: 'new-provider', providerType: 'bike_driver', status: 'pending',
     displayName: 'Test Provider', createdAt: serverTimestamp()
-  }).catch(() => { throw new Error('Use server request.time timestamp in emulator test'); }));
+  }));
   await assertFails(setDoc(doc(db, 'platformV3Providers/forged-provider'), {
-    uid: 'forged-provider', providerType: 'bike_driver', status: 'approved',
-    displayName: 'Forged', createdAt: Timestamp.now(), market
+    uid: 'new-provider', providerType: 'bike_driver', status: 'approved',
+    displayName: 'Forged', createdAt: serverTimestamp(), market
   }));
   await assertFails(updateDoc(doc(db, 'platformV3Providers/new-provider'), { status: 'approved' }));
 });
@@ -77,9 +77,10 @@ test('deposit and payout requests cannot be edited by clients or submitted for a
   const db = env.authenticatedContext('customer-1').firestore();
   const request = {
     ownerUid: 'customer-1', walletAccountId: 'wallet-owner', amountMinor: 5000,
-    currency: 'BDT', status: 'requested', createdAt: Timestamp.now()
+    currency: 'BDT', status: 'requested', createdAt: serverTimestamp()
   };
-  await assertFails(setDoc(doc(db, 'platformV3DepositRequests/deposit-1'), request));
+  await assertSucceeds(setDoc(doc(db, 'platformV3DepositRequests/deposit-1'), request));
+  await assertFails(updateDoc(doc(db, 'platformV3DepositRequests/deposit-1'), { status: 'approved' }));
   await assertFails(setDoc(doc(db, 'platformV3PayoutRequests/payout-1'), {
     ...request, walletAccountId: 'wallet-other'
   }));
