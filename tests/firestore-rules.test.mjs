@@ -29,10 +29,32 @@ before(async () => {
     for (const [uid, role, status = "active"] of admins) {
       await setDoc(doc(db, "adminAccounts", uid), { uid, role, status, ...(scopeByRole[role] ? { accessScope: scopeByRole[role] } : {}) });
     }
-    await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved" });
+    const trustedMarket = {
+      countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      marketMetadataResolvedAt: new Date()
+    };
+    await setDoc(doc(db, "driverApplications", "driver-1"), {
+      ...trustedMarket, uid: "driver-1", role: "driver", serviceKey: "bike_ride",
+      vehicleType: "bike", status: "approved"
+    });
+    await setDoc(doc(db, "driverPresence", "driver-1"), {
+      ...trustedMarket, uid: "driver-1", serviceKey: "bike_ride", online: true
+    });
+    await setDoc(doc(db, "driverApplications", "driver-outside"), {
+      ...trustedMarket, uid: "driver-outside", role: "driver", serviceKey: "bike_ride",
+      serviceAreaId: "other-area", vehicleType: "bike", status: "approved"
+    });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
-    await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
-    await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
+    await setDoc(doc(db, "merchantProfiles", "merchant-1"), {
+      ...trustedMarket, uid: "merchant-1", role: "merchant", serviceKey: "food", status: "approved"
+    });
+    await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), {
+      ...trustedMarket, uid: "food-rider-1", role: "food_rider", serviceKey: "food_delivery", status: "approved"
+    });
+    await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), {
+      ...trustedMarket, uid: "parcel-rider-1", role: "parcel_rider", serviceKey: "parcel", status: "approved"
+    });
     await setDoc(doc(db, "foodOrders", "food-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "food", customerId: "customer-1", merchantId: "merchant-1", status: "pending" });
     await setDoc(doc(db, "foodOrders", "food-rider-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core", serviceKey: "food", deliveryServiceKey: "food_delivery", customerId: "customer-2", merchantId: "merchant-1", status: "pending" });
     await setDoc(doc(db, "passengerWallets", "customer-1"), { balance: 250 });
@@ -44,7 +66,6 @@ before(async () => {
     await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
     await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
     await setDoc(doc(db, "foodRiderWallets", "food-rider-1"), { balance: 75 });
-    await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
     await setDoc(doc(db, "rideBookings", "ride-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core", serviceKey: "bike_ride", passengerId: "customer-1", vehicleType: "bike", driverId: null, status: "pending" });
     await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "parcel", customerId: "customer-1", assignedRiderId: null, status: "pending" });
     await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", currencyCode: "BDT", serviceAreaId: "dhaka-core",  serviceKey: "business_delivery", customerId: "customer-1", assignedRiderId: null, status: "pending" });
@@ -568,6 +589,31 @@ test("Customer can read own Support Ticket but not another customer's ticket", a
 // Comprehensive regression guard: every Service Admin role must remain
 // denied access to sensitive identity and financial collections until those
 // records have trusted market metadata and dedicated scoped queries.
+test("Provider profiles and GPS presence are visible only inside the assigned market scope", async () => {
+  await assertSucceeds(getDoc(doc(dbByRole.ride, "driverApplications", "driver-1")));
+  await assertSucceeds(getDoc(doc(dbByRole.ride, "driverPresence", "driver-1")));
+  await assertFails(getDoc(doc(dbByRole.ride, "driverApplications", "driver-outside")));
+  await assertSucceeds(getDoc(doc(dbByRole.food, "merchantProfiles", "merchant-1")));
+  await assertSucceeds(getDoc(doc(dbByRole.food_rider, "foodRiderProfiles", "food-rider-1")));
+  await assertSucceeds(getDoc(doc(dbByRole.parcel, "parcelRiderProfiles", "parcel-rider-1")));
+  await assertFails(getDoc(doc(dbByRole.ride, "merchantProfiles", "merchant-1")));
+  await assertFails(getDoc(dbByRole.food, "foodRiderProfiles", "food-rider-1")));
+  await assertFails(getDoc(doc(dbByRole.parcel, "foodRiderProfiles", "food-rider-1")));
+});
+
+test("Provider scope queries require exact server-stamped market filters", async () => {
+  const rideQuery = query(collection(dbByRole.ride, "driverApplications"),
+    where("role", "==", "driver"), where("countryCode", "==", "BD"),
+    where("serviceKey", "==", "bike_ride"), where("serviceAreaId", "==", "dhaka-core"),
+    where("marketMetadataVersion", "==", 1), where("marketMetadataSource", "==", "server_registry"));
+  assert.equal((await getDocs(rideQuery)).size, 1);
+  const merchantQuery = query(collection(dbByRole.food, "merchantProfiles"),
+    where("role", "==", "merchant"), where("countryCode", "==", "BD"),
+    where("serviceKey", "==", "food"), where("serviceAreaId", "==", "dhaka-core"),
+    where("marketMetadataVersion", "==", 1), where("marketMetadataSource", "==", "server_registry"));
+  assert.equal((await getDocs(merchantQuery)).size, 1);
+});
+
 test("All Service Admin roles are denied unscoped identity and financial records", async () => {
   const sensitive = [
     ["driverApplications", "private-driver"],
