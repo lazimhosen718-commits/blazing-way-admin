@@ -144,6 +144,7 @@ let paymentDocs=[];
 let busy=false;
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-functions.js";
 const functions=getFunctions(app,"asia-south1");
+const updateDriverPresenceCall=httpsCallable(functions,"updateDriverPresence");
 let stopRideOffers=null;
 let presenceWatchId=null;
 
@@ -213,11 +214,10 @@ function startPresenceGps(){
  if(presenceWatchId!==null||!navigator.geolocation||!currentDriver)return;
  presenceWatchId=navigator.geolocation.watchPosition(async pos=>{
   try{
-   await setDoc(doc(db,"driverPresence",currentDriver.uid),{
-    uid:currentDriver.uid,online:true,
-    lat:pos.coords.latitude,lng:pos.coords.longitude,
-    accuracy:Math.round(pos.coords.accuracy||0),updatedAt:serverTimestamp()
-   },{merge:true});
+   await updateDriverPresenceCall({
+    online:true,lat:pos.coords.latitude,lng:pos.coords.longitude,
+    accuracy:Math.round(pos.coords.accuracy||0)
+   });
    showError("statusMessage","GPS সক্রিয় — আপনার Online অবস্থান আপডেট হচ্ছে।");
   }catch(error){console.error("Presence GPS update failed",error);showError("statusMessage","GPS সংরক্ষণ হয়নি: "+(error.code||error.message));}
  },error=>{
@@ -252,21 +252,18 @@ $("onlineBtn").onclick=async()=>{
  $("onlineBtn").disabled=true;
 
  try{
-  const ref=doc(db,"driverPresence",currentDriver.uid);
-  const snap=await getDoc(ref);
   const newStatus=!currentOnline;
-
-  if(snap.exists()){
-   await updateDoc(ref,{
-    online:newStatus,
-    updatedAt:serverTimestamp()
+  if(newStatus){
+   if(!navigator.geolocation)throw new Error("এই ডিভাইসে GPS পাওয়া যাচ্ছে না।");
+   const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{
+    enableHighAccuracy:true,maximumAge:10000,timeout:20000
+   }));
+   await updateDriverPresenceCall({
+    online:true,lat:position.coords.latitude,lng:position.coords.longitude,
+    accuracy:Math.round(position.coords.accuracy||0)
    });
   }else{
-   await setDoc(ref,{
-    uid:currentDriver.uid,
-    online:newStatus,
-    updatedAt:serverTimestamp()
-   });
+   await updateDriverPresenceCall({online:false});
   }
 
   currentOnline=newStatus;
