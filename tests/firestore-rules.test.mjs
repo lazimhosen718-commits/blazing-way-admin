@@ -473,6 +473,25 @@ test("Only Super Admin can read unscoped driver, passenger, wallet, merchant and
 });
 
 
+test("Driver GPS presence writes must use the server callable; Super Admin can force offline", async () => {
+  const driverDb = env.authenticatedContext("driver-1").firestore();
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertFails(setDoc(doc(driverDb, "driverPresence", "driver-1"), {
+    uid: "driver-1", online: true, lat: 23.78, lng: 90.41,
+    accuracy: 10, updatedAt: serverTimestamp(),
+    countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry"
+  }));
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "driverPresence", "driver-1"), {
+      uid: "driver-1", online: true, lat: 23.78, lng: 90.41, updatedAt: new Date()
+    });
+  });
+  await assertSucceeds(updateDoc(doc(superDb, "driverPresence", "driver-1"), {
+    online: false, updatedAt: serverTimestamp()
+  }));
+});
+
 // Support Inbox remains fail-closed until conversations carry trusted,
 // server-stamped market metadata and the scoped support workflow is deployed.
 test("Support Admin cannot query customer messages through collectionGroup", async () => {
