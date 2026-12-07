@@ -135,7 +135,7 @@ exports.dispatchRideRequest = onCall(async (request) => {
   if (ride.status !== "pending" || ride.driverId) throw new HttpsError("failed-precondition", "Ride আর Dispatch করা যাবে না।");
 
   const settings = settingsSnap.exists ? settingsSnap.data() : {};
-  const radiusKm = Math.max(1, Math.min(50, Number(settings.driverSearchRadiusKm ?? 5)));
+  const radiusKm = 200; // Fixed GPS dispatch limit: no service-area restriction.
   const hasPickupGps = Number.isFinite(ride.pickupLat) && Number.isFinite(ride.pickupLng);
   const presenceSnap = await db.collection("driverPresence").where("online", "==", true).get();
   const eligible = [];
@@ -160,7 +160,7 @@ exports.dispatchRideRequest = onCall(async (request) => {
     if (b.distanceKm === null) return 0;
     return a.distanceKm - b.distanceKm;
   });
-  const selected = eligible.slice(0, 5);
+  const selected = eligible.slice(0, 1); // Offer to the single nearest eligible driver first.
   if (!selected.length) return {
     success: true, offersSent: 0,
     message: hasPickupGps
@@ -185,6 +185,7 @@ exports.dispatchRideRequest = onCall(async (request) => {
     dispatchStartedAt: FieldValue.serverTimestamp(),
     dispatchOfferCount: selected.length,
     dispatchRadiusKm: radiusKm,
+    dispatchWave: 1,
     dispatchMode: hasPickupGps ? "nearest_gps" : "gps_unavailable_fallback"
   });
   await batch.commit();
@@ -215,7 +216,7 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
 
     const settingsSnap = await db.collection("platformSettings").doc("rideOperations").get();
     const settings = settingsSnap.exists ? settingsSnap.data() : {};
-    const timeoutSeconds = Math.max(30, Math.min(180, Number(settings.requestTimeoutSeconds ?? 30)));
+    const timeoutSeconds = 30; // Move to the next nearest driver after 30 seconds.
     const startedAt = ride.dispatchStartedAt.toMillis();
     if (Date.now() - startedAt < timeoutSeconds * 1000) continue;
 
@@ -238,7 +239,7 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
 
     const oldOffersSnap = await db.collection("rideOffers").where("rideId", "==", rideDoc.id).get();
     const alreadyOffered = new Set(oldOffersSnap.docs.map(doc => doc.data().driverId));
-    const radiusKm = Math.max(1, Math.min(50, Number(settings.driverSearchRadiusKm ?? 5)));
+    const radiusKm = 200; // Fixed GPS dispatch limit: no service-area restriction.
     const hasPickupGps = Number.isFinite(ride.pickupLat) && Number.isFinite(ride.pickupLng);
     const presenceSnap = await db.collection("driverPresence").where("online", "==", true).get();
     const candidates = [];
@@ -266,7 +267,7 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
       if (b.distanceKm === null) return 0;
       return a.distanceKm - b.distanceKm;
     });
-    const nextWave = candidates.slice(0, 5);
+    const nextWave = candidates.slice(0, 1); // One driver per 30-second offer wave.
 
     if (!nextWave.length) {
       await rideRef.update({
