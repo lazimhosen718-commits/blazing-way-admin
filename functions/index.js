@@ -12,7 +12,7 @@ const { normalizeAdminAccessScope, validateAdminScopeAgainstRegistry } = require
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { buildRegistryDryRunReport } = require("./country-registry-shard-preflight");
 const { readCountryRegistry, writeCountryRegistryV2, readRegistryBackup } = require("./country-registry-storage");
-const { resolveOrderMarketForPoint } = require("./order-market-scope");
+const { resolveOrderMarketForPoint, isPresenceInRideMarket } = require("./order-market-scope");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
 
@@ -331,9 +331,7 @@ exports.dispatchRideRequest = onCall(async (request) => {
     const driverId = presence.id;
     const p = presence.data();
     if (driverId === passengerId || typeof p.lat !== "number" || typeof p.lng !== "number" ||
-        p.marketMetadataVersion !== 1 || p.marketMetadataSource !== "server_registry" ||
-        p.countryCode !== ride.countryCode || p.serviceKey !== ride.serviceKey ||
-        p.serviceAreaId !== ride.serviceAreaId) continue;
+        !isPresenceInRideMarket(p, ride)) continue;
     const updatedMs = p.updatedAt?.toMillis ? p.updatedAt.toMillis() : 0;
     if (!updatedMs || Date.now() - updatedMs > 120000) continue;
     const profileSnap = await db.collection("driverApplications").doc(driverId).get();
@@ -439,9 +437,7 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
       const p = presence.data();
       if (alreadyOffered.has(driverId) || driverId === ride.passengerId
           || typeof p.lat !== "number" || typeof p.lng !== "number" ||
-          p.marketMetadataVersion !== 1 || p.marketMetadataSource !== "server_registry" ||
-          p.countryCode !== ride.countryCode || p.serviceKey !== ride.serviceKey ||
-          p.serviceAreaId !== ride.serviceAreaId) continue;
+          !isPresenceInRideMarket(p, ride)) continue;
       const updatedMs = p.updatedAt?.toMillis ? p.updatedAt.toMillis() : 0;
       if (!updatedMs || Date.now() - updatedMs > 120000) continue;
       const profileSnap = await db.collection("driverApplications").doc(driverId).get();
