@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, Timestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 
 const projectId = 'demo-platform-v3';
 let env;
@@ -49,7 +49,7 @@ test('provider can submit only a pending profile and cannot self-assign verified
   const db = env.authenticatedContext('new-provider').firestore();
   await assertSucceeds(setDoc(doc(db, 'platformV3Providers/new-provider'), {
     uid: 'new-provider', providerType: 'bike_driver', status: 'pending',
-    displayName: 'Test Provider', createdAt: Timestamp.now()
+    displayName: 'Test Provider', createdAt: serverTimestamp()
   }).catch(() => { throw new Error('Use server request.time timestamp in emulator test'); }));
   await assertFails(setDoc(doc(db, 'platformV3Providers/forged-provider'), {
     uid: 'forged-provider', providerType: 'bike_driver', status: 'approved',
