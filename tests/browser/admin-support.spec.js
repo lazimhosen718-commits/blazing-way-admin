@@ -27,6 +27,9 @@ async function signIn(page, email) {
 
 test("Super Admin can see tickets across market scopes", async ({ page }) => {
   await signIn(page, "superadmin.e2e@blazing-way.test");
+  await expect(page.locator("#onlineDriversCard")).toBeVisible();
+  await expect(page.locator("#liveDriverMap")).toBeVisible();
+  await expect(page.locator("#liveDriverMapStatus")).toContainText("GPS");
   await expect(page.locator("#adminCustomerMessages")).toContainText("ticket-in-scope-e2e");
   await expect(page.locator("#adminCustomerMessages")).toContainText("ticket-out-scope-e2e");
 });
@@ -69,6 +72,7 @@ test("Scoped Support Admin can reply through the callable and see the persisted 
 
 test("Ride Admin with a matching market tuple does not receive the Support Ticket panel", async ({ page }) => {
   await signIn(page, "ride.admin@blazing-way.test");
+  await expect(page.locator("#onlineDriversCard")).toBeHidden();
   await expect(page.locator("#customerSupportInboxCard")).toBeHidden();
   await expect(page.locator("#adminCustomerMessages")).not.toContainText("ticket-in-scope-e2e");
 });
