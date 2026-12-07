@@ -81,6 +81,20 @@ function buildAdminOrderQueryScopes(admin) {
 
 
 /**
+ * A Driver may receive an automatic Ride offer only when their latest
+ * server-stamped GPS presence belongs to the exact same active market tuple.
+ */
+function isPresenceInRideMarket(presence, ride) {
+  return Boolean(presence && ride &&
+    presence.marketMetadataVersion === 1 &&
+    presence.marketMetadataSource === "server_registry" &&
+    presence.countryCode === ride.countryCode &&
+    presence.serviceKey === ride.serviceKey &&
+    presence.serviceAreaId === ride.serviceAreaId &&
+    presence.serviceKey === (ride.vehicleType === "bike" ? "bike_ride" : ride.vehicleType === "car" ? "car_ride" : ""));
+}
+
+/**
  * Resolve customer GPS coordinates against the authoritative registry.
  * A point must match exactly one active country/service area; zero or multiple
  * matches fail closed. Coordinates are never accepted as market identifiers.
@@ -111,4 +125,4 @@ function resolveOrderMarketForPoint(registry, serviceKey, latitude, longitude) {
   };
 }
 
-module.exports = { getOrderAdminScopeDecision, buildAdminOrderQueryScopes, resolveOrderMarketForPoint };
+module.exports = { getOrderAdminScopeDecision, buildAdminOrderQueryScopes, resolveOrderMarketForPoint, isPresenceInRideMarket };
