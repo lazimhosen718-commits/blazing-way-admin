@@ -289,6 +289,17 @@ exports.reviewProviderApplication = onCall(async (request) => {
     const profileSnap = await tx.get(profileRef);
     if (!profileSnap.exists) throw new HttpsError("not-found", "Provider আবেদন পাওয়া যায়নি।");
     const profile = profileSnap.data() || {};
+    const expectedProfile = {
+      driver: { role: "driver", serviceKeys: ["bike_ride", "car_ride"] },
+      merchant: { role: "merchant", serviceKeys: ["food"] },
+      food_rider: { role: "food_rider", serviceKeys: ["food_delivery"] },
+      parcel_rider: { role: "parcel_rider", serviceKeys: ["parcel"] }
+    }[providerType];
+    if (!expectedProfile || profile.role !== expectedProfile.role ||
+        !expectedProfile.serviceKeys.includes(profile.serviceKey) ||
+        (providerType === "driver" && profile.serviceKey !== (profile.vehicleType === "bike" ? "bike_ride" : profile.vehicleType === "car" ? "car_ride" : ""))) {
+      throw new HttpsError("failed-precondition", "Provider Profile-এর Role/Service তথ্য সঠিক নয়।");
+    }
     if (profile.marketMetadataVersion !== 1 || profile.marketMetadataSource !== "server_registry" ||
         !profile.marketMetadataResolvedAt || !profile.countryCode || !profile.serviceKey || !profile.serviceAreaId) {
       throw new HttpsError("failed-precondition", "এই Provider-এর verified Country/Service/Area Metadata নেই। Super Admin Registry Review প্রয়োজন।");
