@@ -59,6 +59,30 @@ service cloud.firestore {
         && resource.data.serviceAreaId is string
         && resource.data.serviceAreaId in account.accessScope.serviceAreas[resource.data.countryCode];
     }
+    function hasAdminProviderMarketScope(adminRole, providerRole) {
+      let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
+      let account = get(adminPath).data;
+      return signedIn()
+        && exists(adminPath)
+        && account.status == 'active'
+        && account.role == adminRole
+        && (providerRole == '' || resource.data.role == providerRole)
+        && resource.data.marketMetadataVersion == 1
+        && resource.data.marketMetadataSource == 'server_registry'
+        && resource.data.marketMetadataResolvedAt is timestamp
+        && resource.data.countryCode is string
+        && account.accessScope is map
+        && account.accessScope.countryCodes is list
+        && resource.data.countryCode in account.accessScope.countryCodes
+        && account.accessScope.serviceKeys is list
+        && resource.data.serviceKey is string
+        && resource.data.serviceKey in account.accessScope.serviceKeys
+        && account.accessScope.serviceAreas is map
+        && resource.data.countryCode in account.accessScope.serviceAreas
+        && resource.data.serviceAreaId is string
+        && resource.data.serviceAreaId in account.accessScope.serviceAreas[resource.data.countryCode];
+    }
+
     // Food order intake is keyed to "food"; delivery dispatch is a
     // distinct workflow and carries its own server-stamped deliveryServiceKey.
     function hasAdminFoodDeliveryMarketScope() {
@@ -163,7 +187,8 @@ service cloud.firestore {
     // ---------------------------------------------------------
 
     match /driverApplications/{driverId} {
-      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == driverId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == driverId)
+        || (isRideAdmin() && resource.data.serviceKey in ['bike_ride', 'car_ride'] && hasAdminProviderMarketScope('ride', 'driver'));
 
       // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
       allow create: if false;
@@ -178,7 +203,8 @@ service cloud.firestore {
     }
 
     match /driverPresence/{driverId} {
-      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == driverId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == driverId)
+        || (isRideAdmin() && resource.data.serviceKey in ['bike_ride', 'car_ride'] && hasAdminProviderMarketScope('ride', ''));
 
       // Presence writes must pass updateDriverPresence so the server can
       // resolve GPS against the active Country Registry and stamp trusted market metadata.
@@ -316,7 +342,10 @@ service cloud.firestore {
           resource.data.userId == request.auth.uid
           || resource.data.passengerId == request.auth.uid
           || resource.data.driverId == request.auth.uid
-        ));
+        ))
+        || (isRideAdmin() && resource.data.type == 'ride_settlement'
+          && resource.data.serviceKey in ['bike_ride', 'car_ride']
+          && hasAdminOrderMarketScope(resource.data.serviceKey));
 
       // Immutable wallet ledger entries are written only by trusted server callables.
       allow create, update, delete: if false;
@@ -402,7 +431,8 @@ service cloud.firestore {
     }
 
     match /merchantProfiles/{merchantId} {
-      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == merchantId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == merchantId)
+        || (isFoodAdmin() && resource.data.serviceKey == 'food' && hasAdminProviderMarketScope('food', 'merchant'));
 
       // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
       allow create: if false;
@@ -419,7 +449,8 @@ service cloud.firestore {
     }
 
     match /foodRiderProfiles/{riderId} {
-      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == riderId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == riderId)
+        || (isFoodRiderAdmin() && resource.data.serviceKey == 'food_delivery' && hasAdminProviderMarketScope('food_rider', 'food_rider'));
 
       // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
       allow create: if false;
@@ -504,7 +535,9 @@ service cloud.firestore {
     // Only trusted server code should create immutable fee/credit entries.
     match /foodWalletTransactions/{entryId} {
       allow read: if isSuperAdmin()
-        || (signedIn() && resource.data.ownerId == request.auth.uid);
+        || (signedIn() && resource.data.ownerId == request.auth.uid)
+        || (isFoodAdmin() && resource.data.ownerRole == 'merchant' && resource.data.serviceKey == 'food' && hasAdminOrderMarketScope('food'))
+        || (isFoodRiderAdmin() && resource.data.ownerRole == 'food_rider' && resource.data.deliveryServiceKey == 'food_delivery' && resource.data.serviceKey == 'food' && hasAdminFoodDeliveryMarketScope());
 
       allow create, update, delete: if false;
     }
@@ -519,7 +552,8 @@ service cloud.firestore {
 
     // PARCEL & BUSINESS DELIVERY — isolated from Ride and Food collections.
     match /parcelRiderProfiles/{riderId} {
-      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == riderId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == riderId)
+        || (isParcelAdmin() && resource.data.serviceKey == 'parcel' && hasAdminProviderMarketScope('parcel', 'parcel_rider'));
       // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
       allow create: if false;
 
