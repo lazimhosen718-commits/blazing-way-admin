@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getOrderAdminScopeDecision, buildAdminOrderQueryScopes, resolveOrderMarketForPoint } = require("./order-market-scope");
+const { getOrderAdminScopeDecision, buildAdminOrderQueryScopes, resolveOrderMarketForPoint, isPresenceInRideMarket } = require("./order-market-scope");
 
 const registry = {
   countries: {
@@ -223,4 +223,18 @@ test("fails closed for missing, invalid, outside, or overlapping GPS markets", (
     boundaryPolygon: [[90.2, 23.2], [90.8, 23.2], [90.8, 23.8], [90.2, 23.8]]
   });
   assert.equal(resolveOrderMarketForPoint(overlap, "food", 23.5, 90.5).reason, "service_area_ambiguous");
+});
+
+test("driver GPS presence must be server-stamped for the exact Ride market", () => {
+  const ride = { countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core", vehicleType: "bike" };
+  const presence = {
+    countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-core",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry"
+  };
+  assert.equal(isPresenceInRideMarket(presence, ride), true);
+  assert.equal(isPresenceInRideMarket({ ...presence, serviceAreaId: "chattogram" }, ride), false);
+  assert.equal(isPresenceInRideMarket({ ...presence, countryCode: "US" }, ride), false);
+  assert.equal(isPresenceInRideMarket({ ...presence, marketMetadataSource: "client" }, ride), false);
+  assert.equal(isPresenceInRideMarket({ ...presence, serviceKey: "car_ride" }, ride), false);
+  assert.equal(isPresenceInRideMarket(presence, { ...ride, vehicleType: "car" }), false);
 });
