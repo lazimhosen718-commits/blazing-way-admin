@@ -823,11 +823,11 @@ async function buildRideRoute(){
  currentRoute={pickup,destination,distanceKm,geometry:route.geometry};
  document.getElementById("distance").value=distanceKm+" কিমি";
  status.textContent="✅ ম্যাপ অনুযায়ী রাস্তার দূরত্ব: "+distanceKm+" কিমি";
+ await ensureLeaflet();
  const mapBox=document.getElementById("rideRouteMap");mapBox.style.display="block";
  if(!routeMap){routeMap=L.map(mapBox).setView([pickup.lat,pickup.lng],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap contributors"}).addTo(routeMap);}
  if(routeLine)routeLine.remove();
- routeLine=await ensureLeaflet();
- L.geoJSON(route.geometry,{style:{color:"#087443",weight:5}}).addTo(routeMap);
+ routeLine=L.geoJSON(route.geometry,{style:{color:"#087443",weight:5}}).addTo(routeMap);
  routeMap.fitBounds(routeLine.getBounds(),{padding:[20,20]});
  setTimeout(()=>routeMap.invalidateSize(),100);
  return currentRoute;
