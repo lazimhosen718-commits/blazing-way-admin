@@ -487,6 +487,7 @@ function subscribeAdminMarketOrders(collectionName, allowedServiceKeys, onDocs, 
 
 let availableDrivers=[];
 let latestBookingDocs=[];
+let latestCompletedRideDocs=[];
 let latestPaymentDocs=[];
 let latestApplicationDocs=[];
 let latestDepositDocs=[];
@@ -1953,7 +1954,7 @@ function getDriverPaymentData(){
  });
 
  // COMPLETED RIDE EARNINGS
- latestBookingDocs.forEach(item=>{
+ latestCompletedRideDocs.forEach(item=>{
 
   const d=item.data();
 
@@ -2553,7 +2554,7 @@ function loadFinanceRideData(){
   latestApplicationDocs=s.docs;renderPaymentManagement();
  },e=>console.error("Finance driver list:",e));
  stopFinanceBookings=subscribeAdminMarketOrders("rideBookings",["bike_ride","car_ride"],s=>{
-  latestBookingDocs=s.filter(x=>x.data().status==="completed");renderPaymentManagement();
+  latestCompletedRideDocs=s.filter(x=>x.data().status==="completed");renderPaymentManagement();
  },e=>console.error("Finance completed rides:",e));
 }
 
