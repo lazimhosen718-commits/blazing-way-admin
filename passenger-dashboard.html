@@ -414,7 +414,6 @@ Food Delivery ও Ride বুকিং ব্যবহার করতে পা
 <script type="module">
 
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
-import L from "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/+esm";
 
 import {
  getAuth,
@@ -464,6 +463,13 @@ const bookingBtn=document.getElementById("bookingBtn");
 const bookingMessage=document.getElementById("bookingMessage");
 const myBookings=document.getElementById("myBookings");
 
+let L=null;
+async function ensureLeaflet(){
+ if(L)return L;
+ const leaflet=await import("https://cdn.jsdelivr.net/npm/leaflet@1.9.4/+esm");
+ L=leaflet.default;
+ return L;
+}
 let passengerReady=false;
 let unsubscribeBookings=null;
 let currentGps=null;
@@ -475,15 +481,17 @@ let homeGpsAccuracy=null;
 let currentRoute=null;
 let routeMap=null;
 let routeLine=null;
-function ensureHomeGpsMap(){
- if(homeGpsMap)return;
+async function ensureHomeGpsMap(){
+ if(homeGpsMap)return homeGpsMap;
  const box=document.getElementById("homeLiveMap");
- if(!box)return;
+ if(!box)return null;
+ await ensureLeaflet();
  homeGpsMap=L.map(box,{zoomControl:true}).setView([23.8103,90.4125],11);
  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
   maxZoom:19,attribution:"© OpenStreetMap contributors"
  }).addTo(homeGpsMap);
- setTimeout(()=>homeGpsMap.invalidateSize(),150);
+ setTimeout(()=>homeGpsMap&&homeGpsMap.invalidateSize(),150);
+ return homeGpsMap;
 }
 function updateHomeGps(pos){
  currentGps={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy||0};
@@ -496,15 +504,15 @@ function updateHomeGps(pos){
  if(!document.getElementById("pickup").value.trim()){
   document.getElementById("pickup").value=lat.toFixed(6)+", "+lng.toFixed(6);
  }
- ensureHomeGpsMap();
- if(homeGpsMap){
+ ensureHomeGpsMap().then(map=>{
+  if(!map||!L)return;
   const point=[lat,lng];
   if(homeGpsMarker)homeGpsMarker.setLatLng(point);
-  else homeGpsMarker=L.marker(point).addTo(homeGpsMap).bindPopup("আপনার বর্তমান অবস্থান");
+  else homeGpsMarker=L.marker(point).addTo(map).bindPopup("আপনার বর্তমান অবস্থান");
   if(homeGpsAccuracy)homeGpsAccuracy.setLatLng(point).setRadius(Math.max(10,currentGps.accuracy));
-  else homeGpsAccuracy=L.circle(point,{radius:Math.max(10,currentGps.accuracy),color:"#087443",weight:1,fillOpacity:0.08}).addTo(homeGpsMap);
-  homeGpsMap.setView(point,Math.max(homeGpsMap.getZoom(),15));
- }
+  else homeGpsAccuracy=L.circle(point,{radius:Math.max(10,currentGps.accuracy),color:"#087443",weight:1,fillOpacity:0.08}).addTo(map);
+  map.setView(point,Math.max(map.getZoom(),15));
+ }).catch(error=>{console.warn("Passenger GPS map unavailable; coordinates remain available",error);});
 }
 function stopAppGpsWatch(){
  if(gpsWatchId!==null&&navigator.geolocation){
@@ -521,7 +529,7 @@ function requestAppLocation(){
   return;
  }
  status.textContent="📍 আপনার অবস্থানের অনুমতি দিন; GPS চালু করা হচ্ছে...";
- ensureHomeGpsMap();
+ ensureHomeGpsMap().catch(error=>console.warn("Passenger GPS map unavailable",error));
  gpsWatchId=navigator.geolocation.watchPosition(updateHomeGps,err=>{
   gpsRequested=false;
   currentGps=null;
@@ -818,7 +826,8 @@ async function buildRideRoute(){
  const mapBox=document.getElementById("rideRouteMap");mapBox.style.display="block";
  if(!routeMap){routeMap=L.map(mapBox).setView([pickup.lat,pickup.lng],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap contributors"}).addTo(routeMap);}
  if(routeLine)routeLine.remove();
- routeLine=L.geoJSON(route.geometry,{style:{color:"#087443",weight:5}}).addTo(routeMap);
+ routeLine=await ensureLeaflet();
+ L.geoJSON(route.geometry,{style:{color:"#087443",weight:5}}).addTo(routeMap);
  routeMap.fitBounds(routeLine.getBounds(),{padding:[20,20]});
  setTimeout(()=>routeMap.invalidateSize(),100);
  return currentRoute;
