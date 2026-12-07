@@ -2471,7 +2471,8 @@ function loadFoodDeliveryAdmin({food=false,foodRider=false,finance=false}={}){
    $("foodOrderCount").textContent="মোট: "+s.length+" | চলমান: "+pending;renderFoodOrders();
   },e=>{$("foodOrders").textContent="Food Order load হয়নি: "+(e.code||e.message);},foodRider&&!food?"deliveryServiceKey":"serviceKey");
  }
- if(finance){
+ // Wallet and ledger collections have no trusted market scope yet; keep these listeners Super Admin-only.
+  if(finance&&currentIsSuperAdmin){
   stopMerchantWallets=onSnapshot(collection(db,"merchantWallets"),s=>{
    latestMerchantWalletDocs=s.docs;renderFoodWalletReport();
   },e=>console.error("Merchant wallets:",e));
