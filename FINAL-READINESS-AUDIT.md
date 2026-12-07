@@ -307,7 +307,7 @@ Implemented on the Draft security branch:
 Validation for code head `079e6391ad731229e080d66382c504944a882352`:
 - Firestore Rules Emulator: **75/75 tests passed, 0 failed** — [run 47851846043](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47851846043).
 - Cloud Functions syntax, unit tests, and real Auth + Firestore + Functions Emulator integration: **PASS**, including all four GPS application types, out-of-area rejection, scoped Merchant review, wrong-role denial, Super Admin review, and legacy Driver GPS market refresh — [run 47851846088](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47851846088).
-- Admin Dashboard JavaScript validation: **PASS** — [run 47851846066](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846066).
+- Admin Dashboard JavaScript validation: **PASS** — [run 47851846066](https://github.com/lazimhosen718-commits/blazing-way-admin/actions/runs/47851846066).
 - Root and Functions dependency audits: **0 vulnerabilities** — [run 47851846084](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846084).
 - Admin Browser E2E is still running; do not count it as passed until its workflow completes — [run 47851846074](https://github.com/lazimhosen-commits/blazing-way-admin/actions/runs/47851846074).
 
