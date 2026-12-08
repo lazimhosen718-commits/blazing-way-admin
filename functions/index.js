@@ -165,7 +165,7 @@ exports.dispatchRideRequest = onCall(async (request) => {
   if (!selected.length) return {
     success: true, offersSent: 0,
     message: hasPickupGps
-      ? "নির্ধারিত Search Radius-এর মধ্যে কোনো সক্রিয় উপযুক্ত Driver পাওয়া যায়নি।"
+      ? "২০০ কিমির মধ্যে কোনো সক্রিয় ও অনুমোদিত উপযুক্ত Driver পাওয়া যায়নি।"
       : "সাম্প্রতিক GPS-সহ কোনো উপযুক্ত Online Driver পাওয়া যায়নি।"
   };
 
@@ -326,6 +326,12 @@ exports.acceptRideOffer = onCall(async (request) => {
       throw new HttpsError("deadline-exceeded", "Driver offer 30 seconds expired.");
     }
     const ride = rideSnap.data();
+    const offer = offerSnap.data();
+    if (offer.rideId !== rideId || offer.driverId !== driverId ||
+        offer.vehicleType !== ride.vehicleType ||
+        driverSnap.data().vehicleType !== ride.vehicleType) {
+      throw new HttpsError("permission-denied", "এই গাড়ির ধরন বা Driver-এর জন্য Offer বৈধ নয়।");
+    }
     if (ride.status !== "pending" || ride.driverId) throw new HttpsError("already-exists", "অন্য Driver ইতিমধ্যে Ride গ্রহণ করেছেন।");
     tx.update(rideRef, {
       driverId, driverName: driverSnap.data().fullName || "Driver",
