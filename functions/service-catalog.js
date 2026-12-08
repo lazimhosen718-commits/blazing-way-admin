@@ -1,7 +1,7 @@
 "use strict";
 
-// Canonical identifiers shared by Admin scopes and the Country Service Registry.
-// Keep these stable: persisted Admin scopes and order documents refer to them.
+// Canonical market service identifiers. Country Registry controls market
+// activation; ROLE_SERVICE_KEYS controls each Admin's global service boundary.
 const COUNTRY_SERVICE_KEYS = Object.freeze([
   "bike_ride",
   "car_ride",
@@ -16,7 +16,8 @@ const COUNTRY_SERVICE_KEYS = Object.freeze([
   "system"
 ]);
 
-// A division role may be narrowed by an Admin scope, never widened.
+// Each Service Admin receives its fixed service set globally across countries.
+// Country and area metadata never narrows or expands these role permissions.
 const ROLE_SERVICE_KEYS = Object.freeze({
   ride: ["bike_ride", "car_ride"],
   food: ["food"],
