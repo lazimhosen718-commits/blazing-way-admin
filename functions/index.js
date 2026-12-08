@@ -1166,8 +1166,10 @@ exports.changeServiceAdminRole = onCall(async (request) => {
 
 
 /**
- * ADMIN CONTROL: Super Admin assigns explicit country/service/area scope.
- * Scope is stored only; order/query enforcement is a separate launch gate.
+ * ADMIN CONTROL: Service Admin access is global by role, never country/area-bound.
+ * Legacy per-country scope fields are removed so old assignments cannot restrict
+ * or accidentally widen permissions. Country Registry independently gates
+ * which services are active in each market.
  */
 exports.setServiceAdminAccessScope = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
@@ -1175,35 +1177,34 @@ exports.setServiceAdminAccessScope = onCall(async (request) => {
   if (!uid || uid === actorUid || uid.includes("/")) {
     throw new HttpsError("invalid-argument", "সঠিক Service Admin UID দিন।");
   }
-
   const adminRef = db.collection("adminAccounts").doc(uid);
   const adminSnap = await adminRef.get();
   if (!adminSnap.exists) throw new HttpsError("not-found", "Admin account পাওয়া যায়নি।");
   const admin = adminSnap.data();
   if (admin.status !== "active" || !ADMIN_ROLES.includes(admin.role)) {
-    throw new HttpsError("failed-precondition", "শুধু সক্রিয় Service Admin-এর Scope নির্ধারণ করা যাবে।");
+    throw new HttpsError("failed-precondition", "শুধু সক্রিয় Service Admin-এর Global Role Access নির্ধারণ করা যাবে।");
   }
-
-  const normalized = normalizeAdminAccessScope(admin.role, request.data?.accessScope);
-  if (!normalized.valid) {
-    throw new HttpsError("invalid-argument", "Access Scope সঠিক নয়: " + normalized.reason);
-  }
+  const { ROLE_SERVICE_KEYS } = require("./service-catalog");
+  const serviceKeys = ROLE_SERVICE_KEYS[admin.role];
+  if (!serviceKeys) throw new HttpsError("failed-precondition", "Admin Role সঠিক নয়।");
 
   await adminRef.update({
-    accessScope: normalized.accessScope,
+    accessScope: FieldValue.delete(),
     scopeUpdatedBy: actorUid,
-    scopeUpdatedAt: FieldValue.serverTimestamp()
+    scopeUpdatedAt: FieldValue.serverTimestamp(),
+    accessPolicy: "global_service_role"
   });
   await db.collection("adminAuditLogs").add({
-    actorUid,
-    targetUid: uid,
-    action: "admin_access_scope_updated",
-    role: admin.role,
-    accessScope: normalized.accessScope,
+    actorUid, targetUid: uid, action: "admin_global_service_access_confirmed",
+    role: admin.role, serviceKeys,
+    removedLegacyCountryAreaScope: true,
     createdAt: FieldValue.serverTimestamp()
   });
-  return { success: true, uid, role: admin.role, accessScope: normalized.accessScope,
-    enforcementStatus: "stored_only_not_yet_enforced" };
+  return {
+    success: true, uid, role: admin.role,
+    accessPolicy: "global_service_role", serviceKeys,
+    countryRestriction: false, areaRestriction: false
+  };
 });
 
 exports.disableServiceAdmin = onCall(async (request) => {
