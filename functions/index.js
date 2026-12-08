@@ -37,6 +37,28 @@ function money(value) {
  * RIDE COMMISSION SETTINGS: only Super Admin can change the Bike and Car rates.
  * Rates are stored as fractions (1% = 0.01); the server reads them at settlement.
  */
+/**
+ * Unified Rider service visibility. Only Super Admin may enable Food/Parcel.
+ * Missing settings fail closed; rider clients may read the public toggle document.
+ */
+exports.updateRiderServiceAvailability = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const input = request.data || {};
+  const settings = {
+    foodEnabled: input.foodEnabled === true,
+    parcelEnabled: input.parcelEnabled === true,
+    updatedBy: actorUid,
+    updatedAt: FieldValue.serverTimestamp()
+  };
+  await db.collection("platformSettings").doc("riderServices").set(settings, { merge: true });
+  await db.collection("adminAuditLogs").add({
+    actorUid, action: "rider_service_availability_updated",
+    values: { foodEnabled: settings.foodEnabled, parcelEnabled: settings.parcelEnabled },
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, foodEnabled: settings.foodEnabled, parcelEnabled: settings.parcelEnabled };
+});
+
 exports.updateRideCommissionRates = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const bike = Number(request.data?.bike);
