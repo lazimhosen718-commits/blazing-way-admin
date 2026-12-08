@@ -456,10 +456,9 @@ $("saveRiderServiceSettings").onclick=async()=>{
  button.disabled=true;
  $("riderServiceSettingsMessage").textContent="সংরক্ষণ হচ্ছে...";
  try{
-  await httpsCallable(functions,"updateRiderServiceAvailability")({
-   foodEnabled:$("riderFoodEnabled").checked,
-   parcelEnabled:$("riderParcelEnabled").checked
-  });
+  const values={foodEnabled:$("riderFoodEnabled").checked,parcelEnabled:$("riderParcelEnabled").checked,updatedBy:auth.currentUser.uid,updatedAt:serverTimestamp()};
+  await setDoc(doc(db,"platformSettings","riderServices"),values,{merge:true});
+  await addDoc(collection(db,"adminAuditLogs"),{actorUid:auth.currentUser.uid,action:"rider_service_availability_updated",values:{foodEnabled:values.foodEnabled,parcelEnabled:values.parcelEnabled},createdAt:serverTimestamp()});
   $("riderServiceSettingsMessage").textContent="সেটিংস সংরক্ষিত হয়েছে। Rider App-এ পরিবর্তন কার্যকর হবে।";
  }catch(error){
   console.error(error);
