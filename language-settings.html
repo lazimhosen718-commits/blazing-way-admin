@@ -8,7 +8,7 @@
 <label for="country">Country / দেশ</label><select id="country"></select>
 <label for="currency">Currency / মুদ্রা</label><select id="currency"></select>
 <button id="save">Settings Save করুন</button><p id="status" class="status" aria-live="polite">আপনার অ্যাকাউন্টে সংরক্ষণের জন্য Login থাকতে হবে।</p></div>
-<div class="card"><h2>বিশ্বব্যাপী ব্যবহারের নীতি</h2><p class="muted">BLAZING-WAY-এর লক্ষ্য বহু দেশ ও বহু ভাষায় চালু হওয়া। প্রতিটি দেশের জন্য স্থানীয় মুদ্রা, ফোন নম্বরের country code, ঠিকানা বিন্যাস, সময় অঞ্চল, তারিখ-সময়, সেবা চালু/বন্ধ, পেমেন্ট পদ্ধতি ও প্রযোজ্য আইন আলাদা Country Configuration দিয়ে নিয়ন্ত্রণ করতে হবে।</p><div class="warning">এটি Global Settings-এর প্রথম UI Prototype। এখানে ভাষা/দেশ বেছে Demo হিসেবে সংরক্ষণ করা যায়; এখনো সব ভাষার অনুবাদ, সব দেশের Country Pack, মুদ্রা রূপান্তর বা Production localization backend সংযুক্ত হয়নি। প্রতিটি ভাষার পূর্ণ অনুবাদ যাচাই করে ধাপে ধাপে যোগ করতে হবে।</div></div>
+<div class="card"><h2>বিশ্বব্যাপী ব্যবহারের নীতি</h2><p class="muted">BLAZING-WAY-এর লক্ষ্য বহু দেশ ও বহু ভাষায় চালু হওয়া। প্রতিটি দেশের জন্য স্থানীয় মুদ্রা, ফোন নম্বরের country code, ঠিকানা বিন্যাস, সময় অঞ্চল, তারিখ-সময়, সেবা চালু/বন্ধ, পেমেন্ট পদ্ধতি ও প্রযোজ্য আইন আলাদা Country Configuration দিয়ে নিয়ন্ত্রণ করতে হবে।</p><div id="superAdminOnlyNotice" class="warning" hidden>এটি Global Settings-এর প্রথম UI Prototype। এখানে ভাষা/দেশ বেছে Demo হিসেবে সংরক্ষণ করা যায়; এখনো সব ভাষার অনুবাদ, সব দেশের Country Pack, মুদ্রা রূপান্তর বা Production localization backend সংযুক্ত হয়নি। প্রতিটি ভাষার পূর্ণ অনুবাদ যাচাই করে ধাপে ধাপে যোগ করতে হবে।</div></div>
 <a class="back" href="passenger-dashboard.html">← Customer App</a><a class="back" href="unified-rider.html">← Unified Rider App</a>
 </main><script>
 const langs=[
@@ -31,10 +31,14 @@ import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/12.0.0
 import{getFirestore,doc,getDoc,setDoc,serverTimestamp}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 const app=initializeApp({apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",authDomain:"blazing-way.firebaseapp.com",projectId:"blazing-way",storageBucket:"blazing-way.firebasestorage.app",messagingSenderId:"100523779075",appId:"1:100523779075:web:732df54a1b0565f02e1a36"});
 const auth=getAuth(app),db=getFirestore(app),scope=new URLSearchParams(location.search).get("app")==="rider"?"rider":"customer";
+const SUPER_ADMIN_UID="fINwRzYnqVUy6to1ZBvHzvACyqm1";
+$("superAdminOnlyNotice").hidden=true;
 let currentUser=null;
 const prefRef=uid=>doc(db,"userPreferences",uid,"apps",scope);
 onAuthStateChanged(auth,async user=>{
  currentUser=user||null;
+ // Development/readiness notice is visible only to the designated Super Admin account.
+ $("superAdminOnlyNotice").hidden=!(user&&user.uid===SUPER_ADMIN_UID);
  if(!user){$("status").textContent="Login নেই: Settings এই ডিভাইসে থাকবে; অ্যাকাউন্টে sync করতে Login করুন।";return;}
  try{
   const snap=await getDoc(prefRef(user.uid));
