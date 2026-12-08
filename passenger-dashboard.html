@@ -235,7 +235,7 @@ button{border-radius:14px}
 <div class="card" id="accountPanel">
 <h2>স্বাগতম!</h2>
 <p id="passengerName">তথ্য লোড হচ্ছে...</p>
-<p id="passengerEmail"></p>
+
 <div id="gpsStatus" class="notice" style="margin:12px 0">📍 আপনার বর্তমান অবস্থান নেওয়ার জন্য GPS অনুমতি চাওয়া হবে...</div>
 <button type="button" id="gpsRetryBtn" style="background:#087443">📍 GPS আবার চালু করুন</button>
 <button class="logout" id="logoutBtn">Logout</button>
@@ -1122,7 +1122,7 @@ onAuthStateChanged(auth,async(user)=>{
   document.getElementById("foodPhone").value=profile.phone||"";
 
   nameBox.textContent="নাম: "+profile.fullName;
-  emailBox.textContent="Gmail: "+profile.email;
+  emailBox.textContent="";
 
   passengerReady=true;
   bookingBtn.disabled=false;
