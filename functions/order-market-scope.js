@@ -1,40 +1,27 @@
 "use strict";
 
 const { getCountryServiceDecision } = require("./country-registry");
-const { getAdminScopeDecision, normalizeAdminAccessScope } = require("./admin-scope");
+const { getAdminScopeDecision, ROLE_SERVICE_KEYS } = require("./admin-scope");
 
 /**
- * Checks whether an order carries complete server-stamped market metadata and
- * is visible to the supplied Service Admin. Legacy/unverified orders fail closed.
- * Super Admin bypass is intentionally handled by the trusted caller.
+ * Country Registry validates that the order's market/service/area is active.
+ * Admin authorization is global by service role only, never by country/area.
+ * Super Admin bypass is handled by the trusted caller.
  */
 function getOrderAdminScopeDecision(order, admin, registry) {
   const deny = (reason) => ({ allowed: false, reason });
-  if (!order || typeof order !== "object" || Array.isArray(order)) {
-    return deny("order_invalid");
-  }
+  if (!order || typeof order !== "object" || Array.isArray(order)) return deny("order_invalid");
   if (order.marketMetadataVersion !== 1 ||
       order.marketMetadataSource !== "server_registry" ||
-      !order.marketMetadataResolvedAt) {
-    return deny("order_market_metadata_unverified");
-  }
+      !order.marketMetadataResolvedAt) return deny("order_market_metadata_unverified");
 
   const market = getCountryServiceDecision(
-    registry,
-    order.countryCode,
-    order.serviceKey,
-    order.serviceAreaId,
-    order.currencyCode
+    registry, order.countryCode, order.serviceKey, order.serviceAreaId, order.currencyCode
   );
   if (!market.allowed) return deny("order_market_" + market.reason);
 
-  const scope = getAdminScopeDecision(
-    admin,
-    order.countryCode,
-    order.serviceKey,
-    order.serviceAreaId
-  );
-  if (!scope.allowed) return deny("admin_" + scope.reason);
+  const service = getAdminScopeDecision(admin, order.countryCode, order.serviceKey);
+  if (!service.allowed) return deny("admin_" + service.reason);
 
   return {
     allowed: true,
@@ -42,41 +29,23 @@ function getOrderAdminScopeDecision(order, admin, registry) {
     countryCode: market.countryCode,
     serviceKey: market.serviceKey,
     serviceAreaId: market.serviceAreaId,
-    currencyCode: market.currencyCode
+    currencyCode: market.currencyCode,
+    adminAccess: "global_service_role"
   };
 }
 
 /**
- * The exact Firestore equality filters required before reading an order set.
- * The caller must issue one query per explicit country/service/area tuple;
- * never fetch a whole collection and filter only in the browser.
+ * Query plan for global service-role dashboards. Callers must still constrain
+ * queries by canonical service key and paginate; country/area filters are
+ * optional market filters, not Admin authorization boundaries.
  */
 function buildAdminOrderQueryScopes(admin) {
-  if (!admin || admin.status !== "active" || !admin.accessScope) {
-    return { allowed: false, reason: "scope_not_configured", queries: [] };
+  if (!admin || admin.status !== "active") {
+    return { allowed: false, reason: "admin_inactive", serviceKeys: [] };
   }
-  const normalized = normalizeAdminAccessScope(admin.role, admin.accessScope);
-  if (!normalized.valid) return { allowed: false, reason: normalized.reason, queries: [] };
-  const { countryCodes, serviceKeys, serviceAreas } = normalized.accessScope;
-  if (!Array.isArray(countryCodes) || !Array.isArray(serviceKeys) ||
-      !serviceAreas || typeof serviceAreas !== "object" || Array.isArray(serviceAreas)) {
-    return { allowed: false, reason: "scope_invalid", queries: [] };
-  }
-  const queries = [];
-  for (const countryCode of countryCodes) {
-    const areas = serviceAreas[countryCode];
-    if (!Array.isArray(areas) || !areas.length) {
-      return { allowed: false, reason: "service_areas_invalid", queries: [] };
-    }
-    for (const serviceKey of serviceKeys) {
-      for (const serviceAreaId of areas) {
-        const decision = getAdminScopeDecision(admin, countryCode, serviceKey, serviceAreaId);
-        if (decision.allowed) queries.push({ countryCode, serviceKey, serviceAreaId });
-      }
-    }
-  }
-  if (!queries.length) return { allowed: false, reason: "scope_has_no_valid_queries", queries: [] };
-  return { allowed: true, queries };
+  const services = ROLE_SERVICE_KEYS[admin.role];
+  if (!services) return { allowed: false, reason: "admin_role_invalid", serviceKeys: [] };
+  return { allowed: true, serviceKeys: [...services], global: true };
 }
 
 module.exports = { getOrderAdminScopeDecision, buildAdminOrderQueryScopes };
