@@ -17,8 +17,7 @@ import android.net.http.SslError;
 
 public class MainActivity extends Activity {
     private static final String TRUSTED_HOST = "lazimhosen718-commits.github.io";
-    private static final String START_URL =
-        "https://lazimhosen718-commits.github.io/blazing-way-admin/customer-app.html?appbuild=20261208b";
+    private static final String START_URL = BuildConfig.START_URL;
     private static final int LOCATION_REQUEST = 71;
 
     private WebView webView;
@@ -47,7 +46,6 @@ public class MainActivity extends Activity {
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
-        // Always fetch the current hosted customer UI instead of reusing stale WebView cache.
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         webView.clearCache(true);
         settings.setDomStorageEnabled(true);
@@ -62,11 +60,9 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !isTrustedHttpsUrl(request.getUrl().toString());
             }
-
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 return !isTrustedHttpsUrl(url);
             }
-
             @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 handler.cancel();
             }
