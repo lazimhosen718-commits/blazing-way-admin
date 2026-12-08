@@ -725,7 +725,8 @@ service cloud.firestore {
       // Commission and private settings remain Super Admin-only.
       allow read: if isSuperAdmin() || settingId == 'riderServices'
         || (signedIn() && settingId == 'rideOperations');
-      allow create, update, delete: if false;
+      allow create, update: if isSuperAdmin() && settingId == 'riderServices';
+      allow delete: if false;
     }
 
 
