@@ -908,6 +908,51 @@ exports.saveFoodMenuItem = onCall(async (request) => {
  * Prices and merchant ownership are read from Firestore in the transaction.
  * The order is pending; no service charge is marked as paid here.
  */
+/** Customer submits a GPS-verified emergency shopping/delivery request. */
+exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
+  const uid = requireUser(request);
+  const input = request.data || {};
+  const serviceType = String(input.serviceType || "").trim();
+  const items = String(input.items || "").trim();
+  const deliveryAddress = String(input.deliveryAddress || "").trim();
+  const customerPhone = String(input.customerPhone || "").trim();
+  const pickupLat = Number(input.pickupLat);
+  const pickupLng = Number(input.pickupLng);
+  const notes = String(input.notes || "").trim();
+  if (!["Medicine", "Grocery", "Emergency Essentials"].includes(serviceType)
+      || items.length < 2 || items.length > 2000
+      || deliveryAddress.length < 4 || deliveryAddress.length > 500
+      || !/^01[3-9][0-9]{8}$/.test(customerPhone)
+      || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
+      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180) {
+    throw new HttpsError("invalid-argument", "GPS, পণ্যের বিবরণ, ঠিকানা ও সঠিক মোবাইল নম্বর দিন।");
+  }
+  const customerRef = db.collection("passengerProfiles").doc(uid);
+  const customerSnap = await customerRef.get();
+  if (!customerSnap.exists || customerSnap.data().role !== "passenger") {
+    throw new HttpsError("permission-denied", "Customer অ্যাকাউন্ট প্রয়োজন।");
+  }
+  const orderRef = db.collection("emergencyDeliveryOrders").doc();
+  await orderRef.create({
+    customerId: uid,
+    customerName: String(customerSnap.data().fullName || ""),
+    customerPhone,
+    serviceType,
+    items,
+    deliveryAddress,
+    pickupLat,
+    pickupLng,
+    notes: notes.slice(0, 500),
+    status: "pending",
+    assignedRiderId: null,
+    dispatchMode: "pending_nearest_eligible_rider",
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, orderId: orderRef.id, status: "pending",
+    message: "জরুরি অর্ডার জমা হয়েছে। Rider Dispatch সংযোগ এখনো সক্রিয় না থাকলে Admin-এর মাধ্যমে বরাদ্দ করতে হবে।" };
+});
+
 exports.placeFoodOrder = onCall(async (request) => {
   const uid = requireUser(request);
   const merchantId = String(request.data?.merchantId || "").trim();
