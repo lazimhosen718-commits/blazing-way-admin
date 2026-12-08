@@ -56,15 +56,15 @@ async function getFreshEmergencyGps(){
 async function fillEmergencyAddressFromGps(){
  const status=document.getElementById("gpsAddressStatus"),field=document.getElementById("address");
  status.textContent="📍 বর্তমান GPS যাচাই করে ঠিকানা খোঁজা হচ্ছে...";
+ try{await getFreshEmergencyGps();}
+ catch(e){emergencyGps=null;status.textContent=e.message||"GPS পাওয়া যায়নি। Location চালু করে আবার চেষ্টা করুন।";return;}
  try{
-  await getFreshEmergencyGps();
   const res=await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+emergencyGps.lat+"&lon="+emergencyGps.lng+"&zoom=18&addressdetails=1",{headers:{"Accept":"application/json"}});
-  if(!res.ok)throw Error("ঠিকানা পাওয়া যায়নি");
+  if(!res.ok)throw Error("ঠিকানা lookup unavailable");
   const data=await res.json(),a=data.address||{},parts=[a.house_number,a.road||a.pedestrian,a.neighbourhood||a.suburb||a.village||a.town||a.city||a.county,a.state].filter(Boolean),label=parts.join(", ")||data.display_name;
-  if(!label)throw Error("ঠিকানা পাওয়া যায়নি");
-  if(!field.value.trim())field.value=label;
-  status.textContent="✅ GPS থেকে বর্তমান ঠিকানা বসানো হয়েছে।";
- }catch(e){emergencyGps=null;status.textContent=e.message||"GPS ঠিকানা পাওয়া যায়নি। Location চালু করে আবার চেষ্টা করুন।";throw e;}
+  if(label&&!field.value.trim())field.value=label;
+  status.textContent=label?"✅ GPS থেকে বর্তমান ঠিকানা বসানো হয়েছে।":"GPS পাওয়া গেছে। Delivery ঠিকানা লিখুন।";
+ }catch(e){status.textContent="GPS পাওয়া গেছে। জায়গার নাম/ঠিকানা লিখুন; বর্তমান GPS অবস্থান ব্যবহার হবে।";}
 }
 document.getElementById("gpsAddressBtn").addEventListener("click",fillEmergencyAddressFromGps);
 fillEmergencyAddressFromGps();
