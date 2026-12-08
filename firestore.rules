@@ -721,12 +721,38 @@ service cloud.firestore {
     }
 
     match /emergencyDeliveryOrders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','notes','status','assignedRiderId','createdAt','updatedAt'])
+        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','notes','status','assignedRiderId','createdAt','updatedAt'])
+        && request.resource.data.customerId == request.auth.uid
+        && exists(/databases/$(database)/documents/passengerProfiles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/passengerProfiles/$(request.auth.uid)).data.role == 'passenger'
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() >= 2
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.matches('^01[3-9][0-9]{8}$')
+        && request.resource.data.serviceType in ['Medicine','Grocery','Emergency Essentials']
+        && request.resource.data.items is string
+        && request.resource.data.items.size() >= 2
+        && request.resource.data.items.size() <= 2000
+        && request.resource.data.deliveryAddress is string
+        && request.resource.data.deliveryAddress.size() >= 4
+        && request.resource.data.deliveryAddress.size() <= 500
+        && request.resource.data.pickupLat is number
+        && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
+        && request.resource.data.pickupLng is number
+        && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
+        && request.resource.data.notes is string
+        && request.resource.data.notes.size() <= 500
+        && request.resource.data.status == 'pending'
+        && request.resource.data.assignedRiderId == null
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
       allow read: if isSuperAdmin() || isParcelAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid
             && isApprovedParcelRider(request.auth.uid));
-      // Trusted callable creates requests; client writes are denied.
-      allow create, update, delete: if false;
+      allow update, delete: if false;
     }
 
     match /platformSettings/{settingId} {
