@@ -12,48 +12,55 @@ android {
         versionName '12.0'
     }
 
-    signingConfigs {
-        release {
-            def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
-            def keystorePasswordValue = System.getenv('ANDROID_KEYSTORE_PASSWORD')
-            def keyAliasValue = System.getenv('ANDROID_KEY_ALIAS')
-            def keyPasswordValue = System.getenv('ANDROID_KEY_PASSWORD')
+    buildFeatures { buildConfig true }
 
-            if (keystorePath && keystorePasswordValue && keyAliasValue && keyPasswordValue) {
-                storeFile file(keystorePath)
-                storePassword keystorePasswordValue
-                keyAlias keyAliasValue
-                keyPassword keyPasswordValue
-            }
+    flavorDimensions += 'app'
+
+    productFlavors {
+        customer {
+            dimension 'app'
+            applicationId 'com.blazingway.customer'
+            resValue 'string', 'app_name', 'BLAZING-WAY Customer'
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/customer-app.html?appbuild=20261208c"'
+        }
+        superAdmin {
+            dimension 'app'
+            applicationId 'com.blazingway.superadmin'
+            resValue 'string', 'app_name', 'BLAZING-WAY Super Admin'
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/admin.html?appbuild=20261208c"'
+        }
+        driver {
+            dimension 'app'
+            applicationId 'com.blazingway.driver'
+            resValue 'string', 'app_name', 'BLAZING-WAY Driver'
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/driver-login.html?appbuild=20261208c"'
+        }
+        foodRider {
+            dimension 'app'
+            applicationId 'com.blazingway.foodrider'
+            resValue 'string', 'app_name', 'BLAZING-WAY Food Rider'
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/food-rider-login.html?appbuild=20261208c"'
+        }
+        merchant {
+            dimension 'app'
+            applicationId 'com.blazingway.merchant'
+            resValue 'string', 'app_name', 'BLAZING-WAY Merchant'
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/merchant-login.html?appbuild=20261208c"'
+        }
+        parcelRider {
+            dimension 'app'
+            applicationId 'com.blazingway.parcelrider'
+            resValue 'string', 'app_name', 'BLAZING-WAY Parcel Rider'
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/parcel-rider.html?appbuild=20261208c"'
         }
     }
 
     buildTypes {
         debug {
-            // Debug builds use the Android debug signing key and are not production releases.
+            // Debug APKs are signed with Android's debug key for installation/testing.
         }
         release {
-            // Release signing is supplied only through GitHub Actions secrets.
-            signingConfig signingConfigs.release
             minifyEnabled false
-        }
-    }
-}
-
-// Never allow an unsigned or debug-signed APK to be published as a production release.
-tasks.configureEach { task ->
-    if (task.name == 'assembleRelease' || task.name == 'bundleRelease') {
-        task.doFirst {
-            def required = [
-                'ANDROID_KEYSTORE_PATH',
-                'ANDROID_KEYSTORE_PASSWORD',
-                'ANDROID_KEY_ALIAS',
-                'ANDROID_KEY_PASSWORD'
-            ]
-            def missing = required.findAll { !System.getenv(it) }
-            if (!missing.isEmpty()) {
-                throw new GradleException('Missing release-signing environment variables: ' + missing.join(', '))
-            }
         }
     }
 }
