@@ -489,6 +489,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Food Rider GPS is private: only the rider and Food Admin may read it.
+    // All writes go through the authenticated Cloud Function endpoint.
+    match /foodRiderPresence/{riderId} {
+      allow read: if isFoodAdmin() || isFoodRiderAdmin()
+        || (signedIn() && request.auth.uid == riderId);
+      allow create, update, delete: if false;
+    }
+
     match /foodRiderProfiles/{riderId} {
       allow read: if isFoodAdmin() || isFoodRiderAdmin() || (signedIn() && request.auth.uid == riderId);
 
