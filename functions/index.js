@@ -9,6 +9,7 @@ const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
+const { rankGpsCandidates } = require("./gps-dispatch");
 
 initializeApp();
 const db = getFirestore();
@@ -135,8 +136,9 @@ exports.dispatchRideRequest = onCall(async (request) => {
   if (ride.status !== "pending" || ride.driverId) throw new HttpsError("failed-precondition", "Ride আর Dispatch করা যাবে না।");
 
   const settings = settingsSnap.exists ? settingsSnap.data() : {};
-  const radiusKm = Math.max(1, Math.min(50, Number(settings.driverSearchRadiusKm ?? 5)));
+  const radiusKm = 200; // Fixed GPS dispatch limit: no service-area restriction.
   const hasPickupGps = Number.isFinite(ride.pickupLat) && Number.isFinite(ride.pickupLng);
+  if (!hasPickupGps) throw new HttpsError("failed-precondition", "Pickup GPS ছাড়া নিকটতম Driver নির্ধারণ করা যাবে না।");
   const presenceSnap = await db.collection("driverPresence").where("online", "==", true).get();
   const eligible = [];
   for (const presence of presenceSnap.docs) {
@@ -155,16 +157,15 @@ exports.dispatchRideRequest = onCall(async (request) => {
     if (hasPickupGps && distanceKm > radiusKm) continue;
     eligible.push({ driverId, driverName: profile.fullName || "Driver", distanceKm });
   }
-  eligible.sort((a,b) => {
-    if (a.distanceKm === null) return 0;
-    if (b.distanceKm === null) return 0;
-    return a.distanceKm - b.distanceKm;
-  });
-  const selected = eligible.slice(0, 5);
+  const selected = rankGpsCandidates(
+    { lat: ride.pickupLat, lng: ride.pickupLng },
+    eligible,
+    radiusKm
+  ).slice(0, 1); // Offer to the single nearest GPS-verified eligible driver first.
   if (!selected.length) return {
     success: true, offersSent: 0,
     message: hasPickupGps
-      ? "নির্ধারিত Search Radius-এর মধ্যে কোনো সক্রিয় উপযুক্ত Driver পাওয়া যায়নি।"
+      ? "২০০ কিমির মধ্যে কোনো সক্রিয় ও অনুমোদিত উপযুক্ত Driver পাওয়া যায়নি।"
       : "সাম্প্রতিক GPS-সহ কোনো উপযুক্ত Online Driver পাওয়া যায়নি।"
   };
 
@@ -185,6 +186,7 @@ exports.dispatchRideRequest = onCall(async (request) => {
     dispatchStartedAt: FieldValue.serverTimestamp(),
     dispatchOfferCount: selected.length,
     dispatchRadiusKm: radiusKm,
+    dispatchWave: 1,
     dispatchMode: hasPickupGps ? "nearest_gps" : "gps_unavailable_fallback"
   });
   await batch.commit();
@@ -215,7 +217,7 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
 
     const settingsSnap = await db.collection("platformSettings").doc("rideOperations").get();
     const settings = settingsSnap.exists ? settingsSnap.data() : {};
-    const timeoutSeconds = Math.max(30, Math.min(180, Number(settings.requestTimeoutSeconds ?? 30)));
+    const timeoutSeconds = 30; // Move to the next nearest driver after 30 seconds.
     const startedAt = ride.dispatchStartedAt.toMillis();
     if (Date.now() - startedAt < timeoutSeconds * 1000) continue;
 
@@ -238,7 +240,12 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
 
     const oldOffersSnap = await db.collection("rideOffers").where("rideId", "==", rideDoc.id).get();
     const alreadyOffered = new Set(oldOffersSnap.docs.map(doc => doc.data().driverId));
-    const radiusKm = Math.max(1, Math.min(50, Number(settings.driverSearchRadiusKm ?? 5)));
+    const expireBatch = db.batch();
+    for (const oldOffer of oldOffersSnap.docs) {
+      if (oldOffer.data().status === "pending") expireBatch.update(oldOffer.ref, { status: "expired", expiredAt: FieldValue.serverTimestamp() });
+    }
+    await expireBatch.commit();
+    const radiusKm = 200; // Fixed GPS dispatch limit: no service-area restriction.
     const hasPickupGps = Number.isFinite(ride.pickupLat) && Number.isFinite(ride.pickupLng);
     const presenceSnap = await db.collection("driverPresence").where("online", "==", true).get();
     const candidates = [];
@@ -261,12 +268,11 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
       candidates.push({driverId, distanceKm});
     }
 
-    candidates.sort((a,b) => {
-      if (a.distanceKm === null) return 0;
-      if (b.distanceKm === null) return 0;
-      return a.distanceKm - b.distanceKm;
-    });
-    const nextWave = candidates.slice(0, 5);
+    const nextWave = rankGpsCandidates(
+      { lat: ride.pickupLat, lng: ride.pickupLng },
+      candidates,
+      radiusKm
+    ).slice(0, 1); // One nearest GPS-verified driver per offer wave.
 
     if (!nextWave.length) {
       await rideRef.update({
@@ -313,7 +319,18 @@ exports.acceptRideOffer = onCall(async (request) => {
   await db.runTransaction(async tx => {
     const [rideSnap, offerSnap] = await Promise.all([tx.get(rideRef), tx.get(offerRef)]);
     if (!rideSnap.exists || !offerSnap.exists || offerSnap.data().status !== "pending") throw new HttpsError("not-found", "Ride Offer আর পাওয়া যাচ্ছে না।");
+    const offeredAt = offerSnap.data().createdAt?.toMillis ? offerSnap.data().createdAt.toMillis() : 0;
+    if (!offeredAt || Date.now() - offeredAt >= 30000) {
+      tx.update(offerRef, { status: "expired", expiredAt: FieldValue.serverTimestamp() });
+      throw new HttpsError("deadline-exceeded", "Driver offer 30 seconds expired.");
+    }
     const ride = rideSnap.data();
+    const offer = offerSnap.data();
+    if (offer.rideId !== rideId || offer.driverId !== driverId ||
+        offer.vehicleType !== ride.vehicleType ||
+        driverSnap.data().vehicleType !== ride.vehicleType) {
+      throw new HttpsError("permission-denied", "এই গাড়ির ধরন বা Driver-এর জন্য Offer বৈধ নয়।");
+    }
     if (ride.status !== "pending" || ride.driverId) throw new HttpsError("already-exists", "অন্য Driver ইতিমধ্যে Ride গ্রহণ করেছেন।");
     tx.update(rideRef, {
       driverId, driverName: driverSnap.data().fullName || "Driver",
@@ -718,6 +735,35 @@ exports.assignFoodRider = onCall(async (request) => {
  * FOOD DELIVERY: Only the specifically assigned, approved rider can accept.
  * The BDT 1 rider fee is deducted exactly once in the same transaction.
  */
+/**
+ * FOOD RIDER GPS PRESENCE: only an approved Food Rider may publish their
+ * own online state and fresh coordinates. Server-side dispatch reads this
+ * private collection; client writes are intentionally blocked by Rules.
+ */
+exports.updateFoodRiderPresence = onCall(async (request) => {
+  const uid = requireUser(request);
+  const online = request.data?.online === true;
+  const lat = request.data?.lat;
+  const lng = request.data?.lng;
+  const accuracy = request.data?.accuracy;
+  if (typeof lat !== "number" || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      typeof lng !== "number" || !Number.isFinite(lng) || lng < -180 || lng > 180 ||
+      (accuracy !== undefined && (typeof accuracy !== "number" || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10000))) {
+    throw new HttpsError("invalid-argument", "সঠিক GPS latitude/longitude ও accuracy দিন।");
+  }
+  const profileRef = db.collection("foodRiderProfiles").doc(uid);
+  const presenceRef = db.collection("foodRiderPresence").doc(uid);
+  const profileSnap = await profileRef.get();
+  if (!profileSnap.exists || profileSnap.data().role !== "food_rider" || profileSnap.data().status !== "approved") {
+    throw new HttpsError("permission-denied", "অনুমোদিত Food Rider অ্যাকাউন্ট প্রয়োজন।");
+  }
+  await presenceRef.set({
+    uid, online, lat, lng, accuracy: accuracy ?? null,
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+  return { success: true, online, updated: true };
+});
+
 exports.acceptFoodDeliveryAssignment = onCall(async (request) => {
   const uid = requireUser(request);
   const orderId = String(request.data?.orderId || "").trim();
