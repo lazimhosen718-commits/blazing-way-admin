@@ -721,8 +721,10 @@ service cloud.firestore {
     }
 
     match /platformSettings/{settingId} {
-      // Customers need published ride pricing only; commission and private settings remain Super Admin-only.
-      allow read: if isSuperAdmin() || (signedIn() && settingId == 'rideOperations');
+      // Published ride pricing and rider service visibility are readable by app clients.
+      // Commission and private settings remain Super Admin-only.
+      allow read: if isSuperAdmin() || settingId == 'riderServices'
+        || (signedIn() && settingId == 'rideOperations');
       allow create, update, delete: if false;
     }
 
