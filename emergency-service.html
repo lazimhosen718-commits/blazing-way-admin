@@ -2,6 +2,7 @@
 <html lang="bn"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102a56"><title>BLAZING-WAY Emergency Service</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#17212b;font-family:Arial,sans-serif}header{background:#fff;padding:17px 18px;border-bottom:1px solid #e5e9ed}header h1{margin:0;color:#142f55;font-size:22px}header p{margin:5px 0 0;color:#64748b;font-size:13px}main{max-width:720px;margin:18px auto;padding:0 14px 35px}.card{background:#fff;border:1px solid #e8edf1;border-radius:17px;padding:18px;margin:13px 0}h2{font-size:19px;margin:0 0 12px}.choices{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.choice{border:1px solid #dbe3eb;background:#fff;border-radius:13px;padding:14px 7px;text-align:center;cursor:pointer;font-size:14px}.choice span{display:block;font-size:27px;margin-bottom:7px}.choice.active{border:2px solid #1456a0;background:#f0f6ff}label{display:block;font-weight:600;font-size:14px;margin:13px 0 6px}input,textarea{width:100%;padding:13px;border:1px solid #d5dde5;border-radius:10px;font:inherit}textarea{min-height:90px;resize:vertical}button{width:100%;border:0;border-radius:11px;background:#1456a0;color:white;padding:14px;font-weight:700;font-size:15px;margin-top:13px}.muted{color:#64748b;font-size:13px;line-height:1.55}.notice{background:#fff8e8;border:1px solid #f2dfb5;color:#795a16;padding:12px;border-radius:11px;font-size:13px;line-height:1.5}.hidden{display:none}.preview{background:#f7fafc;border-radius:12px;padding:13px;line-height:1.7;font-size:14px}@media(max-width:430px){.choices{grid-template-columns:1fr}.choice{text-align:left;display:flex;align-items:center;gap:12px}.choice span{margin:0}}
+body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 </style><script src="assets/bw-global-settings.js" defer></script>
 </head><body>
 <header><h1>🆘 BLAZING-WAY Emergency Service</h1><p>ওষুধ, বাজার ও জরুরি পণ্য বাসায় পৌঁছে দিন</p></header>
@@ -36,5 +37,14 @@ import{getFirestore,doc,getDoc}from"https://www.gstatic.com/firebasejs/12.0.0/fi
 const cfg={apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",authDomain:"blazing-way.firebaseapp.com",projectId:"blazing-way",storageBucket:"blazing-way.firebasestorage.app",messagingSenderId:"100523779075",appId:"1:100523779075:web:732df54a1b0565f02e1a36"};
 const app=getApps().length?getApp():initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
 onAuthStateChanged(auth,async user=>{if(!user)return;try{const snap=await getDoc(doc(db,"userPreferences",user.uid,"apps","customer"));if(!snap.exists())return;const v=snap.data();localStorage.setItem("bw-global-settings:customer",JSON.stringify({language:v.language,country:v.country,currency:v.currency}));if(window.BWGlobalSettings)window.BWGlobalSettings.apply();}catch(e){console.warn("Locale preference sync unavailable",e.code||e.message);}});
+</script>
+<script>
+(()=>{const editable=e=>!!e.closest('input,textarea,[contenteditable="true"]');
+document.addEventListener('copy',e=>{if(!editable(e.target)){e.preventDefault();if(e.clipboardData)e.clipboardData.clearData();}},true);
+document.addEventListener('cut',e=>{if(!editable(e.target))e.preventDefault();},true);
+document.addEventListener('contextmenu',e=>{if(!editable(e.target))e.preventDefault();},true);
+document.addEventListener('selectstart',e=>{if(!editable(e.target))e.preventDefault();},true);
+document.addEventListener('keydown',e=>{if(editable(e.target))return;const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&['c','x','a','s','p','u'].includes(k)){e.preventDefault();e.stopPropagation();}},true);
+})();
 </script>
 </body></html>
