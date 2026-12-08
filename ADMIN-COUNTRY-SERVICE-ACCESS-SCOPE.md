@@ -1,71 +1,39 @@
-# Service Admin Country, Service and Area Access Scope
+# Global Service Admin Authorization Policy
 
-## Decision
+## Approved decision
 
-Super Admin may grant a Service Admin access only to explicitly selected countries, division services and service areas. A Service Admin must not gain global access merely because they have a division role.
+Service Admin accounts are **global by service role**. An Admin is not assigned to a country, city, division, or service area.
 
-The primary `role` remains the division authority. The access scope narrows that role; it cannot grant a different division's service.
+- Ride Admin: Bike and Car Ride operations in every country where those services are active.
+- Food Admin: Food operations in every country where Food is active.
+- Food Rider Admin: Food delivery operations in every country where Food delivery is active.
+- Parcel Admin: Parcel, Business Delivery and approved Emergency Delivery operations in every country where those services are active.
+- Support Admin: Customer Support operations globally, limited to support permissions.
+- System Admin: system diagnostics globally, read-only and limited to technical health.
+- Super Admin: all countries and all services.
 
-## Role-to-service boundary in the authorization helper
+A role never grants access to a different service. The fixed trusted Super Admin identity is the only full-access bypass.
 
-- `ride`: `bike_ride`, `car_ride`
-- `food`: `food`
-- `food_rider`: `food_delivery`
-- `parcel`: `parcel`, `business_delivery`, `emergency_medicine`, `emergency_grocery`, `emergency_products`
-- `support`: `customer_support`
-- `system`: `system`
+## Country Registry is separate
 
-These identifiers are defined in `functions/service-catalog.js` and are shared by Admin scope and Country Registry validation. Unknown roles and services are denied.
+Country Registry controls market configuration only: country activation, currency, timezone, language, OTP provider reference, payment methods, service activation and operational service areas. It may deny an order because a country/service/area is not active, but it must never restrict an Admin's role to one country or area.
 
-## Proposed Admin account shape
+## Authorization requirements
 
-```json
-{
-  "status": "active",
-  "role": "food",
-  "accessScope": {
-    "countryCodes": ["BD"],
-    "serviceKeys": ["food"],
-    "serviceAreas": {
-      "BD": ["dhaka-north", "dhaka-south"]
-    }
-  }
-}
-```
+1. Every privileged backend operation checks the authenticated UID, active Admin record and canonical service role.
+2. Firestore Rules use the active role helpers for each service collection; client-side dashboard visibility is not a security boundary.
+3. Queries must be constrained to the Admin's canonical service collections/keys and paginated. Country and area filters may be used for market operations, not as Admin permission boundaries.
+4. Super Admin-only actions (Admin creation/role changes, country registry configuration, financial platform settings and security administration) remain Super Admin-only.
+5. Disabled Admins are denied immediately.
+6. Audit role creation, role changes, global access confirmation and disabling.
+7. Legacy `accessScope.countryCodes` and `accessScope.serviceAreas` values are obsolete. They must not restrict or expand permissions and should be cleared by the Super Admin global-access confirmation callable.
 
-- `countryCodes`: ISO 3166-1 alpha-2 codes explicitly assigned by Super Admin.
-- `serviceKeys`: canonical service identifiers, explicitly assigned by Super Admin and limited by the Admin's division role.
-- `serviceAreas`: per-country stable area IDs from the trusted country/service registry.
-- Missing, empty, malformed or wildcard scopes grant no access.
-- Super Admin bypass is based only on the fixed trusted Super Admin identity, never a client-supplied field.
+## Implementation status
 
-## Enforcement requirements before rollout
+- `functions/admin-scope.js`: global service-role decision helper.
+- `functions/order-market-scope.js`: validates server-stamped order market against Country Registry, then authorizes Admin globally by service role.
+- `functions/index.js`: `setServiceAdminAccessScope` is retained as a compatibility callable but clears legacy country/area scope and confirms global service-role access.
+- `admin.html`: Super Admin dashboard displays global service permissions and offers a confirmation action.
+- Unit tests cover cross-country same-service access and cross-service denial.
 
-1. Firestore rules must check active role and explicit scope for each country/service/area-specific record.
-2. Trusted callable Functions must perform the same check before reads or writes that bypass Firestore rules.
-3. Admin dashboard visibility is presentation only, not an authorization boundary.
-4. List queries must be constrained to assigned scopes. Rules do not filter unauthorized documents out of broad queries.
-5. Audit every scope grant, change and removal, including actor, target Admin, old scope, new scope and timestamp.
-6. Disabled Admin accounts remain denied; scope changes must take effect immediately.
-7. New Admin accounts must receive explicit scopes. Existing accounts require reviewed migration; missing scope must not silently become worldwide access.
-8. The registry must independently confirm that the country, service and area are active. An Admin scope cannot enable an unavailable service or country.
-9. A division role must never be widened by adding another division's service key to the scope.
-
-## Compatibility and rollout
-
-- Preserve Bangladesh customer and ride behavior while a migration plan is prepared.
-- Do not silently assign every existing Admin all countries or services.
-- Before enforcing scopes on existing Admins, Super Admin must review and approve each account's country/service/area.
-- The helper and tests are authorization building blocks only. They do not activate or change live permissions until all Firestore rules, Functions, dashboard queries and emulator tests are updated together.
-
-## Example
-
-A Food Admin assigned `BD` + `food` + `dhaka-north` can manage only Food records in that area. They cannot access Dhaka South, Parcel, Ride, or another country. A separate Parcel Admin may be assigned Saudi Arabia + Parcel + Riyadh.
-
-
-## Order-level scope helper added (not yet enforced)
-
-- `functions/order-market-scope.js` rejects legacy orders or client-only metadata. A record must carry server-stamped market metadata before a Service Admin can pass the combined registry + Admin scope check.
-- The helper also builds explicit equality-filter tuples for the Admin's allowed country, service and area. Dashboards must execute one constrained query per tuple (or an equivalent provably constrained query); broad collection reads followed by browser-side filtering are not acceptable.
-- Existing orders are not auto-migrated or assigned guessed market identifiers.
-- This helper is not yet wired to Admin UI, Firestore Rules, or callable order creation. Treat it as a tested authorization building block only, not live enforcement.
+These code changes do not by themselves deploy Firebase Functions or Firestore Rules. Existing dashboard query paths and every privileged callable must still be audited before claiming end-to-end enforcement. Country Registry launch gates remain mandatory.
