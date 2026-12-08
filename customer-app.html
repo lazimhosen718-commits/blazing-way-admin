@@ -69,17 +69,17 @@ let user;if(registering){const name=$("fullName").value.trim(),phone=$("phone").
 onAuthStateChanged(auth,async user=>{if(busy)return;if(!user){$("authCard").classList.remove("hidden");$("services").classList.add("hidden");return;}try{const [r,f]=await Promise.all([getDoc(doc(db,"passengerProfiles",user.uid)),getDoc(doc(db,"foodCustomerProfiles",user.uid))]);if(!r.exists()||!f.exists()){say("Customer Profile সম্পূর্ণ হয়নি। Login ফর্ম থেকে আবার চেষ্টা করুন।");return;}await showApp(user);}catch(e){say("Profile যাচাই করা যায়নি: "+e.message);}});
 
 async function fillFoodAddressFromGps(){
- const input=$("address");if(!navigator.geolocation){$("foodMessage").textContent="এই ডিভাইসে GPS পাওয়া যাচ্ছে না।";return;}
- $("foodMessage").textContent="GPS থেকে আপনার ঠিকানা আনা হচ্ছে...";
+ const input=$("address");
+ $("foodMessage").textContent="বর্তমান GPS যাচাই করা হচ্ছে...";
  try{
-  const pos=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,maximumAge:30000,timeout:15000}));
-  foodGps={lat:pos.coords.latitude,lng:pos.coords.longitude};
+  const pos=await window.BW_getFreshRequiredGps();
+  foodGps={lat:pos.latitude,lng:pos.longitude};
   const url="https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+foodGps.lat+"&lon="+foodGps.lng+"&zoom=18&addressdetails=1";
   const res=await fetch(url,{headers:{"Accept":"application/json"}});if(!res.ok)throw Error("ঠিকানা পাওয়া যায়নি");
   const data=await res.json(),a=data.address||{},parts=[a.house_number,a.road||a.pedestrian,a.neighbourhood||a.suburb||a.village||a.town||a.city||a.county,a.state].filter(Boolean);
   const label=parts.join(", ")||data.display_name;if(!label)throw Error("ঠিকানা পাওয়া যায়নি");
   if(!input.value.trim())input.value=label;$("foodMessage").textContent="GPS থেকে বর্তমান ঠিকানা বসানো হয়েছে।";
- }catch(e){foodGps=null;$("foodMessage").textContent=e.code===1?"GPS অনুমতি দিন, অথবা ঠিকানা নিজে লিখুন।":"GPS ঠিকানা পাওয়া যায়নি। Location চালু করে আবার চেষ্টা করুন।";}
+ }catch(e){foodGps=null;$("foodMessage").textContent=e.message||"GPS পাওয়া যায়নি। Location চালু করে আবার চেষ্টা করুন।";throw e;}
 }
 async function loadFoodMenu(){
  $("menuList").textContent="লোড হচ্ছে...";
@@ -91,10 +91,10 @@ async function loadFoodMenu(){
 function addFoodCart(id,x){if(merchantForCart&&merchantForCart!==x.merchantId){alert("একটি অর্ডারে এক Merchant-এর খাবার যোগ করা যাবে। আগে Cart খালি করুন।");return;}merchantForCart=x.merchantId;const old=cart.get(id)||{itemId:id,itemName:x.itemName,price:Number(x.price),quantity:0};old.quantity++;cart.set(id,old);renderFoodCart();}
 function renderFoodCart(){$("cartList").innerHTML="";if(!cart.size){$("cartList").textContent="কার্ট খালি।";$("cartTotal").textContent="";return;}let total=0;cart.forEach(x=>{total+=x.price*x.quantity;const d=document.createElement("div");d.className="service";d.textContent=x.itemName+" × "+x.quantity+" = ৳"+(x.price*x.quantity);const b=document.createElement("button");b.className="secondary";b.textContent="একটি কমান";b.onclick=()=>{x.quantity--;if(x.quantity<=0)cart.delete(x.itemId);if(!cart.size)merchantForCart="";renderFoodCart();};d.append(b);$("cartList").append(d);});$("cartTotal").textContent="খাবারের মোট: ৳"+total;}
 async function loadFoodOrders(){try{const snap=await getDocs(query(collection(db,"foodOrders"),where("customerId","==",auth.currentUser.uid)));$("ordersList").innerHTML="";if(snap.empty){$("ordersList").textContent="এখনো কোনো অর্ডার নেই।";return;}snap.forEach(d=>{const x=d.data(),el=document.createElement("div");el.className="service";const b=document.createElement("b");b.textContent=(x.merchantName||"Merchant")+" — ৳"+x.subtotal;const p=document.createElement("p");p.textContent="Order: "+d.id+" | অবস্থা: "+x.status+" | "+(x.items||[]).map(i=>i.itemName+" × "+i.quantity).join(", ");el.append(b,p);$("ordersList").append(el);});}catch(e){$("ordersList").textContent="অর্ডার লোড করা যায়নি: "+e.message;}}
-$("openFoodBtn").onclick=async()=>{$("services").classList.add("hidden");$("foodPanel").classList.remove("hidden");const p=await getDoc(doc(db,"foodCustomerProfiles",auth.currentUser.uid));$("orderPhone").value=p.exists()?(p.data().phone||""):"";await Promise.all([fillFoodAddressFromGps(),loadFoodMenu(),loadFoodOrders()]);};
+$("openFoodBtn").onclick=async()=>{try{await fillFoodAddressFromGps();$("services").classList.add("hidden");$("foodPanel").classList.remove("hidden");const p=await getDoc(doc(db,"foodCustomerProfiles",auth.currentUser.uid));$("orderPhone").value=p.exists()?(p.data().phone||""):"";await Promise.all([loadFoodMenu(),loadFoodOrders()]);}catch(e){$("foodMessage").textContent=e.message||"অর্ডারের আগে GPS চালু করুন।";}};
 $("foodBackBtn").onclick=()=>{$("foodPanel").classList.add("hidden");$("services").classList.remove("hidden");};
 $("ordersRefresh").onclick=loadFoodOrders;
-$("placeOrderBtn").onclick=async()=>{if(!cart.size){$("foodMessage").textContent="প্রথমে খাবার Cart-এ যোগ করুন।";return;}const address=$("address").value.trim(),phone=$("orderPhone").value.trim();if(!address||!/^01[3-9][0-9]{8}$/.test(phone)){$("foodMessage").textContent="সম্পূর্ণ ঠিকানা ও সঠিক মোবাইল নম্বর দিন।";return;}const b=$("placeOrderBtn");b.disabled=true;try{const call=httpsCallable(functions,"placeFoodOrder");const r=await call({merchantId:merchantForCart,deliveryAddress:address,...(foodGps?{deliveryLat:foodGps.lat,deliveryLng:foodGps.lng}:{}),customerPhone:phone,items:[...cart.values()].map(x=>({itemId:x.itemId,quantity:x.quantity}))});cart.clear();merchantForCart="";renderFoodCart();$("foodMessage").textContent="অর্ডার সফল! Order ID: "+r.data.orderId+" | মোট ৳"+r.data.subtotal;await loadFoodOrders();}catch(e){$("foodMessage").textContent=e.message||"অর্ডার করা যায়নি।";}finally{b.disabled=false;}};
+$("placeOrderBtn").onclick=async()=>{if(!cart.size){$("foodMessage").textContent="প্রথমে খাবার Cart-এ যোগ করুন।";return;}const address=$("address").value.trim(),phone=$("orderPhone").value.trim();if(!address||!/^01[3-9][0-9]{8}$/.test(phone)){$("foodMessage").textContent="সম্পূর্ণ ঠিকানা ও সঠিক মোবাইল নম্বর দিন।";return;}const b=$("placeOrderBtn");b.disabled=true;try{const fresh=await window.BW_getFreshRequiredGps();foodGps={lat:fresh.latitude,lng:fresh.longitude};const call=httpsCallable(functions,"placeFoodOrder");const r=await call({merchantId:merchantForCart,deliveryAddress:address,deliveryLat:foodGps.lat,deliveryLng:foodGps.lng,customerPhone:phone,items:[...cart.values()].map(x=>({itemId:x.itemId,quantity:x.quantity}))});cart.clear();merchantForCart="";renderFoodCart();$("foodMessage").textContent="অর্ডার সফল! Order ID: "+r.data.orderId+" | মোট ৳"+r.data.subtotal;await loadFoodOrders();}catch(e){$("foodMessage").textContent=e.message||"অর্ডার করা যায়নি।";}finally{b.disabled=false;}};
 
 
 async function loadCustomerDeliveryOrders(){
@@ -147,6 +147,18 @@ onAuthStateChanged(auth,async user=>{if(!user)return;try{const snap=await getDoc
  const status=document.getElementById("bwGpsStatus");
  const retry=document.getElementById("bwGpsRetry");
  let checking=false;
+ window.BW_getFreshRequiredGps=function(){
+  return new Promise((resolve,reject)=>{
+   if(!navigator.geolocation){reject(new Error("এই ব্রাউজারে GPS পাওয়া যাচ্ছে না।"));return;}
+   navigator.geolocation.getCurrentPosition(pos=>{
+    const fresh={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,timestamp:pos.timestamp};
+    window.BW_REQUIRED_GPS=fresh;resolve(fresh);
+   },err=>{
+    const message=err.code===1?"Location Permission বন্ধ। Android Settings থেকে Allow করুন।":err.code===2?"ফোনের GPS/Location বন্ধ। চালু করে আবার চেষ্টা করুন।":"GPS পাওয়া যায়নি। Location চালু রেখে আবার চেষ্টা করুন।";
+    reject(new Error(message));
+   },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  });
+ };
  document.documentElement.style.overflow="hidden";
  document.body.style.overflow="hidden";
  function checkLocation(){
@@ -168,6 +180,14 @@ onAuthStateChanged(auth,async user=>{if(!user)return;try{const snap=await getDoc
   },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
  }
  retry.addEventListener("click",checkLocation);
+ document.addEventListener("click",async event=>{
+  const link=event.target.closest&&event.target.closest('a[href*="passenger-dashboard.html"]');
+  if(!link)return;
+  event.preventDefault();
+  const target=link.href;
+  try{await window.BW_getFreshRequiredGps();window.location.assign(target);}
+  catch(error){status.textContent=error.message||"অর্ডারের আগে GPS চালু করুন।";}
+ },true);
  checkLocation();
 })();
 </script>
