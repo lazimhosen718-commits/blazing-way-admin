@@ -1,0 +1,61 @@
+name: Build BLAZING-WAY App APKs
+
+on:
+  push:
+    branches:
+      - customer-app-v2.0
+    paths:
+      - 'android-apk/**'
+      - '.github/workflows/build-all-app-apks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build all app APKs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build all debug APK variants
+        working-directory: android-apk
+        run: gradle --no-daemon clean assembleCustomerDebug assembleSuperAdminDebug assembleDriverDebug assembleFoodRiderDebug assembleMerchantDebug assembleParcelRiderDebug
+
+      - name: Verify APK files exist
+        run: |
+          set -euo pipefail
+          find android-apk/app/build/outputs/apk -type f -name '*.apk' -print
+          test "$(find android-apk/app/build/outputs/apk -type f -name '*.apk' | wc -l)" -eq 6
+
+      - name: Upload all app APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: blazing-way-all-apps-debug-apks
+          path: android-apk/app/build/outputs/apk/*/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
