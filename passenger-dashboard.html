@@ -518,7 +518,7 @@ function requestAppLocation(){
  },err=>{
   currentGps=null;
   status.textContent=err.code===1
-   ?"GPS অনুমতি দেওয়া হয়নি। Ride বুকিংয়ের সময় Pickup Location লিখতে পারবেন।"
+   ?"GPS Permission দেওয়া হয়নি। Permission Allow না করা পর্যন্ত কোনো Ride, Food বা Delivery Booking করা যাবে না।"
    :"বর্তমান GPS পাওয়া যায়নি। ফোনের Location চালু করে আবার চেষ্টা করুন।";
  },{enableHighAccuracy:true,maximumAge:30000,timeout:15000});
 }
