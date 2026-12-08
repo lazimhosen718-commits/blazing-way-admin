@@ -720,6 +720,15 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /emergencyDeliveryOrders/{orderId} {
+      allow read: if isSuperAdmin() || isParcelAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.assignedRiderId == request.auth.uid
+            && isApprovedParcelRider(request.auth.uid));
+      // Trusted callable creates requests; client writes are denied.
+      allow create, update, delete: if false;
+    }
+
     match /platformSettings/{settingId} {
       // Published ride pricing and rider service visibility are readable by app clients.
       // Commission and private settings remain Super Admin-only.
