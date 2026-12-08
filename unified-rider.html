@@ -28,5 +28,4 @@ document.addEventListener('selectstart',e=>{if(!editable(e.target))e.preventDefa
 document.addEventListener('keydown',e=>{if(editable(e.target))return;const k=e.key.toLowerCase();if((e.ctrlKey||e.metaKey)&&['c','x','a','s','p','u'].includes(k)){e.preventDefault();e.stopPropagation();}},true);
 })();
 </script>
-<script src="app-share.js" defer></script>
 </body></html>
