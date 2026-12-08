@@ -717,7 +717,7 @@ document.getElementById("businessBookBtn").addEventListener("click",submitBusine
 document.getElementById("parcelBackBtn").addEventListener("click",()=>{document.getElementById("parcelSection").style.display="none";document.getElementById("homeIntro").scrollIntoView({behavior:"smooth"});});
 
 // SERVICE SELECTION
-document.querySelectorAll(".service").forEach(button=>{
+document.querySelectorAll("button.service[data-service]").forEach(button=>{
 
  button.addEventListener("click",()=>{
 
@@ -754,9 +754,8 @@ document.querySelectorAll(".service").forEach(button=>{
    document.getElementById("parcelSection").querySelector("h2").textContent=service==="parcel"?"📦 Parcel Delivery":"🚚 Business Delivery";
   }else if(service==="offers"){
    openCustomerTab("offers");
-  }else{
-   const names={parcel:"Parcel",courier:"Courier",pay:"BLAZING-WAY Pay"};
-   alert(names[service]+" সার্ভিসটি শিগগিরই চালু হবে।");
+  }else if(service==="pay"){
+   window.location.href="passenger-wallet.html";
   }
 
  });
