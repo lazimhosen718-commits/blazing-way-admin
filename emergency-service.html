@@ -15,7 +15,7 @@ body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none
 </div></div>
 <div class="card"><h2>অর্ডারের তথ্য</h2>
 <label for="items">পণ্যের নাম, পরিমাণ ও বিবরণ</label><textarea id="items" placeholder="যেমন: প্যারাসিটামল ১ পাতা, চাল ৫ কেজি..."></textarea>
-<label for="address">ডেলিভারি ঠিকানা</label><textarea id="address" placeholder="বাসা/রোড, এলাকা, শহর"></textarea>
+<label for="address">ডেলিভারি ঠিকানা</label><textarea id="address" placeholder="GPS থেকে বর্তমান ঠিকানা স্বয়ংক্রিয়ভাবে আসবে"></textarea><button id="gpsAddressBtn" type="button" style="background:#475569;margin-top:7px">📍 GPS দিয়ে ঠিকানা আবার নিন</button><p id="gpsAddressStatus" class="muted">GPS থেকে ঠিকানা আনা হচ্ছে...</p>
 <label for="phone">আপনার মোবাইল নম্বর</label><input id="phone" type="tel" inputmode="tel" placeholder="01XXXXXXXXX">
 <label for="notes">অতিরিক্ত নির্দেশনা (ঐচ্ছিক)</label><input id="notes" placeholder="দরজা/ল্যান্ডমার্ক ইত্যাদি">
 <button id="previewBtn" type="button">অর্ডারের বিবরণ দেখুন</button>
@@ -28,6 +28,24 @@ body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none
 <a href="passenger-dashboard.html" style="display:block;text-align:center;color:#1456a0;text-decoration:none;padding:12px">← Customer App-এ ফিরে যান</a>
 </main>
 <script>
+let emergencyGps=null;
+async function fillEmergencyAddressFromGps(){
+ const status=document.getElementById("gpsAddressStatus"),field=document.getElementById("address");
+ if(!navigator.geolocation){status.textContent="এই ডিভাইসে GPS পাওয়া যাচ্ছে না।";return;}
+ status.textContent="📍 GPS অনুমতি নিয়ে বর্তমান ঠিকানা খোঁজা হচ্ছে...";
+ try{
+  const pos=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,maximumAge:30000,timeout:15000}));
+  emergencyGps={lat:pos.coords.latitude,lng:pos.coords.longitude};
+  const res=await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+emergencyGps.lat+"&lon="+emergencyGps.lng+"&zoom=18&addressdetails=1",{headers:{"Accept":"application/json"}});
+  if(!res.ok)throw Error("ঠিকানা পাওয়া যায়নি");
+  const data=await res.json(),a=data.address||{},parts=[a.house_number,a.road||a.pedestrian,a.neighbourhood||a.suburb||a.village||a.town||a.city||a.county,a.state].filter(Boolean),label=parts.join(", ")||data.display_name;
+  if(!label)throw Error("ঠিকানা পাওয়া যায়নি");
+  if(!field.value.trim())field.value=label;
+  status.textContent="✅ GPS থেকে বর্তমান ঠিকানা বসানো হয়েছে।";
+ }catch(e){emergencyGps=null;status.textContent=e.code===1?"GPS অনুমতি দেওয়া হয়নি। চাইলে ঠিকানা নিজে লিখুন।":"GPS ঠিকানা পাওয়া যায়নি। Location চালু করে আবার চেষ্টা করুন।";}
+}
+document.getElementById("gpsAddressBtn").addEventListener("click",fillEmergencyAddressFromGps);
+fillEmergencyAddressFromGps();
 let type="Medicine";document.querySelectorAll(".choice").forEach(b=>b.addEventListener("click",()=>{type=b.dataset.type;document.querySelectorAll(".choice").forEach(x=>x.classList.toggle("active",x===b));}));
 document.getElementById("previewBtn").onclick=()=>{const items=document.getElementById("items").value.trim(),address=document.getElementById("address").value.trim(),phone=document.getElementById("phone").value.trim();if(!items||!address||!phone){alert("পণ্যের বিবরণ, ঠিকানা ও মোবাইল নম্বর পূরণ করুন।");return;}const p=document.getElementById("preview");p.textContent="সার্ভিস: "+type+" | পণ্য: "+items+" | ঠিকানা: "+address+" | ফোন: "+phone+" | নোট: "+document.getElementById("notes").value.trim();p.classList.remove("hidden");};
 </script><script type="module">
