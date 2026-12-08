@@ -2,88 +2,55 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getAdminScopeDecision } = require("./admin-scope");
+const { getAdminScopeDecision, normalizeAdminAccessScope, ROLE_SERVICE_KEYS } = require("./admin-scope");
 
-const admin = {
-  status: "active",
-  role: "food",
-  accessScope: {
-    countryCodes: ["BD"],
-    serviceKeys: ["food"],
-    serviceAreas: { BD: ["dhaka-north", "dhaka-south"] }
-  }
-};
+const foodAdmin = { status: "active", role: "food" };
 
-test("allows only the explicitly assigned country, role service and area", () => {
-  assert.equal(getAdminScopeDecision(admin, "BD", "food", "dhaka-north").allowed, true);
-  assert.equal(getAdminScopeDecision(admin, "BD", "food", "dhaka-east").reason, "service_area_not_allowed");
-  assert.equal(getAdminScopeDecision(admin, "SA", "food", "riyadh").reason, "country_not_allowed");
-  assert.equal(getAdminScopeDecision(admin, "BD", "food_delivery", "dhaka-north").reason, "service_outside_admin_role");
+test("Food Admin can manage Food globally across countries and areas", () => {
+  assert.equal(getAdminScopeDecision(foodAdmin, "BD", "food").allowed, true);
+  assert.equal(getAdminScopeDecision(foodAdmin, "US", "food").allowed, true);
+  assert.equal(getAdminScopeDecision(foodAdmin, "SA", "food").allowed, true);
 });
 
-test("denies missing or inactive Admin records", () => {
-  assert.equal(getAdminScopeDecision(null, "BD", "food", "dhaka-north").reason, "admin_inactive");
-  assert.equal(getAdminScopeDecision({ ...admin, status: "disabled" }, "BD", "food", "dhaka-north").reason, "admin_inactive");
+test("global country coverage never widens an Admin beyond its service role", () => {
+  assert.equal(getAdminScopeDecision(foodAdmin, "BD", "parcel").reason, "service_outside_admin_role");
+  assert.equal(getAdminScopeDecision(foodAdmin, "US", "bike_ride").reason, "service_outside_admin_role");
 });
 
-test("denies legacy Admin documents without an explicit scope", () => {
-  assert.equal(getAdminScopeDecision({ status: "active", role: "food" }, "BD", "food", "dhaka-north").reason, "scope_not_configured");
+test("denies missing, inactive, unknown-role and malformed country records", () => {
+  assert.equal(getAdminScopeDecision(null, "BD", "food").reason, "admin_inactive");
+  assert.equal(getAdminScopeDecision({ ...foodAdmin, status: "disabled" }, "BD", "food").reason, "admin_inactive");
+  assert.equal(getAdminScopeDecision({ status: "active", role: "unknown" }, "BD", "food").reason, "admin_role_invalid");
+  assert.equal(getAdminScopeDecision(foodAdmin, "bd", "food").reason, "invalid_country_code");
+  assert.equal(getAdminScopeDecision(foodAdmin, "BD", "Food").reason, "invalid_service_key");
 });
 
-test("denies malformed identifiers and incomplete area mappings", () => {
-  assert.equal(getAdminScopeDecision(admin, "bd", "food", "dhaka-north").reason, "invalid_country_code");
-  assert.equal(getAdminScopeDecision(admin, "BD", "Food", "dhaka-north").reason, "invalid_service_key");
-  const incomplete = { ...admin, accessScope: { countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: {} } };
-  assert.equal(getAdminScopeDecision(incomplete, "BD", "food", "dhaka-north").reason, "service_area_not_allowed");
+test("legacy country and area scopes cannot restrict or expand the global role", () => {
+  const legacy = { ...foodAdmin, accessScope: {
+    countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: { BD: ["dhaka"] }
+  }};
+  assert.equal(getAdminScopeDecision(legacy, "US", "food").allowed, true);
+  assert.equal(getAdminScopeDecision(legacy, "BD", "parcel").reason, "service_outside_admin_role");
 });
 
-test("empty arrays and wildcard-like values never grant global access", () => {
-  const empty = { ...admin, accessScope: { countryCodes: [], serviceKeys: [], serviceAreas: {} } };
-  assert.equal(getAdminScopeDecision(empty, "BD", "food", "dhaka-north").reason, "country_not_allowed");
-  const wildcard = { ...admin, accessScope: { countryCodes: ["*"], serviceKeys: ["*"], serviceAreas: { "*": ["*"] } } };
-  assert.equal(getAdminScopeDecision(wildcard, "BD", "food", "dhaka-north").reason, "country_not_allowed");
-});
-
-test("each division role has a hard service boundary", () => {
-  const parcelAdmin = {
-    status: "active", role: "parcel",
-    accessScope: { countryCodes: ["BD"], serviceKeys: ["parcel"], serviceAreas: { BD: ["dhaka"] } }
-  };
-  assert.equal(getAdminScopeDecision(parcelAdmin, "BD", "parcel", "dhaka").allowed, true);
-  assert.equal(getAdminScopeDecision(parcelAdmin, "BD", "food", "dhaka").reason, "service_outside_admin_role");
-});
-
-const { normalizeAdminAccessScope } = require("./admin-scope");
-
-test("normalizes explicit scope for a division role", () => {
-  const result = normalizeAdminAccessScope("food", {
-    countryCodes: ["BD"],
-    serviceKeys: ["food"],
-    serviceAreas: { BD: ["dhaka-north", "dhaka-south"] }
-  });
+test("normalization produces the canonical global service-role scope", () => {
+  const result = normalizeAdminAccessScope("food");
   assert.equal(result.valid, true);
-  assert.deepEqual(result.accessScope.serviceAreas.BD, ["dhaka-north", "dhaka-south"]);
+  assert.deepEqual(result.accessScope, {
+    scopeType: "global_service_role",
+    countryCodes: [],
+    serviceKeys: ["food"],
+    serviceAreas: {}
+  });
+  assert.equal(normalizeAdminAccessScope("unknown").valid, false);
 });
 
-test("rejects wildcard, out-of-role, duplicate and incomplete scopes", () => {
-  assert.equal(normalizeAdminAccessScope("food", {
-    countryCodes: ["*"], serviceKeys: ["food"], serviceAreas: { "*": ["*"] }
-  }).valid, false);
-  assert.equal(normalizeAdminAccessScope("food", {
-    countryCodes: ["BD"], serviceKeys: ["parcel"], serviceAreas: { BD: ["dhaka"] }
-  }).reason, "service_keys_invalid");
-  assert.equal(normalizeAdminAccessScope("food", {
-    countryCodes: ["BD", "BD"], serviceKeys: ["food"], serviceAreas: { BD: ["dhaka"] }
-  }).reason, "country_codes_invalid");
-  assert.equal(normalizeAdminAccessScope("food", {
-    countryCodes: ["BD"], serviceKeys: ["food"], serviceAreas: {}
-  }).reason, "service_areas_invalid");
-});
-
-const { COUNTRY_SERVICE_KEYS, ROLE_SERVICE_KEYS } = require("./service-catalog");
-
-test("every Admin role service uses a canonical Country Registry key", () => {
-  for (const services of Object.values(ROLE_SERVICE_KEYS)) {
-    for (const service of services) assert.equal(COUNTRY_SERVICE_KEYS.includes(service), true, service);
+test("every division role has a fixed service boundary across all markets", () => {
+  for (const [role, services] of Object.entries(ROLE_SERVICE_KEYS)) {
+    for (const service of services) {
+      assert.equal(getAdminScopeDecision({ status: "active", role }, "US", service).allowed, true);
+      assert.equal(getAdminScopeDecision({ status: "active", role }, "BD", service).allowed, true);
+    }
+    assert.equal(getAdminScopeDecision({ status: "active", role }, "US", "unassigned_service").allowed, false);
   }
 });
