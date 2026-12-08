@@ -155,6 +155,17 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
 </div>
 
+<div class="card" id="riderServiceSettings" style="display:none">
+ <h3>🛵 Unified Rider App — Service Settings</h3>
+ <p class="small">Food Rider ও Parcel Rider একই অ্যাপে থাকবে। এখানে চালু করা সার্ভিসই Rider অ্যাপে দেখাবে। বন্ধ সার্ভিসের ট্যাব/অর্ডার দেখানো হবে না।</p>
+ <div class="grid">
+  <label><input id="riderFoodEnabled" type="checkbox"> Food Delivery চালু</label>
+  <label><input id="riderParcelEnabled" type="checkbox"> Parcel Delivery চালু</label>
+ </div>
+ <button id="saveRiderServiceSettings" class="approveBtn">Rider Service Settings সংরক্ষণ করুন</button>
+ <p id="riderServiceSettingsMessage" class="small">সেটিংস লোড হচ্ছে...</p>
+</div>
+
 <div class="card" id="onlineDriversCard">
 <h2>🟢 Online Drivers</h2>
 <div id="onlineDrivers">লোড হচ্ছে...</div>
@@ -428,6 +439,34 @@ function loadRideCommissionSettings(){
  });
 }
 
+function loadRiderServiceSettings(){
+ const ref=doc(db,"platformSettings","riderServices");
+ onSnapshot(ref,snapshot=>{
+  const s=snapshot.exists()?snapshot.data():{};
+  $("riderFoodEnabled").checked=s.foodEnabled===true;
+  $("riderParcelEnabled").checked=s.parcelEnabled===true;
+  $("riderServiceSettingsMessage").textContent="Firebase থেকে Rider Service Settings লোড হয়েছে।";
+ },error=>{
+  console.error(error);
+  $("riderServiceSettingsMessage").textContent="Settings পড়া যায়নি: "+error.code;
+ });
+}
+$("saveRiderServiceSettings").onclick=async()=>{
+ const button=$("saveRiderServiceSettings");
+ button.disabled=true;
+ $("riderServiceSettingsMessage").textContent="সংরক্ষণ হচ্ছে...";
+ try{
+  await httpsCallable(functions,"updateRiderServiceAvailability")({
+   foodEnabled:$("riderFoodEnabled").checked,
+   parcelEnabled:$("riderParcelEnabled").checked
+  });
+  $("riderServiceSettingsMessage").textContent="সেটিংস সংরক্ষিত হয়েছে। Rider App-এ পরিবর্তন কার্যকর হবে।";
+ }catch(error){
+  console.error(error);
+  $("riderServiceSettingsMessage").textContent="সংরক্ষণ হয়নি: "+(error.message||error.code);
+ }finally{button.disabled=false;}
+}
+
 function loadRideOperationsSettings(){
  if(stopRideOperationsSettings)stopRideOperationsSettings();
  stopRideOperationsSettings=onSnapshot(doc(db,"platformSettings","rideOperations"),snapshot=>{
@@ -616,7 +655,7 @@ function applyAdminRoleVisibility(){
  const foodFinance=currentIsSuperAdmin||currentAdminRoles.includes("food");
 
  ["driverApplicationsSummary","passengerManagementSummary","rideMonitoringSummary","onlineDriversCard","driverApplicationsCard","rideBookingsCard"].forEach(id=>setCardVisible(id,ride));
- ["commissionSettings","rideOperationsSettings","adminAccountManagement"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
+ ["commissionSettings","rideOperationsSettings","adminAccountManagement","riderServiceSettings"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
  setCardVisible("driverPaymentManagement",rideFinance);
  setCardVisible("passengerDepositApproval",rideFinance);
  setCardVisible("foodDeliverySummary",currentIsSuperAdmin||food||foodRider);
@@ -712,6 +751,7 @@ onAuthStateChanged(auth,async user=>{
    }
    if(currentIsSuperAdmin){
     loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();
+  loadRiderServiceSettings();
     $("customerCommunicationAdmin").style.display="block";
     loadCustomerCommunicationAdmin();
     loadCustomerSupportInbox();
