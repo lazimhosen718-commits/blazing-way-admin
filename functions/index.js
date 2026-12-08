@@ -9,6 +9,7 @@ const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
+const { rankGpsCandidates } = require("./gps-dispatch");
 
 initializeApp();
 const db = getFirestore();
@@ -156,12 +157,11 @@ exports.dispatchRideRequest = onCall(async (request) => {
     if (hasPickupGps && distanceKm > radiusKm) continue;
     eligible.push({ driverId, driverName: profile.fullName || "Driver", distanceKm });
   }
-  eligible.sort((a,b) => {
-    if (a.distanceKm === null) return 0;
-    if (b.distanceKm === null) return 0;
-    return a.distanceKm - b.distanceKm;
-  });
-  const selected = eligible.slice(0, 1); // Offer to the single nearest eligible driver first.
+  const selected = rankGpsCandidates(
+    { lat: ride.pickupLat, lng: ride.pickupLng },
+    eligible,
+    radiusKm
+  ).slice(0, 1); // Offer to the single nearest GPS-verified eligible driver first.
   if (!selected.length) return {
     success: true, offersSent: 0,
     message: hasPickupGps
@@ -268,12 +268,11 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
       candidates.push({driverId, distanceKm});
     }
 
-    candidates.sort((a,b) => {
-      if (a.distanceKm === null) return 0;
-      if (b.distanceKm === null) return 0;
-      return a.distanceKm - b.distanceKm;
-    });
-    const nextWave = candidates.slice(0, 1); // One driver per 30-second offer wave.
+    const nextWave = rankGpsCandidates(
+      { lat: ride.pickupLat, lng: ride.pickupLng },
+      candidates,
+      radiusKm
+    ).slice(0, 1); // One nearest GPS-verified driver per offer wave.
 
     if (!nextWave.length) {
       await rideRef.update({
