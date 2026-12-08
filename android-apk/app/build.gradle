@@ -13,7 +13,6 @@ android {
     }
 
     buildFeatures { buildConfig true }
-
     flavorDimensions += 'app'
 
     productFlavors {
@@ -21,46 +20,36 @@ android {
             dimension 'app'
             applicationId 'com.blazingway.customer'
             resValue 'string', 'app_name', 'BLAZING-WAY Customer'
-            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/customer-app.html?appbuild=20261208c"'
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/customer-app.html?appbuild=20261208d"'
         }
         superAdmin {
             dimension 'app'
             applicationId 'com.blazingway.superadmin'
             resValue 'string', 'app_name', 'BLAZING-WAY Super Admin'
-            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/admin.html?appbuild=20261208c"'
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/admin.html?appbuild=20261208d"'
         }
         driver {
             dimension 'app'
             applicationId 'com.blazingway.driver'
             resValue 'string', 'app_name', 'BLAZING-WAY Driver'
-            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/driver-login.html?appbuild=20261208c"'
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/driver-login.html?appbuild=20261208d"'
         }
-        foodRider {
+        rider {
             dimension 'app'
-            applicationId 'com.blazingway.foodrider'
-            resValue 'string', 'app_name', 'BLAZING-WAY Food Rider'
-            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/food-rider-login.html?appbuild=20261208c"'
+            applicationId 'com.blazingway.rider'
+            resValue 'string', 'app_name', 'BLAZING-WAY Rider'
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/unified-rider.html?appbuild=20261208d"'
         }
         merchant {
             dimension 'app'
             applicationId 'com.blazingway.merchant'
             resValue 'string', 'app_name', 'BLAZING-WAY Merchant'
-            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/merchant-login.html?appbuild=20261208c"'
-        }
-        parcelRider {
-            dimension 'app'
-            applicationId 'com.blazingway.parcelrider'
-            resValue 'string', 'app_name', 'BLAZING-WAY Parcel Rider'
-            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/parcel-rider.html?appbuild=20261208c"'
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/merchant-login.html?appbuild=20261208d"'
         }
     }
 
     buildTypes {
-        debug {
-            // Debug APKs are signed with Android's debug key for installation/testing.
-        }
-        release {
-            minifyEnabled false
-        }
+        debug { }
+        release { minifyEnabled false }
     }
 }
