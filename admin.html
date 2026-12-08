@@ -558,22 +558,18 @@ function loadAdminAccounts(){
    if(currentIsSuperAdmin && d.status!=="disabled"){
     const scopeInfo=document.createElement("p");
     scopeInfo.className="small";
-    scopeInfo.textContent="Assigned Scope: "+(d.accessScope?JSON.stringify(d.accessScope):"Not assigned");
+    const roleServices={ride:"Bike + Car Ride",food:"Food",food_rider:"Food Delivery",parcel:"Parcel + Business Delivery + Emergency Delivery",support:"Customer Support",system:"System Diagnostics"};
+    scopeInfo.textContent="Global Service Permission: "+(roleServices[d.role]||d.role)+" — সব সক্রিয় দেশের জন্য; Country/Area সীমা নেই।";
     card.appendChild(scopeInfo);
     const scopeButton=document.createElement("button");
-    scopeButton.textContent="Country / Service / Area Permission";
+    scopeButton.textContent="Global Service Permission নিশ্চিত করুন";
     scopeButton.onclick=async()=>{
-     const serviceDefaults={ride:["bike_ride","car_ride"],food:["food"],food_rider:["food_delivery"],parcel:["parcel","business_delivery","emergency_delivery"],support:["customer_support"],system:["system"]};
-     const example={countryCodes:["BD"],serviceKeys:serviceDefaults[d.role]||[],serviceAreas:{BD:["REPLACE_WITH_EXACT_ACTIVE_AREA_ID"]}};
-     const raw=prompt("এই Admin-এর Access Scope JSON দিন। Country code ISO 2-letter; service key তার Role-এর মধ্যে হতে হবে; Area ID exact registry ID হতে হবে.\n\nExample:\n"+JSON.stringify(example,null,2),JSON.stringify(d.accessScope||example));
-     if(raw===null)return;
-     let accessScope;
-     try{accessScope=JSON.parse(raw);}catch(e){alert("JSON সঠিক নয়।");return;}
+     if(!confirm("এই Admin-এর "+d.role+" দায়িত্ব সব দেশের জন্য চালু থাকবে। অন্য Service-এ প্রবেশাধিকার থাকবে না। নিশ্চিত?"))return;
      scopeButton.disabled=true;
      try{
-      await httpsCallable(functions,"setServiceAdminAccessScope")({uid:item.id,accessScope});
-      alert("Scope সংরক্ষিত হয়েছে। এটি এখনো Order/Database access-এ enforce করা হয়নি। Enforcement সম্পন্ন না হওয়া পর্যন্ত production data access দেওয়া যাবে না।");
-     }catch(e){alert("Scope সংরক্ষণ হয়নি: "+(e.message||e.code));}
+      const result=await httpsCallable(functions,"setServiceAdminAccessScope")({uid:item.id});
+      alert("Global Service Permission নিশ্চিত হয়েছে: "+(result.data.serviceKeys||[]).join(", "));
+     }catch(e){alert("Permission update হয়নি: "+(e.message||e.code));}
      finally{scopeButton.disabled=false;}
     };
     card.appendChild(scopeButton);
