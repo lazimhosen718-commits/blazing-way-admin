@@ -78,9 +78,13 @@ async function fillFoodAddressFromGps(){
  try{
   const url="https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+foodGps.lat+"&lon="+foodGps.lng+"&zoom=18&addressdetails=1";
   const res=await fetch(url,{headers:{"Accept":"application/json"}});if(!res.ok)throw Error("ঠিকানা lookup unavailable");
-  const data=await res.json(),a=data.address||{},parts=[a.house_number,a.road||a.pedestrian,a.neighbourhood||a.suburb||a.village||a.town||a.city||a.county,a.state].filter(Boolean);
-  const label=parts.join(", ")||data.display_name;if(label&&!input.value.trim())input.value=label;
-  $("foodMessage").textContent=label?"GPS পাওয়া গেছে। বর্তমান ঠিকানা বসানো হয়েছে।":"GPS পাওয়া গেছে। Delivery ঠিকানা লিখুন।";
+  const data=await res.json(),a=data.address||{};
+  const parts=[a.house_number,a.road||a.pedestrian||a.residential,a.neighbourhood||a.quarter||a.suburb,a.village||a.town||a.city||a.municipality,a.postcode,a.state,a.country].filter(Boolean);
+  const label=[...new Set(parts)].join(", ")||data.display_name||"";
+  if(label)input.value=label;
+  const house=a.house_number?"বাড়ি/হোল্ডিং নং "+a.house_number:"বাড়ি/হোল্ডিং নম্বর GPS-এ পাওয়া যায়নি";
+  const road=a.road||a.pedestrian||a.residential?"রাস্তা: "+(a.road||a.pedestrian||a.residential):"রাস্তার নাম GPS-এ পাওয়া যায়নি";
+  $("foodMessage").textContent=label?"GPS ঠিকানা পাওয়া গেছে — "+house+"; "+road+". ঠিকানা যাচাই করে প্রয়োজন হলে সম্পাদনা করুন।":"GPS পাওয়া গেছে, তবে ঠিকানার নাম পাওয়া যায়নি।";
  }catch(e){$("foodMessage").textContent="GPS পাওয়া গেছে। জায়গার নাম/ঠিকানা লিখুন; অর্ডারে GPS অবস্থান যুক্ত থাকবে।";}
 }
 async function loadFoodMenu(){
