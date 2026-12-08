@@ -2,7 +2,24 @@
 <html lang="bn"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#102a56"><title>BLAZING-WAY | Food Customer</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#14213d;font-family:Arial,sans-serif}header{background:#102a56;color:#fff;text-align:center;padding:20px}main{max-width:850px;margin:20px auto;padding:0 14px 35px}.card{background:#fff;border-radius:13px;padding:18px;margin:14px 0;box-shadow:0 3px 14px #0f172a12}input,button{width:100%;padding:13px;margin:7px 0;border:1px solid #cbd5e1;border-radius:8px;font-size:16px}button{background:#1456a0;color:#fff;border:0;font-weight:bold;cursor:pointer}button:disabled{opacity:.5}.secondary{background:#475569}.food{border:1px solid #e2e8f0;padding:13px;border-radius:10px;margin:9px 0}.food h3{margin:0 0 5px}.muted{color:#64748b;line-height:1.5}.price{font-weight:bold;color:#087443}.row{display:flex;gap:8px;align-items:center}.row button{width:auto;min-width:100px}.hidden{display:none!important}#message{white-space:pre-wrap;overflow-wrap:anywhere}.ok{color:#087443}.err{color:#b42318}a{color:#1456a0}
+
+/* Mandatory Android/browser location gate */
+#bwGpsGate{position:fixed;inset:0;z-index:2147483000;background:#f1f5f9;color:#14213d;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Arial,sans-serif}
+#bwGpsGate .bw-gps-card{width:min(100%,440px);background:#fff;border-radius:18px;padding:24px;box-shadow:0 12px 40px #0f172a24;text-align:center}
+#bwGpsGate h2{margin:0 0 12px;color:#102a56}#bwGpsGate p{line-height:1.6}
+#bwGpsGate button{width:100%;padding:14px;border:0;border-radius:9px;background:#1456a0;color:#fff;font-size:16px;font-weight:bold;margin-top:10px}
+#bwGpsGate .bw-gps-help{background:#eff6ff;border-radius:10px;padding:12px;text-align:left;font-size:14px}
+
 </style></head><body>
+<div id="bwGpsGate" role="dialog" aria-modal="true" aria-labelledby="bwGpsTitle">
+ <div class="bw-gps-card">
+  <div style="font-size:42px">📍</div>
+  <h2 id="bwGpsTitle">BLAZING-WAY ব্যবহার করতে Location চালু করুন</h2>
+  <p id="bwGpsStatus" aria-live="polite">আপনার Android Location Permission এবং ফোনের GPS/Location—দুটিই যাচাই করা হচ্ছে।</p>
+  <div class="bw-gps-help"><b>দুটি বিষয়ই প্রয়োজন:</b><br>১. Permission চাইলে <b>Allow</b> চাপুন।<br>২. ফোনের Quick Settings থেকে <b>Location</b> চালু রাখুন।<br>৩. আগে Deny করে থাকলে: Settings → Apps → Chrome → Permissions → Location → Allow; তারপর ফোনের Location চালু করুন।</div>
+  <button id="bwGpsRetry" type="button">আবার GPS পরীক্ষা করুন</button>
+ </div>
+</div>
 <header><h1>BLAZING-WAY</h1><div>Food Delivery • Customer</div></header>
 <main>
 <section class="card" id="authCard"><h2>Food Customer Login / Registration</h2>
@@ -45,4 +62,36 @@ function renderCart(){$("cartList").innerHTML="";if(!cart.size){$("cartList").te
 $("placeOrderBtn").onclick=async()=>{if(!cart.size){say("message","প্রথমে খাবার Cart-এ যোগ করুন।");return;}const address=$("address").value.trim(),phone=$("orderPhone").value.trim();if(!address||!/^01[3-9][0-9]{8}$/.test(phone)){say("message","সম্পূর্ণ ঠিকানা ও সঠিক মোবাইল নম্বর দিন।");return;}const b=$("placeOrderBtn");b.disabled=true;try{const call=httpsCallable(functions,"placeFoodOrder");const r=await call({merchantId:merchantForCart,deliveryAddress:address,...(foodGps?{deliveryLat:foodGps.lat,deliveryLng:foodGps.lng}:{}),customerPhone:phone,items:[...cart.values()].map(x=>({itemId:x.itemId,quantity:x.quantity}))});cart.clear();merchantForCart="";renderCart();say("message","অর্ডার সফল! Order ID: "+r.data.orderId+" | মোট ৳"+r.data.subtotal,true);await loadOrders();}catch(e){say("message",e.message||"অর্ডার করা যায়নি।");}finally{b.disabled=false;}};
 async function loadOrders(){try{const snap=await getDocs(query(collection(db,"foodOrders"),where("customerId","==",auth.currentUser.uid)));$("ordersList").innerHTML="";if(snap.empty){$("ordersList").textContent="এখনো কোনো অর্ডার নেই।";return;}snap.forEach(d=>{const x=d.data(),el=document.createElement("div");el.className="food";const title=document.createElement("b");title.textContent=x.merchantName+" — ৳"+x.subtotal;const detail=document.createElement("p");detail.textContent="Order: "+d.id+" | অবস্থা: "+x.status+" | "+(x.items||[]).map(i=>i.itemName+" × "+i.quantity).join(", ");el.append(title,detail);$("ordersList").append(el);});}catch(e){$("ordersList").textContent="অর্ডার লোড করা যায়নি: "+e.message;}}
 $("refreshBtn").onclick=loadMenu;$("ordersRefresh").onclick=loadOrders;$("logoutBtn").onclick=()=>signOut(auth);
-</script></body></html>
+</script>
+<script>
+(function(){
+ const gate=document.getElementById("bwGpsGate");
+ if(!gate)return;
+ const status=document.getElementById("bwGpsStatus");
+ const retry=document.getElementById("bwGpsRetry");
+ let checking=false;
+ document.documentElement.style.overflow="hidden";
+ document.body.style.overflow="hidden";
+ function checkLocation(){
+  if(checking)return;checking=true;retry.disabled=true;
+  status.textContent="ফোনের Location চালু আছে কি না এবং Permission পাওয়া যাচ্ছে কি না পরীক্ষা হচ্ছে...";
+  if(!navigator.geolocation){
+   status.textContent="এই ব্রাউজারে GPS পাওয়া যাচ্ছে না। Android Chrome দিয়ে খুলুন এবং Location চালু করুন।";
+   checking=false;retry.disabled=false;return;
+  }
+  navigator.geolocation.getCurrentPosition(function(pos){
+   window.BW_REQUIRED_GPS={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,timestamp:pos.timestamp};
+   gate.remove();document.documentElement.style.overflow="";document.body.style.overflow="";
+   window.dispatchEvent(new CustomEvent("bw:location-ready",{detail:window.BW_REQUIRED_GPS}));
+  },function(err){
+   if(err.code===1)status.textContent="Location Permission দেওয়া হয়নি। Android Settings → Apps → Chrome → Permissions → Location থেকে Allow করুন।";
+   else if(err.code===2)status.textContent="ফোনের GPS/Location বন্ধ বা অবস্থান পাওয়া যাচ্ছে না। Quick Settings থেকে Location চালু করে আবার চেষ্টা করুন।";
+   else status.textContent="GPS পেতে সময় বেশি লাগছে। ফোনের Location চালু রেখে আবার চেষ্টা করুন।";
+   checking=false;retry.disabled=false;
+  },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+ }
+ retry.addEventListener("click",checkLocation);
+ checkLocation();
+})();
+</script>
+</body></html>
