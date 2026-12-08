@@ -893,7 +893,14 @@ exports.placeFoodOrder = onCall(async (request) => {
   const merchantId = String(request.data?.merchantId || "").trim();
   const deliveryAddress = String(request.data?.deliveryAddress || "").trim();
   const customerPhone = String(request.data?.customerPhone || "").trim();
+  const deliveryLat = Number(request.data?.deliveryLat);
+  const deliveryLng = Number(request.data?.deliveryLng);
   const rawItems = request.data?.items;
+
+  if (!Number.isFinite(deliveryLat) || deliveryLat < -90 || deliveryLat > 90
+      || !Number.isFinite(deliveryLng) || deliveryLng < -180 || deliveryLng > 180) {
+    throw new HttpsError("failed-precondition", "অর্ডারের আগে ফোনের GPS/Location চালু করে বর্তমান অবস্থান দিন।");
+  }
 
   if (!merchantId || merchantId.includes("/") || !deliveryAddress || deliveryAddress.length > 500
       || !/^01[3-9][0-9]{8}$/.test(customerPhone) || !Array.isArray(rawItems)
@@ -963,6 +970,8 @@ exports.placeFoodOrder = onCall(async (request) => {
       serviceChargePaid: false,
       serviceCharge: 0,
       deliveryAddress,
+      deliveryLat,
+      deliveryLng,
       status: "pending",
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
