@@ -9,6 +9,11 @@ const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
+const {
+  MAX_RIDE_DISPATCH_DISTANCE_KM,
+  hasValidGpsCoordinates,
+  rideDistanceKm
+} = require("./ride-dispatch-policy");
 
 initializeApp();
 const db = getFirestore();
@@ -112,13 +117,7 @@ exports.updateRideOperationsSettings = onCall(async (request) => {
  * The first driver to accept wins through a Firestore transaction.
  */
 
-function rideDistanceKm(aLat,aLng,bLat,bLng) {
-  const rad = value => value * Math.PI / 180;
-  const dLat = rad(bLat - aLat), dLng = rad(bLng - aLng);
-  const x = Math.sin(dLat / 2) ** 2
-    + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLng / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
-}
+
 
 exports.dispatchRideRequest = onCall(async (request) => {
   const passengerId = requireUser(request);
@@ -134,38 +133,33 @@ exports.dispatchRideRequest = onCall(async (request) => {
   if (ride.passengerId !== passengerId) throw new HttpsError("permission-denied", "এটি আপনার Ride নয়।");
   if (ride.status !== "pending" || ride.driverId) throw new HttpsError("failed-precondition", "Ride আর Dispatch করা যাবে না।");
 
-  const settings = settingsSnap.exists ? settingsSnap.data() : {};
-  const radiusKm = Math.max(1, Math.min(50, Number(settings.driverSearchRadiusKm ?? 5)));
-  const hasPickupGps = Number.isFinite(ride.pickupLat) && Number.isFinite(ride.pickupLng);
+  if (!hasValidGpsCoordinates(ride.pickupLat, ride.pickupLng)) {
+    throw new HttpsError("failed-precondition", "সঠিক Pickup GPS ছাড়া Ride Dispatch করা যাবে না। ফোনের Location চালু করে আবার চেষ্টা করুন।");
+  }
+  const radiusKm = MAX_RIDE_DISPATCH_DISTANCE_KM;
   const presenceSnap = await db.collection("driverPresence").where("online", "==", true).get();
   const eligible = [];
   for (const presence of presenceSnap.docs) {
     const driverId = presence.id;
     const p = presence.data();
-    if (driverId === passengerId || typeof p.lat !== "number" || typeof p.lng !== "number") continue;
+    if (driverId === passengerId || !hasValidGpsCoordinates(p.lat, p.lng)) continue;
     const updatedMs = p.updatedAt?.toMillis ? p.updatedAt.toMillis() : 0;
     if (!updatedMs || Date.now() - updatedMs > 120000) continue;
     const profileSnap = await db.collection("driverApplications").doc(driverId).get();
     if (!profileSnap.exists) continue;
     const profile = profileSnap.data();
     if (profile.status !== "approved" || profile.vehicleType !== ride.vehicleType) continue;
-    const distanceKm = hasPickupGps
-      ? rideDistanceKm(ride.pickupLat, ride.pickupLng, p.lat, p.lng)
-      : null;
-    if (hasPickupGps && distanceKm > radiusKm) continue;
+    const distanceKm = rideDistanceKm(ride.pickupLat, ride.pickupLng, p.lat, p.lng);
+    if (distanceKm > radiusKm) continue;
     eligible.push({ driverId, driverName: profile.fullName || "Driver", distanceKm });
   }
   eligible.sort((a,b) => {
-    if (a.distanceKm === null) return 0;
-    if (b.distanceKm === null) return 0;
     return a.distanceKm - b.distanceKm;
   });
   const selected = eligible.slice(0, 5);
   if (!selected.length) return {
     success: true, offersSent: 0,
-    message: hasPickupGps
-      ? "নির্ধারিত Search Radius-এর মধ্যে কোনো সক্রিয় উপযুক্ত Driver পাওয়া যায়নি।"
-      : "সাম্প্রতিক GPS-সহ কোনো উপযুক্ত Online Driver পাওয়া যায়নি।"
+    message: "২০০ কিমির মধ্যে GPS-সহ কোনো সক্রিয় উপযুক্ত Driver পাওয়া যায়নি।"
   };
 
   const batch = db.batch();
@@ -185,15 +179,13 @@ exports.dispatchRideRequest = onCall(async (request) => {
     dispatchStartedAt: FieldValue.serverTimestamp(),
     dispatchOfferCount: selected.length,
     dispatchRadiusKm: radiusKm,
-    dispatchMode: hasPickupGps ? "nearest_gps" : "gps_unavailable_fallback"
+    dispatchMode: "nearest_gps"
   });
   await batch.commit();
   return {
     success: true, offersSent: selected.length,
-    dispatchMode: hasPickupGps ? "nearest_gps" : "gps_unavailable_fallback",
-    message: hasPickupGps
-      ? "নিকটতম উপযুক্ত Driver-দের কাছে Request পাঠানো হয়েছে।"
-      : "Pickup GPS না থাকায় নিকটতম অনুযায়ী সাজানো সম্ভব হয়নি।"
+    dispatchMode: "nearest_gps",
+    message: "২০০ কিমির মধ্যে নিকটতম উপযুক্ত Driver-দের কাছে Request পাঠানো হয়েছে।"
   };
 });
 
@@ -238,8 +230,15 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
 
     const oldOffersSnap = await db.collection("rideOffers").where("rideId", "==", rideDoc.id).get();
     const alreadyOffered = new Set(oldOffersSnap.docs.map(doc => doc.data().driverId));
-    const radiusKm = Math.max(1, Math.min(50, Number(settings.driverSearchRadiusKm ?? 5)));
-    const hasPickupGps = Number.isFinite(ride.pickupLat) && Number.isFinite(ride.pickupLng);
+    if (!hasValidGpsCoordinates(ride.pickupLat, ride.pickupLng)) {
+      await rideRef.update({
+        dispatchExhausted: true,
+        dispatchExhaustedAt: FieldValue.serverTimestamp(),
+        dispatchFailureReason: "pickup_gps_missing"
+      });
+      continue;
+    }
+    const radiusKm = MAX_RIDE_DISPATCH_DISTANCE_KM;
     const presenceSnap = await db.collection("driverPresence").where("online", "==", true).get();
     const candidates = [];
 
@@ -247,23 +246,19 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
       const driverId = presence.id;
       const p = presence.data();
       if (alreadyOffered.has(driverId) || driverId === ride.passengerId
-          || typeof p.lat !== "number" || typeof p.lng !== "number") continue;
+          || !hasValidGpsCoordinates(p.lat, p.lng)) continue;
       const updatedMs = p.updatedAt?.toMillis ? p.updatedAt.toMillis() : 0;
       if (!updatedMs || Date.now() - updatedMs > 120000) continue;
       const profileSnap = await db.collection("driverApplications").doc(driverId).get();
       if (!profileSnap.exists) continue;
       const profile = profileSnap.data();
       if (profile.status !== "approved" || profile.vehicleType !== ride.vehicleType) continue;
-      const distanceKm = hasPickupGps
-        ? rideDistanceKm(ride.pickupLat, ride.pickupLng, p.lat, p.lng)
-        : null;
-      if (hasPickupGps && distanceKm > radiusKm) continue;
+      const distanceKm = rideDistanceKm(ride.pickupLat, ride.pickupLng, p.lat, p.lng);
+      if (distanceKm > radiusKm) continue;
       candidates.push({driverId, distanceKm});
     }
 
     candidates.sort((a,b) => {
-      if (a.distanceKm === null) return 0;
-      if (b.distanceKm === null) return 0;
       return a.distanceKm - b.distanceKm;
     });
     const nextWave = candidates.slice(0, 5);
@@ -314,6 +309,9 @@ exports.acceptRideOffer = onCall(async (request) => {
     const [rideSnap, offerSnap] = await Promise.all([tx.get(rideRef), tx.get(offerRef)]);
     if (!rideSnap.exists || !offerSnap.exists || offerSnap.data().status !== "pending") throw new HttpsError("not-found", "Ride Offer আর পাওয়া যাচ্ছে না।");
     const ride = rideSnap.data();
+    if (driverSnap.data().vehicleType !== ride.vehicleType) {
+      throw new HttpsError("permission-denied", "এই Vehicle Type-এর Ride গ্রহণ করার অনুমতি আপনার নেই।");
+    }
     if (ride.status !== "pending" || ride.driverId) throw new HttpsError("already-exists", "অন্য Driver ইতিমধ্যে Ride গ্রহণ করেছেন।");
     tx.update(rideRef, {
       driverId, driverName: driverSnap.data().fullName || "Driver",
