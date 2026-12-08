@@ -486,6 +486,19 @@ async function reverseGpsAddress(lat,lng){
  if(!label)throw new Error("No readable address");
  return label;
 }
+function getFreshRequiredGps(){
+ return new Promise((resolve,reject)=>{
+  if(!navigator.geolocation){reject(new Error("এই ব্রাউজারে GPS পাওয়া যাচ্ছে না।"));return;}
+  navigator.geolocation.getCurrentPosition(pos=>{
+   currentGps={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy};
+   window.BW_REQUIRED_GPS={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,timestamp:pos.timestamp};
+   resolve(currentGps);
+  },err=>{
+   currentGps=null;
+   reject(new Error(err.code===1?"Location Permission দেওয়া হয়নি। Settings থেকে Allow করুন।":err.code===2?"ফোনের GPS/Location বন্ধ। চালু করে আবার চেষ্টা করুন।":"GPS পাওয়া যায়নি। Location চালু রেখে আবার চেষ্টা করুন।"));
+  },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+ });
+}
 function requestAppLocation(){
  if(gpsRequested)return;
  gpsRequested=true;
@@ -681,8 +694,9 @@ async function submitParcelBooking(){
  if(pickup.length<4||drop.length<4||receiver.length<2||!/^01[3-9][0-9]{8}$/.test(phone)||description.length<2){parcelMsg("parcelMessage","সব তথ্য সঠিকভাবে পূরণ করুন।");return;}
  const b=document.getElementById("parcelBookBtn");b.disabled=true;
  try{
+  const gps=await getFreshRequiredGps();
   const profile=(await getDoc(doc(db,"passengerProfiles",user.uid))).data()||{};
-  const ref=await addDoc(collection(db,"parcelOrders"),{customerId:user.uid,customerName:profile.fullName||user.displayName||"Customer",customerPhone:profile.phone||"",pickupAddress:pickup,...(currentGps?{pickupLat:currentGps.lat,pickupLng:currentGps.lng}:{}),deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
+  const ref=await addDoc(collection(db,"parcelOrders"),{customerId:user.uid,customerName:profile.fullName||user.displayName||"Customer",customerPhone:profile.phone||"",pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
   parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+ref.id,true);
   ["parcelPickup","parcelDrop","parcelReceiver","parcelReceiverPhone","parcelDescription"].forEach(id=>document.getElementById(id).value="");
  }catch(e){parcelMsg("parcelMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
@@ -693,7 +707,8 @@ async function submitBusinessBooking(){
  if(business.length<2||contact.length<2||!/^01[3-9][0-9]{8}$/.test(phone)||pickup.length<4||drop.length<4||description.length<2){parcelMsg("businessMessage","সব তথ্য সঠিকভাবে পূরণ করুন।");return;}
  const b=document.getElementById("businessBookBtn");b.disabled=true;
  try{
-  const ref=await addDoc(collection(db,"businessDeliveryOrders"),{customerId:user.uid,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,...(currentGps?{pickupLat:currentGps.lat,pickupLng:currentGps.lng}:{}),deliveryAddress:drop,productDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
+  const gps=await getFreshRequiredGps();
+  const ref=await addDoc(collection(db,"businessDeliveryOrders"),{customerId:user.uid,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,productDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
   parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+ref.id,true);
  }catch(e){parcelMsg("businessMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
 }
@@ -1065,8 +1080,9 @@ document.getElementById("foodPlaceOrderBtn").onclick=async()=>{
  if(!address||!/^01[3-9][0-9]{8}$/.test(phone)){foodSay("সম্পূর্ণ ঠিকানা ও সঠিক বাংলাদেশি মোবাইল নম্বর দিন।");return;}
  const b=document.getElementById("foodPlaceOrderBtn");b.disabled=true;
  try{
+  const gps=await getFreshRequiredGps();
   const call=httpsCallable(functions,"placeFoodOrder");
-  const r=await call({merchantId:foodMerchantId,deliveryAddress:address,...(currentGps?{deliveryLat:currentGps.lat,deliveryLng:currentGps.lng}:{}),customerPhone:phone,items:[...foodCart.values()].map(x=>({itemId:x.itemId,quantity:x.quantity}))});
+  const r=await call({merchantId:foodMerchantId,deliveryAddress:address,deliveryLat:gps.lat,deliveryLng:gps.lng,customerPhone:phone,items:[...foodCart.values()].map(x=>({itemId:x.itemId,quantity:x.quantity}))});
   foodCart.clear();foodMerchantId="";renderFoodCart();
   foodSay("অর্ডার সফল! Order ID: "+r.data.orderId+" | মোট ৳"+r.data.subtotal,true);await loadFoodOrders();
  }catch(e){foodSay(e.message||"অর্ডার করা যায়নি।");}finally{b.disabled=false;}
@@ -1215,23 +1231,9 @@ bookingBtn.addEventListener("click",async()=>{
 
  try{
 
+  const pickupGps=await getFreshRequiredGps();
   await buildRideRoute();
   result=calculateFare();
-  let pickupGps = currentRoute?.pickup || currentGps;
-  if (!pickupGps && navigator.geolocation && window.confirm("বর্তমান GPS-কে Pickup হিসেবে ব্যবহার করতে চান? OK চাপুন।")) {
-   try {
-    pickupGps = await new Promise((resolve, reject) => {
-     navigator.geolocation.getCurrentPosition(
-      pos => resolve({lat:pos.coords.latitude,lng:pos.coords.longitude}),
-      reject,
-      {enableHighAccuracy:true,maximumAge:30000,timeout:10000}
-     );
-    });
-    currentGps=pickupGps;
-   } catch (gpsError) {
-    console.warn("Pickup GPS unavailable; dispatch will use fallback mode.",gpsError);
-   }
-  }
 
   const bookingData={
    passengerId:auth.currentUser.uid,
@@ -1240,7 +1242,7 @@ bookingBtn.addEventListener("click",async()=>{
    vehicleType:result.vehicle,
    distanceKm:result.distance,
    estimatedFare:result.total,
-   ...(pickupGps ? {pickupLat:pickupGps.lat,pickupLng:pickupGps.lng} : {}),
+   pickupLat:pickupGps.lat,pickupLng:pickupGps.lng,
    ...(currentRoute?.destination ? {destinationLat:currentRoute.destination.lat,destinationLng:currentRoute.destination.lng} : {}),
    routeDistanceKm:result.distance,
    status:"pending",
