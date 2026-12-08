@@ -6,17 +6,37 @@ body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none
 </style><script src="assets/bw-global-settings.js" defer></script>
 </head><body><header><h1>🚴 BLAZING-WAY Rider</h1><p>একটি Rider account • যোগ্যতা অনুযায়ী Delivery Orders</p></header><main>
 <div class="card"><a href="language-settings.html?app=rider" style="color:#1456a0;text-decoration:none;font-weight:bold">🌐 Language & Country Settings</a></div>
-<div class="card"><h2>Rider Dashboard</h2><p class="status">● Prototype view — real account verification and live dispatch are not connected yet.</p><p class="muted">আপনার অনুমোদিত সার্ভিস অনুযায়ী অর্ডার দেখানো হবে। Bike/Car passenger Ride-এর নিয়ম আলাদা থাকবে।</p><div class="tabs"><button class="tab active">সব অর্ডার</button><button class="tab">Food</button><button class="tab">Parcel</button><button class="tab">Emergency</button></div></div>
-<div class="card"><h2>কাছাকাছি Delivery Orders</h2><div class="order"><h3>💊 Medicine Delivery</h3><p class="muted">এলাকা: আপনার কাছাকাছি • পণ্য: Customer-এর দেওয়া তালিকা</p><p><b>সার্ভিস চার্জ:</b> ৳১০০ (প্রস্তাবিত ভাগ: Rider ৳৮০, BLAZING-WAY ৳২০)</p><button id="accept" type="button">অর্ডার Accept (Demo)</button><div id="assigned" class="hidden"><div class="phonebox"><b>Assigned Customer Contact</b><p class="muted">বাস্তবে এখানে শুধু এই অর্ডারের Customer-এর অনুমোদিত ফোন নম্বর দেখানো হবে। এই Demo-তে কোনো নম্বর দেখানো হচ্ছে না।</p><button id="call" class="secondary" disabled>Call Customer — নম্বর এখনো সংযুক্ত নয়</button></div></div></div></div>
+<div class="card"><h2>Rider Dashboard</h2><p class="status" id="serviceSettingsStatus">Super Admin-এর Service Settings লোড হচ্ছে...</p><p class="muted">একই Rider App থেকে Food Delivery ও Parcel/Business Delivery ব্যবহার করুন। Super Admin যে সার্ভিস চালু করবেন, শুধু সেই সার্ভিস এখানে দেখা যাবে।</p><div id="serviceTiles"><p class="muted">Service Settings যাচাই করা হচ্ছে...</p></div></div>
 <div class="card"><h2>অর্ডার সম্পন্ন করার নিয়ম</h2><ol><li>অর্ডার Accept করুন।</li><li>Customer-এর সঙ্গে সাধারণ SIM Call-এ পণ্য, পরিমাণ ও দাম নিশ্চিত করুন।</li><li>Customer-এর চূড়ান্ত অনুমোদন ও পণ্যের টাকা/অনুমোদিত পেমেন্ট নিশ্চিত না করে নিজের টাকা দিয়ে পণ্য কিনবেন না।</li><li>Customer পরে পণ্য নিতে অস্বীকার করলেও অনুমোদিত Visit Fee/কাজের মজুরি বাতিল হবে না; কেনা পণ্যের খরচ অনুমোদিত অর্ডার ও রসিদ অনুযায়ী নিষ্পত্তি হবে।</li><li>ডেলিভারির পর Customer-এর OTP নিয়ে অর্ডার সম্পন্ন করুন।</li></ol><div class="warning">Rider-এর সময় ও শ্রমের মূল্য সুরক্ষিত: Rider দোকানে পৌঁছালে আগে থেকে প্রকাশিত Visit Fee প্রযোজ্য হবে; Customer অনুমোদনের পর কেনাকাটা হলে অনুমোদিত পণ্যমূল্য ও কাজের মজুরি প্রাপ্য হবে। কোনো অপ্রকাশিত বা Customer-অননুমোদিত অতিরিক্ত টাকা নেওয়া যাবে না। এই নিয়ম বাস্তবায়নের জন্য Backend payment ও settlement এখনো সংযুক্ত হয়নি।</div></div>
 <div class="card"><h2>আপনার Service Eligibility</h2><p class="muted">Bike Driver: শুধু অনুমোদিত Bike passenger Ride নিতে পারবেন। Car Driver: শুধু অনুমোদিত Car passenger Ride নিতে পারবেন। General Rider, Food Rider ও Parcel Rider passenger Ride নিতে পারবেন না। যোগ্য ও যাচাইকৃত Provider-রা Delivery order নিতে পারবেন।</p></div>
 <a href="passenger-dashboard.html" style="display:block;text-align:center;color:#1456a0;text-decoration:none;padding:12px">Customer App</a>
-</main><script>document.getElementById("accept").onclick=()=>{document.getElementById("assigned").classList.remove("hidden");document.getElementById("accept").textContent="Demo assignment দেখানো হয়েছে";document.getElementById("accept").disabled=true;};</script><script type="module">
+</main><script type="module">
 import{initializeApp,getApps,getApp}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
-import{getFirestore,doc,getDoc}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+import{getFirestore,doc,getDoc,onSnapshot}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",authDomain:"blazing-way.firebaseapp.com",projectId:"blazing-way",storageBucket:"blazing-way.firebasestorage.app",messagingSenderId:"100523779075",appId:"1:100523779075:web:732df54a1b0565f02e1a36"};
 const app=getApps().length?getApp():initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
+const tiles=document.getElementById("serviceTiles"),status=document.getElementById("serviceSettingsStatus");
+onSnapshot(doc(db,"platformSettings","riderServices"),snap=>{
+ const s=snap.exists()?snap.data():{};
+ const services=[
+  {key:"foodEnabled",name:"Food Delivery",desc:"Food order গ্রহণের জন্য Food Rider Login",href:"food-rider-login.html",icon:"🍔"},
+  {key:"parcelEnabled",name:"Parcel & Business Delivery",desc:"Parcel ও Business Delivery order-এর জন্য Rider Portal",href:"parcel-rider.html",icon:"📦"}
+ ].filter(x=>s[x.key]===true);
+ tiles.replaceChildren();
+ if(!services.length){status.textContent="কোনো Rider Service বর্তমানে চালু নেই। Super Admin Settings থেকে Food বা Parcel চালু করুন।";tiles.textContent="এখন কোনো সার্ভিস চালু নেই।";return;}
+ status.textContent="চালু সার্ভিস: "+services.map(x=>x.name).join(" • ");
+ services.forEach(x=>{
+  const card=document.createElement("div");card.className="order";
+  const h=document.createElement("h3");h.textContent=x.icon+" "+x.name;
+  const p=document.createElement("p");p.className="muted";p.textContent=x.desc;
+  const a=document.createElement("a");a.className="call";a.href=x.href;a.textContent=x.name+" খুলুন";
+  card.append(h,p,a);tiles.appendChild(card);
+ });
+},error=>{
+ status.textContent="Service Settings পড়া যায়নি: "+error.code;
+ tiles.textContent="Settings লোড করা যায়নি। Firestore Rules প্রকাশ হয়েছে কি না যাচাই করুন।";
+});
 onAuthStateChanged(auth,async user=>{if(!user)return;try{const snap=await getDoc(doc(db,"userPreferences",user.uid,"apps","rider"));if(!snap.exists())return;const v=snap.data();localStorage.setItem("bw-global-settings:rider",JSON.stringify({language:v.language,country:v.country,currency:v.currency}));if(window.BWGlobalSettings)window.BWGlobalSettings.apply();}catch(e){console.warn("Locale preference sync unavailable",e.code||e.message);}});
 </script>
 <script>
