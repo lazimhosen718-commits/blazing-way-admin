@@ -288,7 +288,7 @@ button{border-radius:14px}
 <h2>🚕 Ride Booking</h2>
 
 <label>কোথা থেকে যাত্রা শুরু করবেন?</label>
-<input id="pickup" type="text" placeholder="যাত্রা শুরুর স্থান লিখুন">
+<input id="pickup" type="text" placeholder="GPS থেকে বর্তমান Pickup ঠিকানা আসবে" autocomplete="street-address">
 
 <label>কোথায় যাবেন?</label>
 <input id="destination" type="text" placeholder="গন্তব্য লিখুন">
@@ -328,7 +328,7 @@ button{border-radius:14px}
  <button type="button" id="foodBackBtn" style="background:#475569">Ride Services-এ ফিরুন</button>
  <h3 class="section-heading">Trending Restaurants & Food</h3><div id="foodMenuList">Menu লোড হচ্ছে...</div>
  <h3>আপনার Cart</h3><div id="foodCartList">কার্ট খালি।</div><p id="foodCartTotal" style="font-weight:bold;color:#087443"></p>
- <label>ডেলিভারি ঠিকানা</label><input id="foodAddress" type="text" placeholder="সম্পূর্ণ ডেলিভারি ঠিকানা">
+ <label>ডেলিভারি ঠিকানা</label><input id="foodAddress" type="text" placeholder="GPS থেকে বর্তমান Delivery ঠিকানা আসবে" autocomplete="street-address">
  <label>মোবাইল নম্বর</label><input id="foodPhone" type="tel" inputmode="numeric" placeholder="01XXXXXXXXX">
  <button type="button" id="foodPlaceOrderBtn">অর্ডার Confirm করুন</button><p id="foodMessage" class="small"></p>
  <h3>আমার Food Orders</h3><button type="button" id="foodOrdersRefresh" style="background:#475569">অর্ডার Refresh</button><div id="foodOrdersList">অর্ডার লোড হচ্ছে...</div>
@@ -339,7 +339,7 @@ button{border-radius:14px}
  <h2>📦 Parcel Delivery</h2>
  <p class="small">ব্যক্তিগত পার্সেল পাঠানোর বুকিং। Pickup ও Delivery তথ্য দিন।</p>
  <button type="button" id="parcelBackBtn" style="background:#475569">Home-এ ফিরুন</button>
- <label>Pickup Address</label><input id="parcelPickup" placeholder="যেখান থেকে পার্সেল নেওয়া হবে">
+ <label>Pickup Address</label><input id="parcelPickup" placeholder="GPS থেকে Pickup ঠিকানা আসবে" autocomplete="street-address">
  <label>Delivery Address</label><input id="parcelDrop" placeholder="যেখানে পৌঁছে দিতে হবে">
  <label>প্রাপকের নাম</label><input id="parcelReceiver" placeholder="প্রাপকের নাম">
  <label>প্রাপকের মোবাইল</label><input id="parcelReceiverPhone" type="tel" inputmode="numeric" placeholder="01XXXXXXXXX">
@@ -352,7 +352,7 @@ button{border-radius:14px}
  <label>ব্যবসা প্রতিষ্ঠানের নাম</label><input id="businessName" placeholder="প্রতিষ্ঠানের নাম">
  <label>যোগাযোগকারীর নাম</label><input id="businessContact" placeholder="আপনার নাম">
  <label>মোবাইল নম্বর</label><input id="businessPhone" type="tel" inputmode="numeric" placeholder="01XXXXXXXXX">
- <label>Pickup Address</label><input id="businessPickup" placeholder="পণ্য সংগ্রহের ঠিকানা">
+ <label>Pickup Address</label><input id="businessPickup" placeholder="GPS থেকে Pickup ঠিকানা আসবে" autocomplete="street-address">
  <label>Delivery Address</label><input id="businessDrop" placeholder="পণ্য পৌঁছানোর ঠিকানা">
  <label>পণ্যের বিবরণ</label><input id="businessDescription" maxlength="300" placeholder="পণ্যের বিবরণ">
  <button type="button" id="businessBookBtn">Business Delivery বুক করুন</button><p id="businessMessage" class="small"></p>
@@ -459,16 +459,32 @@ let gpsRequested=false;
 let currentRoute=null;
 let routeMap=null;
 let routeLine=null;
+async function reverseGpsAddress(lat,lng){
+ const url="https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+encodeURIComponent(lat)+"&lon="+encodeURIComponent(lng)+"&zoom=18&addressdetails=1";
+ const response=await fetch(url,{headers:{"Accept":"application/json"}});
+ if(!response.ok)throw new Error("GPS address lookup failed");
+ const data=await response.json(),a=data.address||{};
+ const parts=[a.house_number,a.road||a.pedestrian||a.footway,a.neighbourhood||a.suburb||a.village||a.town||a.city||a.county,a.state].filter(Boolean);
+ const label=parts.join(", ")||data.display_name;
+ if(!label)throw new Error("No readable address");
+ return label;
+}
 function requestAppLocation(){
  if(gpsRequested)return;
  gpsRequested=true;
  const status=document.getElementById("gpsStatus");
  if(!navigator.geolocation){status.textContent="এই ব্রাউজারে GPS সুবিধা পাওয়া যাচ্ছে না।";return;}
  status.textContent="📍 আপনার অবস্থানের অনুমতি দিন...";
- navigator.geolocation.getCurrentPosition(pos=>{
-  currentGps={lat:pos.coords.latitude,lng:pos.coords.longitude};
-  status.textContent="✅ GPS চালু হয়েছে। আপনার বর্তমান অবস্থান পাওয়া গেছে।";
-  document.getElementById("recentPlace").textContent="📍 GPS-এ আপনার বর্তমান অবস্থান পাওয়া গেছে।";
+ navigator.geolocation.getCurrentPosition(async pos=>{
+  currentGps={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy};
+  status.textContent="📍 GPS পাওয়া গেছে। জায়গার নাম খোঁজা হচ্ছে...";
+  document.getElementById("recentPlace").textContent="📍 GPS অবস্থান পাওয়া গেছে।";
+  try{
+   const place=await reverseGpsAddress(currentGps.lat,currentGps.lng);
+   ["pickup","foodAddress","parcelPickup","businessPickup"].forEach(id=>{const el=document.getElementById(id);if(el&&!el.value.trim())el.value=place;});
+   status.textContent="✅ GPS থেকে বর্তমান ঠিকানা বসানো হয়েছে।";
+   document.getElementById("recentPlace").textContent="📍 "+place;
+  }catch(e){status.textContent="GPS পাওয়া গেছে, তবে জায়গার নাম আনা যায়নি। আবার চেষ্টা করুন।";}
  },err=>{
   currentGps=null;
   status.textContent=err.code===1
@@ -649,7 +665,7 @@ async function submitParcelBooking(){
  const b=document.getElementById("parcelBookBtn");b.disabled=true;
  try{
   const profile=(await getDoc(doc(db,"passengerProfiles",user.uid))).data()||{};
-  const ref=await addDoc(collection(db,"parcelOrders"),{customerId:user.uid,customerName:profile.fullName||user.displayName||"Customer",customerPhone:profile.phone||"",pickupAddress:pickup,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
+  const ref=await addDoc(collection(db,"parcelOrders"),{customerId:user.uid,customerName:profile.fullName||user.displayName||"Customer",customerPhone:profile.phone||"",pickupAddress:pickup,...(currentGps?{pickupLat:currentGps.lat,pickupLng:currentGps.lng}:{}),deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
   parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+ref.id,true);
   ["parcelPickup","parcelDrop","parcelReceiver","parcelReceiverPhone","parcelDescription"].forEach(id=>document.getElementById(id).value="");
  }catch(e){parcelMsg("parcelMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
@@ -660,7 +676,7 @@ async function submitBusinessBooking(){
  if(business.length<2||contact.length<2||!/^01[3-9][0-9]{8}$/.test(phone)||pickup.length<4||drop.length<4||description.length<2){parcelMsg("businessMessage","সব তথ্য সঠিকভাবে পূরণ করুন।");return;}
  const b=document.getElementById("businessBookBtn");b.disabled=true;
  try{
-  const ref=await addDoc(collection(db,"businessDeliveryOrders"),{customerId:user.uid,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,deliveryAddress:drop,productDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
+  const ref=await addDoc(collection(db,"businessDeliveryOrders"),{customerId:user.uid,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,...(currentGps?{pickupLat:currentGps.lat,pickupLng:currentGps.lng}:{}),deliveryAddress:drop,productDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
   parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+ref.id,true);
  }catch(e){parcelMsg("businessMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
 }
@@ -1033,7 +1049,7 @@ document.getElementById("foodPlaceOrderBtn").onclick=async()=>{
  const b=document.getElementById("foodPlaceOrderBtn");b.disabled=true;
  try{
   const call=httpsCallable(functions,"placeFoodOrder");
-  const r=await call({merchantId:foodMerchantId,deliveryAddress:address,customerPhone:phone,items:[...foodCart.values()].map(x=>({itemId:x.itemId,quantity:x.quantity}))});
+  const r=await call({merchantId:foodMerchantId,deliveryAddress:address,...(currentGps?{deliveryLat:currentGps.lat,deliveryLng:currentGps.lng}:{}),customerPhone:phone,items:[...foodCart.values()].map(x=>({itemId:x.itemId,quantity:x.quantity}))});
   foodCart.clear();foodMerchantId="";renderFoodCart();
   foodSay("অর্ডার সফল! Order ID: "+r.data.orderId+" | মোট ৳"+r.data.subtotal,true);await loadFoodOrders();
  }catch(e){foodSay(e.message||"অর্ডার করা যায়নি।");}finally{b.disabled=false;}
