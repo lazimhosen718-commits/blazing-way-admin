@@ -735,6 +735,35 @@ exports.assignFoodRider = onCall(async (request) => {
  * FOOD DELIVERY: Only the specifically assigned, approved rider can accept.
  * The BDT 1 rider fee is deducted exactly once in the same transaction.
  */
+/**
+ * FOOD RIDER GPS PRESENCE: only an approved Food Rider may publish their
+ * own online state and fresh coordinates. Server-side dispatch reads this
+ * private collection; client writes are intentionally blocked by Rules.
+ */
+exports.updateFoodRiderPresence = onCall(async (request) => {
+  const uid = requireUser(request);
+  const online = request.data?.online === true;
+  const lat = request.data?.lat;
+  const lng = request.data?.lng;
+  const accuracy = request.data?.accuracy;
+  if (typeof lat !== "number" || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      typeof lng !== "number" || !Number.isFinite(lng) || lng < -180 || lng > 180 ||
+      (accuracy !== undefined && (typeof accuracy !== "number" || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10000))) {
+    throw new HttpsError("invalid-argument", "সঠিক GPS latitude/longitude ও accuracy দিন।");
+  }
+  const profileRef = db.collection("foodRiderProfiles").doc(uid);
+  const presenceRef = db.collection("foodRiderPresence").doc(uid);
+  const profileSnap = await profileRef.get();
+  if (!profileSnap.exists || profileSnap.data().role !== "food_rider" || profileSnap.data().status !== "approved") {
+    throw new HttpsError("permission-denied", "অনুমোদিত Food Rider অ্যাকাউন্ট প্রয়োজন।");
+  }
+  await presenceRef.set({
+    uid, online, lat, lng, accuracy: accuracy ?? null,
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+  return { success: true, online, updated: true };
+});
+
 exports.acceptFoodDeliveryAssignment = onCall(async (request) => {
   const uid = requireUser(request);
   const orderId = String(request.data?.orderId || "").trim();
