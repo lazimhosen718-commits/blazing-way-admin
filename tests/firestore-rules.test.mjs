@@ -229,3 +229,44 @@ test("Approved driver can read only their own ride offers", async () => {
   await assertSucceeds(getDoc(doc(db, "rideOffers", "offer-driver-1")));
   await assertFails(getDoc(doc(db, "rideOffers", "offer-driver-2")));
 });
+
+test("Customer cannot create Ride booking without fresh pickup GPS", async () => {
+  const db = env.authenticatedContext("gps-customer").firestore();
+  await assertFails(setDoc(doc(db, "rideBookings", "ride-without-gps"), {
+    passengerId: "gps-customer", pickup: "Dhaka", destination: "Airport",
+    vehicleType: "bike", distanceKm: 10, estimatedFare: 150,
+    status: "pending", createdAt: serverTimestamp()
+  }));
+  await assertSucceeds(setDoc(doc(db, "rideBookings", "ride-with-gps"), {
+    passengerId: "gps-customer", pickup: "Dhaka", destination: "Airport",
+    vehicleType: "bike", distanceKm: 10, estimatedFare: 150,
+    pickupLat: 23.7806, pickupLng: 90.4070,
+    status: "pending", createdAt: serverTimestamp()
+  }));
+});
+
+test("Customer Parcel and Business Delivery creation require valid pickup GPS", async () => {
+  const db = env.authenticatedContext("gps-customer").firestore();
+  const parcelBase = {
+    customerId: "gps-customer", customerName: "GPS Customer", customerPhone: "01712345678",
+    pickupAddress: "Dhaka pickup", deliveryAddress: "Airport drop",
+    receiverName: "Receiver", receiverPhone: "01812345678", parcelDescription: "Documents",
+    status: "pending", assignedRiderId: null, createdAt: serverTimestamp()
+  };
+  await assertFails(setDoc(doc(db, "parcelOrders", "parcel-no-gps"), parcelBase));
+  await assertSucceeds(setDoc(doc(db, "parcelOrders", "parcel-with-gps"), {
+    ...parcelBase, pickupLat: 23.7806, pickupLng: 90.4070
+  }));
+
+  const businessBase = {
+    customerId: "gps-customer", businessName: "Example Shop", contactName: "Owner",
+    contactPhone: "01712345678", pickupAddress: "Dhaka pickup",
+    deliveryAddress: "Airport drop", productDescription: "Business goods",
+    status: "pending", assignedRiderId: null, createdAt: serverTimestamp()
+  };
+  await assertFails(setDoc(doc(db, "businessDeliveryOrders", "business-no-gps"), businessBase));
+  await assertSucceeds(setDoc(doc(db, "businessDeliveryOrders", "business-with-gps"), {
+    ...businessBase, pickupLat: 23.7806, pickupLng: 90.4070
+  }));
+});
+
