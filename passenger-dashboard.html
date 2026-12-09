@@ -951,7 +951,7 @@ function loadMyBookings(uid){
         const pos=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,maximumAge:0,timeout:20000}));
         const profileSnap=await getDoc(doc(db,"passengerProfiles",auth.currentUser.uid));
         const customerPhone=String(profileSnap.data()?.phone||profileSnap.data()?.mobile||"");
-        if(!/^(?:01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$/.test(customerPhone))throw new Error("আপনার Customer Profile-এ সঠিক আন্তর্জাতিক ফোন নম্বর নেই। Support-এর মাধ্যমে ঠিক করুন।");
+        if(!/^(?:01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(customerPhone))throw new Error("আপনার Customer Profile-এ সঠিক আন্তর্জাতিক ফোন নম্বর নেই। Support-এর মাধ্যমে ঠিক করুন।");
         await setDoc(doc(db,"rideSosAlerts",booking.id),{rideId:booking.id,customerId:auth.currentUser.uid,assignedRiderId:booking.driverId,customerPhone,pickupLat:pos.coords.latitude,pickupLng:pos.coords.longitude,accuracy:Number(pos.coords.accuracy||0),message:"Customer জরুরি সাহায্য চেয়েছেন।",status:"open",createdAt:serverTimestamp()});
         sosNote.textContent="SOS Assigned Driver-এর কাছে পাঠানো হয়েছে। Driver আপনার GPS অবস্থান ও ফোন নম্বর দেখতে পারবেন।";
        }catch(error){sosNote.textContent=error.code==="permission-denied"?"SOS পাঠানো যায়নি। GPS/অ্যাকাউন্ট অনুমতি পরীক্ষা করুন।":(error.message||"SOS পাঠানো যায়নি। আবার চেষ্টা করুন।");sosButton.disabled=false;}
