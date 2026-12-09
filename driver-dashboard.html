@@ -80,6 +80,11 @@ button:disabled{opacity:.5}
 <p>নীতিমতে মোট কমিশন ৫%: চালক ইনসেনটিভ ২.৫% এবং BLAZING-WAY-এর রিপোর্টভিত্তিক আয় ২.৫%; চালকের নিট আয় সাধারণত ৯৭.৫%।</p>
 </div>
 
+<div class="card" id="sosAlertsCard" hidden>
+<h2>🆘 জরুরি SOS Alerts</h2>
+<div id="sosAlerts"></div>
+</div>
+
 <div class="card">
 <h2>🚕 আমার Assigned Rides</h2>
 <p>Admin আপনাকে যে Ride Assign করেছেন, এখানে দেখতে পাবেন।</p>
@@ -338,16 +343,18 @@ function addDriverLivePanel(bookingId,d,card){
 
 // REAL-TIME RIDE OFFERS — first successful accept wins.
 function loadRideSosAlerts(){
- const q=query(collection(db,"rideSosAlerts"),where("assignedRiderId","==",currentDriver.uid),where("status","==","open"));
+ const q=query(collection(db,"rideSosAlerts"),where("assignedRiderId","==",currentDriver.uid));
  stopSosAlerts=onSnapshot(q,snapshot=>{
-  document.querySelectorAll("[data-sos-alert]").forEach(el=>el.remove());
-  snapshot.docs.forEach(snap=>{
-   const d=snap.data(),card=document.createElement("section");card.className="ride";card.dataset.sosAlert="true";
+  const area=$("sosAlerts");area.replaceChildren();
+  const active=snapshot.docs.filter(s=>s.data().status==="open");
+  $("sosAlertsCard").hidden=active.length===0;
+  active.forEach(snap=>{
+   const d=snap.data(),card=document.createElement("section");card.className="ride";
    const h=document.createElement("h3");h.textContent="🆘 জরুরি SOS Alert";
    const details=document.createElement("p");details.textContent="Ride ID: "+d.rideId+" | Customer: "+d.customerPhone+" | GPS: "+Number(d.pickupLat).toFixed(6)+", "+Number(d.pickupLng).toFixed(6);
    const map=document.createElement("a");map.href="https://www.google.com/maps?q="+encodeURIComponent(d.pickupLat+","+d.pickupLng);map.target="_blank";map.rel="noopener";map.textContent="Customer-এর GPS Map খুলুন";
    const call=document.createElement("a");call.href="tel:"+d.customerPhone;call.textContent="Customer-কে SIM Call করুন";call.style.marginLeft="12px";
-   card.append(h,details,map,call);$("rides").prepend(card);
+   card.append(h,details,map,call);area.append(card);
   });
  },error=>console.error("SOS alerts listener:",error));
 }
