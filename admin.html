@@ -800,12 +800,15 @@ function loadParcelRiderApplications(){
   });
   drawParcelOrders();drawEmergencyOrders();
  });
- const mergeEmergencyRiders=(items)=>{emergencyRiders=[...new Map([...riders,...items].map(x=>[x.uid,x])).values()];drawEmergencyOrders();};
+ let emergencyDriverRiders=[],emergencyFoodRiders=[];
+ const redrawEmergencyRiders=()=>{emergencyRiders=[...new Map([...riders,...emergencyDriverRiders,...emergencyFoodRiders].map(x=>[x.uid,x])).values()];drawEmergencyOrders();};
  stopEmergencyDrivers=onSnapshot(query(collection(db,"driverApplications"),where("status","==","approved")),snap=>{
-  mergeEmergencyRiders(snap.docs.filter(d=>["bike","car"].includes(d.data().vehicleType)).map(d=>({uid:d.id,name:(d.data().fullName||d.data().phone||d.id)+" ("+d.data().vehicleType.toUpperCase()+")"})));
+  emergencyDriverRiders=snap.docs.filter(d=>["bike","car"].includes(d.data().vehicleType)).map(d=>({uid:d.id,name:(d.data().fullName||d.data().phone||d.id)+" ("+d.data().vehicleType.toUpperCase()+")"}));
+  redrawEmergencyRiders();
  },e=>{const box=$("emergencyAdminOrders");if(box)box.textContent="Approved Driver list load হয়নি: "+e.code;});
  stopEmergencyFoodRiders=onSnapshot(query(collection(db,"foodRiderProfiles"),where("status","==","approved")),snap=>{
-  mergeEmergencyRiders(snap.docs.filter(d=>d.data().role==="food_rider").map(d=>({uid:d.id,name:(d.data().fullName||d.data().phone||d.id)+" (FOOD)"})));
+  emergencyFoodRiders=snap.docs.filter(d=>d.data().role==="food_rider").map(d=>({uid:d.id,name:(d.data().fullName||d.data().phone||d.id)+" (FOOD)"}));
+  redrawEmergencyRiders();
  },e=>{const box=$("emergencyAdminOrders");if(box)box.textContent="Approved Food Rider list load হয়নি: "+e.code;});
  let parcelDocs=[],businessDocs=[],emergencyDocs=[];
  function drawEmergencyOrders(){
