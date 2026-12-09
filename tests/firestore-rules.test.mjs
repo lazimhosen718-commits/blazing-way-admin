@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, collection, getDocs, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, setDoc, collection, getDocs, serverTimestamp, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "blazing-way-rules-test";
 let env;
@@ -335,12 +335,11 @@ test("Parcel Admin can assign an Emergency order only to an approved Parcel Ride
     });
   });
   const adminDb = dbByRole.parcel;
-  await assertSucceeds(setDoc(doc(adminDb, "emergencyDeliveryOrders", "emergency-to-assign"), {
-    customerId: "emergency-customer", customerName: "Test Customer",
-    customerPhone: "01712345678", serviceType: "Medicine",
-    items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
-    notes: "", status: "assigned", assignedRiderId: "approved-emergency-rider",
-    createdAt: new Date(), assignedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  await assertSucceeds(updateDoc(doc(adminDb, "emergencyDeliveryOrders", "emergency-to-assign"), {
+    status: "assigned",
+    assignedRiderId: "approved-emergency-rider",
+    assignedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
   }));
 });
 
