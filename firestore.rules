@@ -752,7 +752,19 @@ service cloud.firestore {
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid
             && isApprovedParcelRider(request.auth.uid));
-      allow update, delete: if false;
+      // Admin-only assignment for Spark-compatible Emergency Delivery.
+      allow update: if (isSuperAdmin() || isParcelAdmin())
+        && resource.data.status == 'pending'
+        && resource.data.assignedRiderId == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId', 'status', 'assignedAt', 'updatedAt'])
+        && request.resource.data.assignedRiderId is string
+        && exists(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId))
+        && get(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId)).data.role == 'parcel_rider'
+        && get(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId)).data.status == 'approved'
+        && request.resource.data.status == 'assigned'
+        && request.resource.data.assignedAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
     }
 
     match /platformSettings/{settingId} {
