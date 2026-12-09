@@ -314,7 +314,7 @@ Driver-এর আয় = সম্পন্ন ভাড়া − প্রযোজ
  <p class="small">বর্তমানে এটি দায়িত্ব ও সীমারেখার তথ্যপ্যানেল। Live health-monitoring connector এখনো যুক্ত হয়নি; তাই কোনো live system status এখানে দাবি করা হচ্ছে না।</p>
 </div>
 
-<div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div><hr><h3>Parcel & Business Delivery Orders</h3><div id="parcelAdminOrders">লোড হচ্ছে...</div></div>
+<div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div><hr><h3>Parcel & Business Delivery Orders</h3><div id="parcelAdminOrders">লোড হচ্ছে...<hr><h3>🆘 Emergency Delivery Orders</h3><p class="small">Pending Emergency Order শুধু Super Admin/Parcel Admin অনুমোদিত Parcel Rider-কে বরাদ্দ করতে পারবেন।</p><div id="emergencyAdminOrders">Emergency Order লোড হচ্ছে...</div></div></div>
 
 <div class="card" id="foodOrderMonitoring">
  <h2>📦 Food Order Monitoring</h2>
@@ -775,7 +775,7 @@ onAuthStateChanged(auth,async user=>{
 
 
 
-let stopParcelRiders=null,stopParcelOrders=null,stopBusinessOrders=null;
+let stopParcelRiders=null,stopParcelOrders=null,stopBusinessOrders=null,stopEmergencyOrders=null;
 function loadParcelRiderApplications(){
  if(stopParcelRiders)stopParcelRiders();
  if(stopParcelOrders)stopParcelOrders();
@@ -796,9 +796,26 @@ function loadParcelRiderApplications(){
     });
    }box.append(card);
   });
-  drawParcelOrders();
+  drawParcelOrders();drawEmergencyOrders();
  });
- let parcelDocs=[],businessDocs=[];
+ let parcelDocs=[],businessDocs=[],emergencyDocs=[];
+ function drawEmergencyOrders(){
+  const box=$("emergencyAdminOrders");if(!box)return;box.replaceChildren();
+  if(!emergencyDocs.length){box.textContent="এখনো কোনো Emergency Order নেই।";return;}
+  emergencyDocs.forEach(d=>{
+   const x=d.data(),card=document.createElement("div");card.className="application";
+   const info=document.createElement("p");info.textContent=(x.serviceType||"Emergency")+" • "+(x.items||"")+" • "+(x.deliveryAddress||"")+" • "+(x.customerPhone||"");card.append(info);
+   const state=document.createElement("p");state.textContent="Order ID: "+d.id+" | অবস্থা: "+(x.status||"pending");card.append(state);
+   if(x.status==="pending"&&!x.assignedRiderId){
+    const select=document.createElement("select");const empty=document.createElement("option");empty.value="";empty.textContent="Approved Parcel Rider নির্বাচন";select.append(empty);
+    riders.forEach(r=>{const o=document.createElement("option");o.value=r.uid;o.textContent=r.name;select.append(o);});
+    const assign=document.createElement("button");assign.textContent="Emergency Order Assign করুন";assign.className="approveBtn";
+    assign.onclick=async()=>{if(!select.value){alert("Approved Parcel Rider নির্বাচন করুন।");return;}assign.disabled=true;try{await updateDoc(doc(db,"emergencyDeliveryOrders",d.id),{assignedRiderId:select.value,status:"assigned",assignedAt:serverTimestamp(),updatedAt:serverTimestamp()});}catch(e){alert("Assign হয়নি: "+(e.code||e.message));}finally{assign.disabled=false;}};
+    card.append(select,assign);
+   }
+   box.append(card);
+  });
+ }
  function drawParcelOrders(){
   const box=$("parcelAdminOrders");if(!box)return;box.replaceChildren();
   const all=[...parcelDocs.map(d=>({d,type:"parcelOrders",label:"Parcel"})),...businessDocs.map(d=>({d,type:"businessDeliveryOrders",label:"Business Delivery"}))];
@@ -816,6 +833,7 @@ function loadParcelRiderApplications(){
  }
  stopParcelOrders=onSnapshot(collection(db,"parcelOrders"),s=>{parcelDocs=s.docs;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Parcel order load error: "+e.code;});
  stopBusinessOrders=onSnapshot(collection(db,"businessDeliveryOrders"),s=>{businessDocs=s.docs;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Business order load error: "+e.code;});
+ stopEmergencyOrders=onSnapshot(collection(db,"emergencyDeliveryOrders"),s=>{emergencyDocs=s.docs;drawEmergencyOrders();},e=>{$("emergencyAdminOrders").textContent="Emergency Order load error: "+e.code;});
 }
 
 
