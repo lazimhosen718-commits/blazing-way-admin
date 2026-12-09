@@ -780,6 +780,7 @@ function loadParcelRiderApplications(){
  if(stopParcelRiders)stopParcelRiders();
  if(stopParcelOrders)stopParcelOrders();
  if(stopBusinessOrders)stopBusinessOrders();
+ if(stopEmergencyOrders)stopEmergencyOrders();
  let riders=[];
  stopParcelRiders=onSnapshot(collection(db,"parcelRiderProfiles"),snap=>{
   riders=snap.docs.filter(d=>d.data().status==="approved").map(d=>({uid:d.id,name:d.data().fullName||d.data().phone||d.id}));
