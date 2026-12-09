@@ -270,3 +270,50 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
   }));
 });
 
+
+
+// Emergency Delivery: verify the Spark-compatible direct Firestore create path.
+test("Emergency customer can create a valid pending order with a passenger profile", async () => {
+  const uid = "emergency-customer";
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "passengerProfiles", uid), {
+      role: "passenger", fullName: "Test Customer"
+    });
+  });
+  const db = env.authenticatedContext(uid).firestore();
+  await assertSucceeds(setDoc(doc(db, "emergencyDeliveryOrders", "emergency-valid"), {
+    customerId: uid,
+    customerName: "Test Customer",
+    customerPhone: "01712345678",
+    serviceType: "Medicine",
+    items: "Paracetamol 1 pack",
+    deliveryAddress: "House 1, Road 2, Dhaka",
+    pickupLat: 23.8103,
+    pickupLng: 90.4125,
+    notes: "",
+    status: "pending",
+    assignedRiderId: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+});
+
+test("Emergency order creation is denied when the passenger profile is missing", async () => {
+  const uid = "emergency-no-profile";
+  const db = env.authenticatedContext(uid).firestore();
+  await assertFails(setDoc(doc(db, "emergencyDeliveryOrders", "emergency-no-profile"), {
+    customerId: uid,
+    customerName: "Test Customer",
+    customerPhone: "01712345678",
+    serviceType: "Medicine",
+    items: "Paracetamol 1 pack",
+    deliveryAddress: "House 1, Road 2, Dhaka",
+    pickupLat: 23.8103,
+    pickupLng: 90.4125,
+    notes: "",
+    status: "pending",
+    assignedRiderId: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+});
