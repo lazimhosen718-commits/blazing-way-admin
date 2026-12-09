@@ -365,6 +365,49 @@ test("Emergency order is visible only to its customer, admin, or assigned approv
   await assertFails(getDoc(doc(other, "emergencyDeliveryOrders", "emergency-assigned-read")));
 });
 
+test("Emergency assignment rejects an unapproved Parcel Rider", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "emergencyDeliveryOrders", "emergency-unapproved-target"), {
+      customerId: "emergency-customer", customerName: "Test Customer",
+      customerPhone: "01712345678", serviceType: "Medicine",
+      items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
+      notes: "", status: "pending", assignedRiderId: null,
+      createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(context.firestore(), "parcelRiderProfiles", "pending-parcel-rider"), {
+      role: "parcel_rider", status: "pending"
+    });
+  });
+  await assertFails(updateDoc(doc(dbByRole.parcel, "emergencyDeliveryOrders", "emergency-unapproved-target"), {
+    status: "assigned",
+    assignedRiderId: "pending-parcel-rider",
+    assignedAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+});
+
+test("Emergency assignment cannot modify customer order details", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "emergencyDeliveryOrders", "emergency-immutable-details"), {
+      customerId: "emergency-customer", customerName: "Test Customer",
+      customerPhone: "01712345678", serviceType: "Medicine",
+      items: "Medicine", deliveryAddress: "Original address", pickupLat: 23.8, pickupLng: 90.4,
+      notes: "", status: "pending", assignedRiderId: null,
+      createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(context.firestore(), "parcelRiderProfiles", "approved-immutable-rider"), {
+      role: "parcel_rider", status: "approved"
+    });
+  });
+  await assertFails(updateDoc(doc(dbByRole.parcel, "emergencyDeliveryOrders", "emergency-immutable-details"), {
+    status: "assigned",
+    assignedRiderId: "approved-immutable-rider",
+    assignedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    deliveryAddress: "Tampered address"
+  }));
+});
+
 test("Emergency Rider cannot self-assign an unassigned order", async () => {
   const riderDb = env.authenticatedContext("parcel-rider-1").firestore();
   await assertFails(setDoc(doc(riderDb, "emergencyDeliveryOrders", "emergency-self-assign"), {
