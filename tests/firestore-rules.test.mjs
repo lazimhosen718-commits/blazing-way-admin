@@ -317,3 +317,62 @@ test("Emergency order creation is denied when the passenger profile is missing",
     updatedAt: serverTimestamp()
   }));
 });
+
+
+// Emergency Delivery assignment is intentionally admin-controlled on Firebase Spark.
+test("Parcel Admin can assign an Emergency order only to an approved Parcel Rider", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-to-assign"), {
+      customerId: "emergency-customer", customerName: "Test Customer",
+      customerPhone: "01712345678", serviceType: "Medicine",
+      items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
+      notes: "", status: "pending", assignedRiderId: null,
+      createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, "parcelRiderProfiles", "approved-emergency-rider"), {
+      role: "parcel_rider", status: "approved"
+    });
+  });
+  const adminDb = dbByRole.parcel;
+  await assertSucceeds(setDoc(doc(adminDb, "emergencyDeliveryOrders", "emergency-to-assign"), {
+    customerId: "emergency-customer", customerName: "Test Customer",
+    customerPhone: "01712345678", serviceType: "Medicine",
+    items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
+    notes: "", status: "assigned", assignedRiderId: "approved-emergency-rider",
+    createdAt: new Date(), assignedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
+
+test("Emergency order is visible only to its customer, admin, or assigned approved Parcel Rider", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-assigned-read"), {
+      customerId: "emergency-customer", customerName: "Test Customer",
+      customerPhone: "01712345678", serviceType: "Medicine",
+      items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
+      notes: "", status: "assigned", assignedRiderId: "approved-emergency-rider",
+      createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, "parcelRiderProfiles", "approved-emergency-rider"), {
+      role: "parcel_rider", status: "approved"
+    });
+  });
+  const assigned = env.authenticatedContext("approved-emergency-rider").firestore();
+  const other = env.authenticatedContext("another-approved-rider").firestore();
+  const customer = env.authenticatedContext("emergency-customer").firestore();
+  await assertSucceeds(getDoc(doc(assigned, "emergencyDeliveryOrders", "emergency-assigned-read")));
+  await assertSucceeds(getDoc(doc(customer, "emergencyDeliveryOrders", "emergency-assigned-read")));
+  await assertFails(getDoc(doc(other, "emergencyDeliveryOrders", "emergency-assigned-read")));
+});
+
+test("Emergency Rider cannot self-assign an unassigned order", async () => {
+  const riderDb = env.authenticatedContext("parcel-rider-1").firestore();
+  await assertFails(setDoc(doc(riderDb, "emergencyDeliveryOrders", "emergency-self-assign"), {
+    customerId: "emergency-customer", customerName: "Test Customer",
+    customerPhone: "01712345678", serviceType: "Medicine",
+    items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
+    notes: "", status: "assigned", assignedRiderId: "parcel-rider-1",
+    createdAt: new Date(), assignedAt: new Date(), updatedAt: new Date()
+  }));
+});
