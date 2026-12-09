@@ -365,6 +365,48 @@ test("Emergency order is visible only to its customer, admin, or assigned approv
   await assertFails(getDoc(doc(other, "emergencyDeliveryOrders", "emergency-assigned-read")));
 });
 
+
+
+test("Emergency assignment accepts an approved Bike/Car driver profile", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-bike-assignment"), {
+      customerId: "emergency-customer", customerName: "Test Customer",
+      customerPhone: "01712345678", serviceType: "Medicine",
+      items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
+      notes: "", status: "pending", assignedRiderId: null,
+      createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, "driverApplications", "approved-bike-emergency"), {
+      vehicleType: "bike", status: "approved"
+    });
+  });
+  await assertSucceeds(updateDoc(doc(dbByRole.parcel, "emergencyDeliveryOrders", "emergency-bike-assignment"), {
+    status: "assigned", assignedRiderId: "approved-bike-emergency",
+    assignedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
+
+test("Emergency assignment accepts an approved Food Rider profile", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-food-assignment"), {
+      customerId: "emergency-customer", customerName: "Test Customer",
+      customerPhone: "01712345678", serviceType: "Grocery",
+      items: "Rice", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
+      notes: "", status: "pending", assignedRiderId: null,
+      createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, "foodRiderProfiles", "approved-food-emergency"), {
+      role: "food_rider", status: "approved"
+    });
+  });
+  await assertSucceeds(updateDoc(doc(dbByRole.parcel, "emergencyDeliveryOrders", "emergency-food-assignment"), {
+    status: "assigned", assignedRiderId: "approved-food-emergency",
+    assignedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
+
 test("Emergency assignment rejects an unapproved Parcel Rider", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "emergencyDeliveryOrders", "emergency-unapproved-target"), {
