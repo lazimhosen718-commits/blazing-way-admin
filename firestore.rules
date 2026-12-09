@@ -30,11 +30,23 @@ service cloud.firestore {
     function isFoodRiderAdmin() { return hasAdminRole('food_rider'); }
     function isParcelAdmin() { return hasAdminRole('parcel'); }
     function isSupportAdmin() { return hasAdminRole('support'); }
-    function isApprovedParcelRider(riderId) {
+    function isApprovedEmergencyRiderProfile(riderId) {
+      return (
+        (exists(/databases/$(database)/documents/parcelRiderProfiles/$(riderId))
+          && get(/databases/$(database)/documents/parcelRiderProfiles/$(riderId)).data.role == 'parcel_rider'
+          && get(/databases/$(database)/documents/parcelRiderProfiles/$(riderId)).data.status == 'approved')
+        || (exists(/databases/$(database)/documents/driverApplications/$(riderId))
+          && get(/databases/$(database)/documents/driverApplications/$(riderId)).data.status == 'approved'
+          && get(/databases/$(database)/documents/driverApplications/$(riderId)).data.vehicleType in ['bike','car'])
+        || (exists(/databases/$(database)/documents/foodRiderProfiles/$(riderId))
+          && get(/databases/$(database)/documents/foodRiderProfiles/$(riderId)).data.role == 'food_rider'
+          && get(/databases/$(database)/documents/foodRiderProfiles/$(riderId)).data.status == 'approved')
+      );
+    }
+
+    function isApprovedEmergencyRider(riderId) {
       return signedIn() && request.auth.uid == riderId
-        && exists(/databases/$(database)/documents/parcelRiderProfiles/$(riderId))
-        && get(/databases/$(database)/documents/parcelRiderProfiles/$(riderId)).data.role == 'parcel_rider'
-        && get(/databases/$(database)/documents/parcelRiderProfiles/$(riderId)).data.status == 'approved';
+        && isApprovedEmergencyRiderProfile(riderId);
     }
 
     function isApprovedDriver(driverId) {
@@ -89,7 +101,7 @@ service cloud.firestore {
     // ---------------------------------------------------------
 
     match /driverApplications/{driverId} {
-      allow read: if isRideAdmin() || (signedIn() && request.auth.uid == driverId);
+      allow read: if isRideAdmin() || (isParcelAdmin() && resource.data.status == 'approved') || (signedIn() && request.auth.uid == driverId);
 
       allow create: if signedIn()
         && request.auth.uid == driverId
@@ -485,7 +497,7 @@ service cloud.firestore {
     }
 
     match /foodRiderProfiles/{riderId} {
-      allow read: if isFoodAdmin() || isFoodRiderAdmin() || (signedIn() && request.auth.uid == riderId);
+      allow read: if isFoodAdmin() || isFoodRiderAdmin() || (isParcelAdmin() && resource.data.status == 'approved') || (signedIn() && request.auth.uid == riderId);
 
       allow create: if signedIn()
         && request.auth.uid == riderId
@@ -751,16 +763,14 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || isParcelAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid
-            && isApprovedParcelRider(request.auth.uid));
+            && isApprovedEmergencyRider(request.auth.uid));
       // Admin-only assignment for Spark-compatible Emergency Delivery.
       allow update: if (isSuperAdmin() || isParcelAdmin())
         && resource.data.status == 'pending'
         && resource.data.assignedRiderId == null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId', 'status', 'assignedAt', 'updatedAt'])
         && request.resource.data.assignedRiderId is string
-        && exists(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId))
-        && get(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId)).data.role == 'parcel_rider'
-        && get(/databases/$(database)/documents/parcelRiderProfiles/$(request.resource.data.assignedRiderId)).data.status == 'approved'
+        && isApprovedEmergencyRiderProfile(request.resource.data.assignedRiderId)
         && request.resource.data.status == 'assigned'
         && request.resource.data.assignedAt == request.time
         && request.resource.data.updatedAt == request.time;
