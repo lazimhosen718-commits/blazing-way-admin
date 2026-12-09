@@ -145,6 +145,7 @@ let busy=false;
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-functions.js";
 const functions=getFunctions(app,"asia-south1");
 let stopRideOffers=null;
+let stopSosAlerts=null;
 let presenceWatchId=null;
 
 const money=n=>"৳"+Number(n||0).toFixed(2);
@@ -157,10 +158,12 @@ function stopListeners(){
  if(stopRides)stopRides();
  if(stopPayments)stopPayments();
  if(stopRideOffers)stopRideOffers();
+ if(stopSosAlerts)stopSosAlerts();
  stopPresenceGps();
  stopRides=null;
  stopPayments=null;
  stopRideOffers=null;
+ stopSosAlerts=null;
 }
 
 async function checkDriver(user){
@@ -199,6 +202,7 @@ async function checkDriver(user){
 
   loadRides();
   loadRideOffers();
+  loadRideSosAlerts();
   loadPayments();
 
   showError("statusMessage","আপনার Driver Dashboard প্রস্তুত।");
@@ -333,6 +337,21 @@ function addDriverLivePanel(bookingId,d,card){
 }
 
 // REAL-TIME RIDE OFFERS — first successful accept wins.
+function loadRideSosAlerts(){
+ const q=query(collection(db,"rideSosAlerts"),where("assignedRiderId","==",currentDriver.uid),where("status","==","open"));
+ stopSosAlerts=onSnapshot(q,snapshot=>{
+  document.querySelectorAll("[data-sos-alert]").forEach(el=>el.remove());
+  snapshot.docs.forEach(snap=>{
+   const d=snap.data(),card=document.createElement("section");card.className="ride";card.dataset.sosAlert="true";
+   const h=document.createElement("h3");h.textContent="🆘 জরুরি SOS Alert";
+   const details=document.createElement("p");details.textContent="Ride ID: "+d.rideId+" | Customer: "+d.customerPhone+" | GPS: "+Number(d.pickupLat).toFixed(6)+", "+Number(d.pickupLng).toFixed(6);
+   const map=document.createElement("a");map.href="https://www.google.com/maps?q="+encodeURIComponent(d.pickupLat+","+d.pickupLng);map.target="_blank";map.rel="noopener";map.textContent="Customer-এর GPS Map খুলুন";
+   const call=document.createElement("a");call.href="tel:"+d.customerPhone;call.textContent="Customer-কে SIM Call করুন";call.style.marginLeft="12px";
+   card.append(h,details,map,call);$("rides").prepend(card);
+  });
+ },error=>console.error("SOS alerts listener:",error));
+}
+
 function loadRideOffers(){
  const offersArea=$("rides");
  const q=query(collection(db,"rideOffers"),where("driverId","==",currentDriver.uid),where("status","==","pending"));
