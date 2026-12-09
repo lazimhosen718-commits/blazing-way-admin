@@ -938,7 +938,28 @@ function loadMyBookings(uid){
      item.appendChild(otpBox);
     }
 
-    // DRIVER DETAILS
+    // SOS is available only after an assigned driver accepts the ride.
+     if(booking.driverId && ["accepted","in_progress"].includes(booking.status)){
+      const sosBox=document.createElement("div");sosBox.className="driver-box";
+      const sosButton=document.createElement("button");sosButton.type="button";sosButton.textContent="🆘 SOS — জরুরি সাহায্য পাঠান";sosButton.style.background="#b42318";
+      const sosNote=document.createElement("p");sosNote.className="small";sosNote.setAttribute("aria-live","polite");
+      sosButton.onclick=async()=>{
+       if(!confirm("আপনার বর্তমান GPS অবস্থান Assigned Driver-কে SOS হিসেবে পাঠাবেন?"))return;
+       sosButton.disabled=true;sosNote.textContent="GPS যাচাই করে SOS পাঠানো হচ্ছে...";
+       try{
+        if(!navigator.geolocation)throw new Error("এই ডিভাইসে GPS পাওয়া যাচ্ছে না।");
+        const pos=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,maximumAge:0,timeout:20000}));
+        const profileSnap=await getDoc(doc(db,"passengerProfiles",auth.currentUser.uid));
+        const customerPhone=String(profileSnap.data()?.phone||profileSnap.data()?.mobile||"");
+        if(!/^01[3-9][0-9]{8}$/.test(customerPhone))throw new Error("আপনার Customer Profile-এ সঠিক ফোন নম্বর নেই। Support-এর মাধ্যমে ঠিক করুন।");
+        await setDoc(doc(db,"rideSosAlerts",booking.id),{rideId:booking.id,customerId:auth.currentUser.uid,assignedRiderId:booking.driverId,customerPhone,pickupLat:pos.coords.latitude,pickupLng:pos.coords.longitude,accuracy:Number(pos.coords.accuracy||0),message:"Customer জরুরি সাহায্য চেয়েছেন।",status:"open",createdAt:serverTimestamp()});
+        sosNote.textContent="SOS Assigned Driver-এর কাছে পাঠানো হয়েছে। Driver আপনার GPS অবস্থান ও ফোন নম্বর দেখতে পারবেন।";
+       }catch(error){sosNote.textContent=error.code==="permission-denied"?"SOS পাঠানো যায়নি। GPS/অ্যাকাউন্ট অনুমতি পরীক্ষা করুন।":(error.message||"SOS পাঠানো যায়নি। আবার চেষ্টা করুন।");sosButton.disabled=false;}
+      };
+      sosBox.append(sosButton,sosNote);item.appendChild(sosBox);
+     }
+
+     // DRIVER DETAILS
     if(booking.driverId){
 
      const driverBox=document.createElement("div");
