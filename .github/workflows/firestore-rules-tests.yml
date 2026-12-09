@@ -6,6 +6,7 @@ on:
     paths:
       - "firestore.rules"
       - "tests/firestore-rules.test.mjs"
+      - "tests/firestore.rules.test.mjs"
       - "package.json"
       - "package-lock.json"
       - "firebase.json"
