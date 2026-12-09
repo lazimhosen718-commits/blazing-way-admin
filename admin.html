@@ -314,7 +314,7 @@ Driver-এর আয় = সম্পন্ন ভাড়া − প্রযোজ
  <p class="small">বর্তমানে এটি দায়িত্ব ও সীমারেখার তথ্যপ্যানেল। Live health-monitoring connector এখনো যুক্ত হয়নি; তাই কোনো live system status এখানে দাবি করা হচ্ছে না।</p>
 </div>
 
-<div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div><hr><h3>Parcel & Business Delivery Orders</h3><div id="parcelAdminOrders">লোড হচ্ছে...</div><hr><h3>🆘 Emergency Delivery Orders</h3><p class="small">Pending Emergency Order শুধু Super Admin/Parcel Admin অনুমোদিত Parcel Rider-কে বরাদ্দ করতে পারবেন।</p><div id="emergencyAdminOrders">Emergency Order লোড হচ্ছে...</div></div>
+<div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div><hr><h3>Parcel & Business Delivery Orders</h3><div id="parcelAdminOrders">লোড হচ্ছে...</div><hr><h3>🆘 Emergency Delivery Orders</h3><p class="small">Pending Emergency Order শুধু Super Admin/Parcel Admin অনুমোদিত Bike, Car, Food বা Parcel Rider-কে বরাদ্দ করতে পারবেন।</p><div id="emergencyAdminOrders">Emergency Order লোড হচ্ছে...</div></div>
 <div class="card" id="foodOrderMonitoring">
  <h2>📦 Food Order Monitoring</h2>
  <div id="foodOrders">লোড হচ্ছে...</div>
@@ -774,13 +774,15 @@ onAuthStateChanged(auth,async user=>{
 
 
 
-let stopParcelRiders=null,stopParcelOrders=null,stopBusinessOrders=null,stopEmergencyOrders=null;
+let stopParcelRiders=null,stopParcelOrders=null,stopBusinessOrders=null,stopEmergencyOrders=null,stopEmergencyDrivers=null,stopEmergencyFoodRiders=null;
 function loadParcelRiderApplications(){
  if(stopParcelRiders)stopParcelRiders();
  if(stopParcelOrders)stopParcelOrders();
  if(stopBusinessOrders)stopBusinessOrders();
  if(stopEmergencyOrders)stopEmergencyOrders();
- let riders=[];
+ if(stopEmergencyDrivers)stopEmergencyDrivers();
+ if(stopEmergencyFoodRiders)stopEmergencyFoodRiders();
+ let riders=[],emergencyRiders=[];
  stopParcelRiders=onSnapshot(collection(db,"parcelRiderProfiles"),snap=>{
   riders=snap.docs.filter(d=>d.data().status==="approved").map(d=>({uid:d.id,name:d.data().fullName||d.data().phone||d.id}));
   const box=$("parcelRidersList");if(!box)return;box.replaceChildren();
@@ -798,6 +800,13 @@ function loadParcelRiderApplications(){
   });
   drawParcelOrders();drawEmergencyOrders();
  });
+ const mergeEmergencyRiders=(items)=>{emergencyRiders=[...new Map([...riders,...items].map(x=>[x.uid,x])).values()];drawEmergencyOrders();};
+ stopEmergencyDrivers=onSnapshot(query(collection(db,"driverApplications"),where("status","==","approved")),snap=>{
+  mergeEmergencyRiders(snap.docs.filter(d=>["bike","car"].includes(d.data().vehicleType)).map(d=>({uid:d.id,name:(d.data().fullName||d.data().phone||d.id)+" ("+d.data().vehicleType.toUpperCase()+")"})));
+ },e=>{const box=$("emergencyAdminOrders");if(box)box.textContent="Approved Driver list load হয়নি: "+e.code;});
+ stopEmergencyFoodRiders=onSnapshot(query(collection(db,"foodRiderProfiles"),where("status","==","approved")),snap=>{
+  mergeEmergencyRiders(snap.docs.filter(d=>d.data().role==="food_rider").map(d=>({uid:d.id,name:(d.data().fullName||d.data().phone||d.id)+" (FOOD)"})));
+ },e=>{const box=$("emergencyAdminOrders");if(box)box.textContent="Approved Food Rider list load হয়নি: "+e.code;});
  let parcelDocs=[],businessDocs=[],emergencyDocs=[];
  function drawEmergencyOrders(){
   const box=$("emergencyAdminOrders");if(!box)return;box.replaceChildren();
@@ -807,10 +816,10 @@ function loadParcelRiderApplications(){
    const info=document.createElement("p");info.textContent=(x.serviceType||"Emergency")+" • "+(x.items||"")+" • "+(x.deliveryAddress||"")+" • "+(x.customerPhone||"");card.append(info);
    const state=document.createElement("p");state.textContent="Order ID: "+d.id+" | অবস্থা: "+(x.status||"pending");card.append(state);
    if(x.status==="pending"&&!x.assignedRiderId){
-    const select=document.createElement("select");const empty=document.createElement("option");empty.value="";empty.textContent="Approved Parcel Rider নির্বাচন";select.append(empty);
-    riders.forEach(r=>{const o=document.createElement("option");o.value=r.uid;o.textContent=r.name;select.append(o);});
+    const select=document.createElement("select");const empty=document.createElement("option");empty.value="";empty.textContent="Approved Bike/Car/Food/Parcel Rider নির্বাচন";select.append(empty);
+    emergencyRiders.forEach(r=>{const o=document.createElement("option");o.value=r.uid;o.textContent=r.name;select.append(o);});
     const assign=document.createElement("button");assign.textContent="Emergency Order Assign করুন";assign.className="approveBtn";
-    assign.onclick=async()=>{if(!select.value){alert("Approved Parcel Rider নির্বাচন করুন।");return;}assign.disabled=true;try{await updateDoc(doc(db,"emergencyDeliveryOrders",d.id),{assignedRiderId:select.value,status:"assigned",assignedAt:serverTimestamp(),updatedAt:serverTimestamp()});}catch(e){alert("Assign হয়নি: "+(e.code||e.message));}finally{assign.disabled=false;}};
+    assign.onclick=async()=>{if(!select.value){alert("Approved eligible Rider নির্বাচন করুন।");return;}assign.disabled=true;try{await updateDoc(doc(db,"emergencyDeliveryOrders",d.id),{assignedRiderId:select.value,status:"assigned",assignedAt:serverTimestamp(),updatedAt:serverTimestamp()});}catch(e){alert("Assign হয়নি: "+(e.code||e.message));}finally{assign.disabled=false;}};
     card.append(select,assign);
    }
    box.append(card);
