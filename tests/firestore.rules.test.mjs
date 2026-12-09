@@ -501,3 +501,46 @@ test("Assigned Emergency Rider cannot change customer details while accepting", 
     status: "accepted", updatedAt: serverTimestamp(), deliveryAddress: "Changed address"
   }));
 });
+
+
+test("Customer can send SOS only for their active assigned ride", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideBookings", "sos-active-ride"), {
+      passengerId: "sos-customer", driverId: "driver-1", status: "accepted"
+    });
+  });
+  const customerDb = env.authenticatedContext("sos-customer").firestore();
+  await assertSucceeds(setDoc(doc(customerDb, "rideSosAlerts", "sos-active-ride"), {
+    rideId: "sos-active-ride", customerId: "sos-customer", assignedRiderId: "driver-1",
+    customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+    message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
+  }));
+});
+
+test("Only the assigned approved driver can read a customer's SOS alert", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideSosAlerts", "sos-private"), {
+      rideId: "ride-private", customerId: "sos-customer", assignedRiderId: "driver-1",
+      customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: new Date()
+    });
+  });
+  const assignedDriverDb = env.authenticatedContext("driver-1").firestore();
+  const otherDriverDb = env.authenticatedContext("other-driver").firestore();
+  await assertSucceeds(getDoc(doc(assignedDriverDb, "rideSosAlerts", "sos-private")));
+  await assertFails(getDoc(doc(otherDriverDb, "rideSosAlerts", "sos-private")));
+});
+
+test("Customer cannot send SOS for another customer's ride", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideBookings", "sos-other-ride"), {
+      passengerId: "real-owner", driverId: "driver-1", status: "accepted"
+    });
+  });
+  const attackerDb = env.authenticatedContext("not-owner").firestore();
+  await assertFails(setDoc(doc(attackerDb, "rideSosAlerts", "sos-other-ride"), {
+    rideId: "sos-other-ride", customerId: "not-owner", assignedRiderId: "driver-1",
+    customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+    message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
+  }));
+});
