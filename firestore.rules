@@ -272,16 +272,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // SOS is private to the customer who owns the active ride and its assigned approved driver.
+    // Private BLAZING-WAY ride SOS: customer and their assigned approved driver only.
     match /rideSosAlerts/{rideId} {
       allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['rideId','customerId','assignedRiderId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
-        && request.resource.data.keys().hasOnly(['rideId','customerId','assignedRiderId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
+        && request.resource.data.keys().hasAll([
+          'rideId', 'customerId', 'assignedRiderId', 'customerPhone',
+          'pickupLat', 'pickupLng', 'accuracy', 'message', 'status', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'rideId', 'customerId', 'assignedRiderId', 'customerPhone',
+          'pickupLat', 'pickupLng', 'accuracy', 'message', 'status', 'createdAt'
+        ])
         && request.resource.data.rideId == rideId
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.assignedRiderId is string
         && request.resource.data.customerPhone is string
-        && request.resource.data.customerPhone.matches('^01[3-9][0-9]{8} {
+        && request.resource.data.customerPhone.matches('^01[3-9][0-9]{8}
       allow read: if isRideAdmin() || (signedIn() && resource.data.driverId == request.auth.uid);
 
       allow create: if isRideAdmin()
@@ -891,19 +897,26 @@ service cloud.firestore {
   }
 }
 )
-        && request.resource.data.pickupLat is number && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.accuracy is number && request.resource.data.accuracy >= 0
+        && request.resource.data.pickupLat is number
+        && request.resource.data.pickupLat >= -90
+        && request.resource.data.pickupLat <= 90
+        && request.resource.data.pickupLng is number
+        && request.resource.data.pickupLng >= -180
+        && request.resource.data.pickupLng <= 180
+        && request.resource.data.accuracy is number
+        && request.resource.data.accuracy >= 0
         && request.resource.data.message == 'Customer জরুরি সাহায্য চেয়েছেন।'
         && request.resource.data.status == 'open'
         && request.resource.data.createdAt == request.time
         && exists(/databases/$(database)/documents/rideBookings/$(rideId))
         && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.passengerId == request.auth.uid
         && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.driverId == request.resource.data.assignedRiderId
-        && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.status in ['accepted','in_progress'];
+        && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.status in ['accepted', 'in_progress'];
+
       allow read: if signedIn()
         && (resource.data.customerId == request.auth.uid
           || (resource.data.assignedRiderId == request.auth.uid && isApprovedDriver(request.auth.uid)));
+
       allow update, delete: if false;
     }
 
