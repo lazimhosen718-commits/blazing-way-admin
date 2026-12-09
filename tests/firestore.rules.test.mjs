@@ -57,7 +57,7 @@ const checks = [
   ["Food Rider Admin cannot read Food wallet", "food_rider", "merchantWallets", "merchant-1", false],
   ["Food Admin reads Food wallet ledger", "food", "foodWalletTransactions", "fee-1", true],
   ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
-  ["Parcel Admin cannot read Ride application", "parcel", "driverApplications", "driver-1", false],
+  ["Parcel Admin can read approved driver profile for Emergency assignment", "parcel", "driverApplications", "driver-1", true],
   ["Support Admin reads customer Inbox message", "support", "customerInbox/customer-1/messages", "customer-message", true],
   ["Support Admin cannot read Ride application", "support", "driverApplications", "driver-1", false],
   ["System Admin has no operational customer data access", "system", "foodCustomerProfiles", "food-customer-1", false],
