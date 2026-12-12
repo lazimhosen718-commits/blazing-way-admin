@@ -769,7 +769,10 @@ document.querySelectorAll("button.service[data-service]").forEach(button=>{
 
 // Address search and road route distance (OpenStreetMap Nominatim + OSRM)
 async function geocodeRideAddress(address){
- const url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=bd&q="+encodeURIComponent(address);
+ let country="";
+ try{const settings=JSON.parse(localStorage.getItem("bw-global-settings:customer")||"{}");country=String(settings.country||"").trim();}catch(_){}
+ const searchAddress=country?address+", "+country:address;
+ const url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(searchAddress);
  const response=await fetch(url,{headers:{"Accept":"application/json"}});
  if(!response.ok)throw new Error("ম্যাপ থেকে ঠিকানা খুঁজে পাওয়া যায়নি।");
  const places=await response.json();
