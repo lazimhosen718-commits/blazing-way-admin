@@ -286,6 +286,14 @@ service cloud.firestore {
         && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
         && request.resource.data.pickupLng is number
         && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
+        && request.resource.data.pickupAccuracy is number && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy <= 100
+        && request.resource.data.gpsCapturedAt is number
+        && request.resource.data.deliveryLat is number
+        && request.resource.data.deliveryLat >= -90 && request.resource.data.deliveryLat <= 90
+        && request.resource.data.deliveryLng is number
+        && request.resource.data.deliveryLng >= -180 && request.resource.data.deliveryLng <= 180
+        && request.resource.data.routeDistanceKm is number
+        && request.resource.data.routeDistanceKm > 0 && request.resource.data.routeDistanceKm <= 200
         && request.resource.data.accuracy is number
         && request.resource.data.accuracy >= 0
         && request.resource.data.message == 'Customer জরুরি সাহায্য চেয়েছেন।'
@@ -667,10 +675,15 @@ service cloud.firestore {
 
     match /parcelOrders/{orderId} {
       allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
+        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryAddress','deliveryLat','deliveryLng','routeDistanceKm','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
+        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryAddress','deliveryLat','deliveryLng','routeDistanceKm','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
         && request.resource.data.pickupLat is number && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
         && request.resource.data.pickupLng is number && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
+        && request.resource.data.pickupAccuracy is number && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy <= 100
+        && request.resource.data.gpsCapturedAt is number
+        && request.resource.data.deliveryLat is number && request.resource.data.deliveryLat >= -90 && request.resource.data.deliveryLat <= 90
+        && request.resource.data.deliveryLng is number && request.resource.data.deliveryLng >= -180 && request.resource.data.deliveryLng <= 180
+        && request.resource.data.routeDistanceKm is number && request.resource.data.routeDistanceKm > 0 && request.resource.data.routeDistanceKm <= 200
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.customerName is string && request.resource.data.customerName.size() >= 2
         && request.resource.data.pickupAddress is string && request.resource.data.pickupAddress.size() >= 4
@@ -710,10 +723,15 @@ service cloud.firestore {
 
     match /businessDeliveryOrders/{orderId} {
       allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','productDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','productDescription','status','assignedRiderId','createdAt'])
+        && request.resource.data.keys().hasAll(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryAddress','deliveryLat','deliveryLng','routeDistanceKm','productDescription','status','assignedRiderId','createdAt'])
+        && request.resource.data.keys().hasOnly(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryAddress','deliveryLat','deliveryLng','routeDistanceKm','productDescription','status','assignedRiderId','createdAt'])
         && request.resource.data.pickupLat is number && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
         && request.resource.data.pickupLng is number && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
+        && request.resource.data.pickupAccuracy is number && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy <= 100
+        && request.resource.data.gpsCapturedAt is number
+        && request.resource.data.deliveryLat is number && request.resource.data.deliveryLat >= -90 && request.resource.data.deliveryLat <= 90
+        && request.resource.data.deliveryLng is number && request.resource.data.deliveryLng >= -180 && request.resource.data.deliveryLng <= 180
+        && request.resource.data.routeDistanceKm is number && request.resource.data.routeDistanceKm > 0 && request.resource.data.routeDistanceKm <= 200
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.businessName is string && request.resource.data.businessName.size() >= 2
         && request.resource.data.contactName is string && request.resource.data.contactName.size() >= 2
@@ -770,8 +788,8 @@ service cloud.firestore {
 
     match /emergencyDeliveryOrders/{orderId} {
       allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','notes','status','assignedRiderId','createdAt','updatedAt'])
-        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','notes','status','assignedRiderId','createdAt','updatedAt'])
+        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryLat','deliveryLng','routeDistanceKm','notes','status','assignedRiderId','createdAt','updatedAt'])
+        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryLat','deliveryLng','routeDistanceKm','notes','status','assignedRiderId','createdAt','updatedAt'])
         && request.resource.data.customerId == request.auth.uid
         && exists(/databases/$(database)/documents/passengerProfiles/$(request.auth.uid))
         && get(/databases/$(database)/documents/passengerProfiles/$(request.auth.uid)).data.role == 'passenger'
