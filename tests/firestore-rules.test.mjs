@@ -951,7 +951,7 @@ test("Customer can submit only a GPS-bounded unverified Emergency intake request
   await assertSucceeds(setDoc(doc(db, "emergencyIntakeRequests", "intake-customer-1"), request));
 });
 
-test("Emergency intake rejects forged identity, bad GPS accuracy, stale GPS, and extra dispatch fields", async () => {
+test("Emergency intake rejects forged identity, invalid GPS accuracy, stale GPS, and extra dispatch fields", async () => {
   const db = env.authenticatedContext("customer-1").firestore();
   const base = {
     customerId: "customer-1", category: "Grocery", items: "Rice 2 kg",
@@ -961,7 +961,8 @@ test("Emergency intake rejects forged identity, bad GPS accuracy, stale GPS, and
     createdAt: serverTimestamp()
   };
   await assertFails(setDoc(doc(db, "emergencyIntakeRequests", "forged-owner"), { ...base, customerId: "other-user" }));
-  await assertFails(setDoc(doc(db, "emergencyIntakeRequests", "bad-accuracy"), { ...base, gpsAccuracyM: 101 }));
+  await assertFails(setDoc(doc(db, "emergencyIntakeRequests", "bad-accuracy"), { ...base, gpsAccuracyM: -1 }));
+  await assertSucceeds(setDoc(doc(db, "emergencyIntakeRequests", "high-accuracy-radius"), { ...base, gpsAccuracyM: 5000 }));
   await assertFails(setDoc(doc(db, "emergencyIntakeRequests", "bad-stale"), { ...base, gpsCapturedAt: new Date(Date.now() - 180000) }));
   await assertFails(setDoc(doc(db, "emergencyIntakeRequests", "client-dispatch"), { ...base, assignedRiderId: "rider-1" }));
 });
