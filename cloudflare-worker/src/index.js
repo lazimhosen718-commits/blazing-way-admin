@@ -60,37 +60,41 @@ export async function verifyFirebaseIdToken(token, projectId, fetchImpl = fetch)
 }
 
 async function extractSpki(certificateDer) {
-  // X.509 certificate SubjectPublicKeyInfo is the first SEQUENCE after TBSCertificate fields.
-  // A minimal DER reader avoids shipping a Node-only crypto dependency to Workers.
   let offset = 0;
-  const readLength = () => {
-    const first = certificateDer[offset++];
-    if (first < 128) return first;
-    const count = first & 0x7f;
-    let length = 0;
-    for (let i = 0; i < count; i++) length = length * 256 + certificateDer[offset++];
-    return length;
+  const readTlv = () => {
+    const start = offset;
+    const tag = certificateDer[offset++];
+    const firstLength = certificateDer[offset++];
+    let length = firstLength;
+    if (firstLength & 0x80) {
+      const count = firstLength & 0x7f;
+      if (!count || count > 4) throw new Error("Invalid DER length");
+      length = 0;
+      for (let i = 0; i < count; i++) length = length * 256 + certificateDer[offset++];
+    }
+    const contentStart = offset;
+    const end = contentStart + length;
+    if (end > certificateDer.length) throw new Error("Truncated certificate DER");
+    return { tag, start, contentStart, end, length };
   };
-  if (certificateDer[offset++] !== 0x30) throw new Error("Invalid certificate DER");
-  readLength();
-  if (certificateDer[offset++] !== 0x30) throw new Error("Invalid certificate TBS");
-  const tbsLength = readLength();
-  const tbsEnd = offset + tbsLength;
-  if (certificateDer[offset] === 0xa0) { offset++; offset += readLength(); }
-  // serial, signature, issuer, validity, subject
-  for (let i = 0; i < 5; i++) { offset++; offset += readLength(); }
-  if (certificateDer[offset++] !== 0x30) throw new Error("Invalid certificate public key");
-  const spkiLength = readLength();
-  const start = offset - 2 - (spkiLength >= 128 ? (spkiLength < 256 ? 1 : 2) : 0);
-  // Re-scan the SPKI tag/length start to preserve its complete DER encoding.
-  let p = offset;
-  let lengthBytes = 0;
-  let firstLength = certificateDer[p - 1];
-  if (firstLength >= 128) lengthBytes = firstLength & 0x7f;
-  const spkiStart = p - 2 - lengthBytes;
-  const spkiEnd = offset + spkiLength;
-  if (spkiEnd > tbsEnd) throw new Error("Invalid certificate public key length");
-  return certificateDer.slice(spkiStart, spkiEnd);
+  const outer = readTlv();
+  if (outer.tag !== 0x30) throw new Error("Invalid certificate sequence");
+  offset = outer.contentStart;
+  const tbs = readTlv();
+  if (tbs.tag !== 0x30) throw new Error("Invalid TBSCertificate");
+  offset = tbs.contentStart;
+  if (certificateDer[offset] === 0xa0) {
+    const version = readTlv();
+    offset = version.end;
+  }
+  // serialNumber, signature, issuer, validity, subject
+  for (let i = 0; i < 5; i++) {
+    const field = readTlv();
+    offset = field.end;
+  }
+  const spki = readTlv();
+  if (spki.tag !== 0x30 || spki.end > tbs.end) throw new Error("Invalid certificate public key");
+  return certificateDer.slice(spki.start, spki.end);
 }
 
 function corsHeaders(origin, allowedOrigin) {
