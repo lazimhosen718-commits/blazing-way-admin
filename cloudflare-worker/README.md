@@ -27,3 +27,7 @@ Cloudflare's documented Workers Free allowance currently lists 100,000 requests/
 6. Do not expose a live booking button based on this endpoint alone. A subsequent trusted Firestore transaction adapter is required.
 
 No Firebase service-account key, private key, or user credential belongs in this repository or browser code.
+
+## Validation
+
+The gateway has a Node.js test suite for the inclusive 200 km boundary, invalid coordinates, ignored client distance, and fail-closed routing errors. GitHub Actions runs syntax checks and these tests on subsequent changes.
