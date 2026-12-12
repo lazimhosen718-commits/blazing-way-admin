@@ -292,9 +292,6 @@ test("Emergency customer can create a valid pending order with a passenger profi
     pickupLng: 90.4125,
     pickupAccuracy: 8,
     gpsCapturedAt: Date.now(),
-    deliveryLat: 23.8512,
-    deliveryLng: 90.4087,
-    routeDistanceKm: 9.4,
     notes: "",
     status: "pending",
     assignedRiderId: null,
@@ -303,7 +300,7 @@ test("Emergency customer can create a valid pending order with a passenger profi
   }));
 });
 
-test("Emergency order creation rejects route distances over 200 km and inaccurate GPS", async () => {
+test("Emergency order creation rejects inaccurate GPS", async () => {
   const uid = "emergency-distance-check";
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "passengerProfiles", uid), {
@@ -315,13 +312,9 @@ test("Emergency order creation rejects route distances over 200 km and inaccurat
     customerId: uid, customerName: "Test Customer", customerPhone: "01712345678",
     serviceType: "Medicine", items: "Medicine", deliveryAddress: "Dhaka",
     pickupLat: 23.8103, pickupLng: 90.4125, pickupAccuracy: 8,
-    gpsCapturedAt: Date.now(), deliveryLat: 24.0, deliveryLng: 90.5,
-    routeDistanceKm: 12, notes: "", status: "pending", assignedRiderId: null,
+    gpsCapturedAt: Date.now(), notes: "", status: "pending", assignedRiderId: null,
     createdAt: serverTimestamp(), updatedAt: serverTimestamp()
   };
-  await assertFails(setDoc(doc(db, "emergencyDeliveryOrders", "too-far"), {
-    ...base, routeDistanceKm: 200.1
-  }));
   await assertFails(setDoc(doc(db, "emergencyDeliveryOrders", "inaccurate-gps"), {
     ...base, pickupAccuracy: 100.1
   }));
