@@ -18,6 +18,8 @@ test("validates coordinate bounds and finite values", () => {
   assert.equal(validateCoordinates({ lat: 23, lng: 181 }), false);
   assert.equal(validateCoordinates({ lat: Infinity, lng: 90 }), false);
   assert.equal(validateCoordinates(null), false);
+  assert.equal(validateCoordinates(undefined), false);
+  assert.equal(validateCoordinates({ lat: 23, lng: undefined }), false);
 });
 
 test("accepts exactly 200 km", async () => {
