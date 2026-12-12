@@ -255,7 +255,10 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
   };
   await assertFails(setDoc(doc(db, "parcelOrders", "parcel-no-gps"), parcelBase));
   await assertSucceeds(setDoc(doc(db, "parcelOrders", "parcel-with-gps"), {
-    ...parcelBase, pickupLat: 23.7806, pickupLng: 90.4070
+    ...parcelBase, pickupLat: 23.7806, pickupLng: 90.4070, pickupAccuracy: 8, gpsCapturedAt: Date.now(), deliveryLat: 23.8512, deliveryLng: 90.4087, routeDistanceKm: 9.4
+  }));
+  await assertFails(setDoc(doc(db, "parcelOrders", "parcel-over-200km"), {
+    ...parcelBase, pickupLat: 23.7806, pickupLng: 90.4070, pickupAccuracy: 8, gpsCapturedAt: Date.now(), deliveryLat: 26.0, deliveryLng: 90.4087, routeDistanceKm: 200.1
   }));
 
   const businessBase = {
@@ -266,7 +269,10 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
   };
   await assertFails(setDoc(doc(db, "businessDeliveryOrders", "business-no-gps"), businessBase));
   await assertSucceeds(setDoc(doc(db, "businessDeliveryOrders", "business-with-gps"), {
-    ...businessBase, pickupLat: 23.7806, pickupLng: 90.4070
+    ...businessBase, pickupLat: 23.7806, pickupLng: 90.4070, pickupAccuracy: 8, gpsCapturedAt: Date.now(), deliveryLat: 23.8512, deliveryLng: 90.4087, routeDistanceKm: 9.4
+  }));
+  await assertFails(setDoc(doc(db, "businessDeliveryOrders", "business-over-200km"), {
+    ...businessBase, pickupLat: 23.7806, pickupLng: 90.4070, pickupAccuracy: 8, gpsCapturedAt: Date.now(), deliveryLat: 26.0, deliveryLng: 90.4087, routeDistanceKm: 200.1
   }));
 });
 
@@ -290,11 +296,33 @@ test("Emergency customer can create a valid pending order with a passenger profi
     deliveryAddress: "House 1, Road 2, Dhaka",
     pickupLat: 23.8103,
     pickupLng: 90.4125,
+    pickupAccuracy: 8,
+    gpsCapturedAt: Date.now(),
     notes: "",
     status: "pending",
     assignedRiderId: null,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
+  }));
+});
+
+test("Emergency order creation rejects inaccurate GPS", async () => {
+  const uid = "emergency-distance-check";
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "passengerProfiles", uid), {
+      role: "passenger", fullName: "Test Customer"
+    });
+  });
+  const db = env.authenticatedContext(uid).firestore();
+  const base = {
+    customerId: uid, customerName: "Test Customer", customerPhone: "01712345678",
+    serviceType: "Medicine", items: "Medicine", deliveryAddress: "Dhaka",
+    pickupLat: 23.8103, pickupLng: 90.4125, pickupAccuracy: 8,
+    gpsCapturedAt: Date.now(), notes: "", status: "pending", assignedRiderId: null,
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  };
+  await assertFails(setDoc(doc(db, "emergencyDeliveryOrders", "inaccurate-gps"), {
+    ...base, pickupAccuracy: 100.1
   }));
 });
 
@@ -460,3 +488,24 @@ test("Emergency Rider cannot self-assign an unassigned order", async () => {
     createdAt: new Date(), assignedAt: new Date(), updatedAt: new Date()
   }));
 });
+
+test("Approved Merchant may save only accurate shop GPS", async () => {
+  const uid = "merchant-gps-owner";
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "merchantProfiles", uid), {
+      uid, businessName: "GPS Shop", ownerName: "Owner", email: "merchant@example.com",
+      phone: "01712345678", role: "merchant", status: "approved", createdAt: new Date()
+    });
+  });
+  const db = env.authenticatedContext(uid, { email: "merchant@example.com" }).firestore();
+  await assertSucceeds(updateDoc(doc(db, "merchantProfiles", uid), {
+    pickupLat: 23.8103, pickupLng: 90.4125, pickupAccuracy: 8, gpsCapturedAt: Date.now()
+  }));
+  await assertFails(updateDoc(doc(db, "merchantProfiles", uid), {
+    pickupAccuracy: 100.1
+  }));
+  await assertFails(updateDoc(doc(db, "merchantProfiles", uid), {
+    businessName: "Changed Shop"
+  }));
+});
+

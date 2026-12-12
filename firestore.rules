@@ -10,6 +10,13 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isFreshGpsTimestamp(capturedAt) {
+      let nowMillis = request.time.toMillis();
+      return capturedAt is number
+        && capturedAt <= nowMillis
+        && capturedAt >= nowMillis - 120000;
+    }
+
     // Super Admin bootstrap: this UID belongs to lazimhosen01731@gmail.com.
     // Keep this UID fixed; do not allow client-side self-promotion.
     function isSuperAdmin() {
@@ -521,13 +528,28 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time;
 
-      allow update: if isFoodAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'reviewedBy', 'reviewedAt', 'adminNote'
-        ])
-        && request.resource.data.status in ['approved', 'rejected', 'suspended']
-        && request.resource.data.reviewedBy == request.auth.uid
-        && request.resource.data.reviewedAt == request.time;
+      allow update: if (
+          isFoodAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'reviewedBy', 'reviewedAt', 'adminNote'
+          ])
+          && request.resource.data.status in ['approved', 'rejected', 'suspended']
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.reviewedAt == request.time
+        ) || (
+          signedIn() && request.auth.uid == merchantId
+          && resource.data.role == 'merchant' && resource.data.status == 'approved'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'pickupLat', 'pickupLng', 'pickupAccuracy', 'gpsCapturedAt'
+          ])
+          && request.resource.data.pickupLat is number
+          && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
+          && request.resource.data.pickupLng is number
+          && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
+          && request.resource.data.pickupAccuracy is number
+          && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy <= 100
+          && request.resource.data.gpsCapturedAt is number
+        );
 
       allow delete: if false;
     }
@@ -667,10 +689,15 @@ service cloud.firestore {
 
     match /parcelOrders/{orderId} {
       allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
+        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryAddress','deliveryLat','deliveryLng','routeDistanceKm','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
+        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryAddress','deliveryLat','deliveryLng','routeDistanceKm','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
         && request.resource.data.pickupLat is number && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
         && request.resource.data.pickupLng is number && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
+        && request.resource.data.pickupAccuracy is number && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy <= 100
+        && isFreshGpsTimestamp(request.resource.data.gpsCapturedAt)
+        && request.resource.data.deliveryLat is number && request.resource.data.deliveryLat >= -90 && request.resource.data.deliveryLat <= 90
+        && request.resource.data.deliveryLng is number && request.resource.data.deliveryLng >= -180 && request.resource.data.deliveryLng <= 180
+        && request.resource.data.routeDistanceKm is number && request.resource.data.routeDistanceKm > 0 && request.resource.data.routeDistanceKm <= 200
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.customerName is string && request.resource.data.customerName.size() >= 2
         && request.resource.data.pickupAddress is string && request.resource.data.pickupAddress.size() >= 4
@@ -685,7 +712,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
-      allow update: if (
+      allow update: if resource != null && (
           (isSuperAdmin() || isParcelAdmin())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
@@ -710,10 +737,15 @@ service cloud.firestore {
 
     match /businessDeliveryOrders/{orderId} {
       allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','productDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','productDescription','status','assignedRiderId','createdAt'])
+        && request.resource.data.keys().hasAll(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryAddress','deliveryLat','deliveryLng','routeDistanceKm','productDescription','status','assignedRiderId','createdAt'])
+        && request.resource.data.keys().hasOnly(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryAddress','deliveryLat','deliveryLng','routeDistanceKm','productDescription','status','assignedRiderId','createdAt'])
         && request.resource.data.pickupLat is number && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
         && request.resource.data.pickupLng is number && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
+        && request.resource.data.pickupAccuracy is number && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy <= 100
+        && isFreshGpsTimestamp(request.resource.data.gpsCapturedAt)
+        && request.resource.data.deliveryLat is number && request.resource.data.deliveryLat >= -90 && request.resource.data.deliveryLat <= 90
+        && request.resource.data.deliveryLng is number && request.resource.data.deliveryLng >= -180 && request.resource.data.deliveryLng <= 180
+        && request.resource.data.routeDistanceKm is number && request.resource.data.routeDistanceKm > 0 && request.resource.data.routeDistanceKm <= 200
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.businessName is string && request.resource.data.businessName.size() >= 2
         && request.resource.data.contactName is string && request.resource.data.contactName.size() >= 2
@@ -728,7 +760,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
-      allow update: if (
+      allow update: if resource != null && (
           (isSuperAdmin() || isParcelAdmin())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
@@ -770,8 +802,8 @@ service cloud.firestore {
 
     match /emergencyDeliveryOrders/{orderId} {
       allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','notes','status','assignedRiderId','createdAt','updatedAt'])
-        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','notes','status','assignedRiderId','createdAt','updatedAt'])
+        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','notes','status','assignedRiderId','createdAt','updatedAt'])
+        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','notes','status','assignedRiderId','createdAt','updatedAt'])
         && request.resource.data.customerId == request.auth.uid
         && exists(/databases/$(database)/documents/passengerProfiles/$(request.auth.uid))
         && get(/databases/$(database)/documents/passengerProfiles/$(request.auth.uid)).data.role == 'passenger'
@@ -790,6 +822,9 @@ service cloud.firestore {
         && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
         && request.resource.data.pickupLng is number
         && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
+        && request.resource.data.pickupAccuracy is number
+        && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy <= 100
+        && isFreshGpsTimestamp(request.resource.data.gpsCapturedAt)
         && request.resource.data.notes is string
         && request.resource.data.notes.size() <= 500
         && request.resource.data.status == 'pending'
@@ -801,7 +836,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid
             && isApprovedEmergencyRider(request.auth.uid));
       // Admin-only assignment for Spark-compatible Emergency Delivery.
-      allow update: if (
+      allow update: if resource != null && (
           (isSuperAdmin() || isParcelAdmin())
           && resource.data.status == 'pending'
           && resource.data.assignedRiderId == null

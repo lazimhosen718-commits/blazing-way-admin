@@ -489,8 +489,11 @@ function getFreshRequiredGps(){
  return new Promise((resolve,reject)=>{
   if(!navigator.geolocation){reject(new Error("এই ব্রাউজারে GPS পাওয়া যাচ্ছে না।"));return;}
   navigator.geolocation.getCurrentPosition(pos=>{
-   currentGps={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy};
-   window.BW_REQUIRED_GPS={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy:pos.coords.accuracy,timestamp:pos.timestamp};
+   const accuracy=Number(pos.coords.accuracy),capturedAt=Number(pos.timestamp||Date.now());
+   if(!Number.isFinite(accuracy)||accuracy>100){reject(new Error("GPS নির্ভুলতা ১০০ মিটারের বেশি। খোলা জায়গায় গিয়ে আবার GPS নিন।"));return;}
+   if(Date.now()-capturedAt>120000){reject(new Error("GPS তথ্য ১২০ সেকেন্ডের বেশি পুরোনো। আবার GPS নিন।"));return;}
+   currentGps={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy,capturedAt};
+   window.BW_REQUIRED_GPS={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy,timestamp:capturedAt};
    resolve(currentGps);
   },err=>{
    currentGps=null;
@@ -695,8 +698,9 @@ async function submitParcelBooking(){
  const b=document.getElementById("parcelBookBtn");b.disabled=true;
  try{
   const gps=await getFreshRequiredGps();
+  const route=await buildDeliveryRouteFromGps(drop,gps);
   const profile=(await getDoc(doc(db,"passengerProfiles",user.uid))).data()||{};
-  const ref=await addDoc(collection(db,"parcelOrders"),{customerId:user.uid,customerName:profile.fullName||user.displayName||"Customer",customerPhone:profile.phone||"",pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
+  const ref=await addDoc(collection(db,"parcelOrders"),{customerId:user.uid,customerName:profile.fullName||user.displayName||"Customer",customerPhone:profile.phone||"",pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,pickupAccuracy:gps.accuracy,gpsCapturedAt:gps.capturedAt,deliveryAddress:drop,deliveryLat:route.destination.lat,deliveryLng:route.destination.lng,routeDistanceKm:route.distanceKm,receiverName:receiver,receiverPhone:phone,parcelDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
   parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+ref.id,true);
   ["parcelPickup","parcelDrop","parcelReceiver","parcelReceiverPhone","parcelDescription"].forEach(id=>document.getElementById(id).value="");
  }catch(e){parcelMsg("parcelMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
@@ -708,7 +712,8 @@ async function submitBusinessBooking(){
  const b=document.getElementById("businessBookBtn");b.disabled=true;
  try{
   const gps=await getFreshRequiredGps();
-  const ref=await addDoc(collection(db,"businessDeliveryOrders"),{customerId:user.uid,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,productDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
+  const route=await buildDeliveryRouteFromGps(drop,gps);
+  const ref=await addDoc(collection(db,"businessDeliveryOrders"),{customerId:user.uid,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,pickupAccuracy:gps.accuracy,gpsCapturedAt:gps.capturedAt,deliveryAddress:drop,deliveryLat:route.destination.lat,deliveryLng:route.destination.lng,routeDistanceKm:route.distanceKm,productDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
   parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+ref.id,true);
  }catch(e){parcelMsg("businessMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
 }
@@ -764,12 +769,27 @@ document.querySelectorAll("button.service[data-service]").forEach(button=>{
 
 // Address search and road route distance (OpenStreetMap Nominatim + OSRM)
 async function geocodeRideAddress(address){
- const url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=bd&q="+encodeURIComponent(address);
+ let country="";
+ try{const settings=JSON.parse(localStorage.getItem("bw-global-settings:customer")||"{}");country=String(settings.country||"").trim();}catch(_){}
+ const searchAddress=country?address+", "+country:address;
+ const url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(searchAddress);
  const response=await fetch(url,{headers:{"Accept":"application/json"}});
  if(!response.ok)throw new Error("ম্যাপ থেকে ঠিকানা খুঁজে পাওয়া যায়নি।");
  const places=await response.json();
  if(!places.length)throw new Error("ঠিকানা পাওয়া যায়নি। Pickup ও Destination আরও স্পষ্ট করে লিখুন।");
  return {lat:Number(places[0].lat),lng:Number(places[0].lon),label:places[0].display_name};
+}
+async function buildDeliveryRouteFromGps(dropAddress,gps){
+ if(!gps||!Number.isFinite(gps.lat)||!Number.isFinite(gps.lng))throw new Error("Pickup GPS পাওয়া যায়নি।");
+ const destination=await geocodeRideAddress(dropAddress);
+ const url="https://router.project-osrm.org/route/v1/driving/"+gps.lng+","+gps.lat+";"+destination.lng+","+destination.lat+"?overview=false";
+ const response=await fetch(url);
+ if(!response.ok)throw new Error("Delivery route পাওয়া যায়নি। আবার চেষ্টা করুন।");
+ const data=await response.json();
+ if(data.code!=="Ok"||!data.routes?.length)throw new Error("Pickup থেকে Delivery পর্যন্ত রাস্তা পাওয়া যায়নি।");
+ const distanceKm=Math.round((Number(data.routes[0].distance)/1000)*10)/10;
+ if(!Number.isFinite(distanceKm)||distanceKm<=0||distanceKm>200)throw new Error("Delivery দূরত্ব ২০০ কিলোমিটারের বেশি বা সঠিক নয়।");
+ return {destination,distanceKm};
 }
 async function buildRideRoute(){
  const pickupText=document.getElementById("pickup").value.trim();

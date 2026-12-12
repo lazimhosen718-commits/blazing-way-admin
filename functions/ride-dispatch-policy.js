@@ -1,6 +1,11 @@
 "use strict";
 
 const MAX_RIDE_DISPATCH_DISTANCE_KM = 200;
+const MAX_SERVICE_TRIP_DISTANCE_KM = 200;
+
+function isWithinMaxServiceDistanceKm(distanceKm) {
+  return Number.isFinite(distanceKm) && distanceKm > 0 && distanceKm <= MAX_SERVICE_TRIP_DISTANCE_KM;
+}
 
 function hasValidGpsCoordinates(latitude, longitude) {
   return Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
@@ -21,6 +26,8 @@ function rideDistanceKm(aLat, aLng, bLat, bLng) {
 
 module.exports = {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
+  MAX_SERVICE_TRIP_DISTANCE_KM,
+  isWithinMaxServiceDistanceKm,
   hasValidGpsCoordinates,
   rideDistanceKm
 };
