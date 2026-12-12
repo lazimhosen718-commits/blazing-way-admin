@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   canProviderAccept, transitionOrder, calculateRideSplit, calculateFoodAcceptanceFees,
-  validateDepositDecision, validatePayoutTransition
+  validateDepositDecision, validatePayoutTransition, validateServiceDistance
 } from "./workflows.mjs";
 
 const approvedBike = { userId:"rider1", role:"bike_driver", status:"approved", verifiedLicense:true, faceVerified:true };
@@ -63,4 +63,15 @@ test("payout marked paid only with external transfer reference and Super Admin",
   assert.equal(validatePayoutTransition(req,"paid","super_admin","bank-ref-123").ok, true);
   assert.equal(validatePayoutTransition(req,"paid","super_admin","").reason, "external_transfer_reference_required");
   assert.equal(validatePayoutTransition(req,"paid","ride_admin","bank-ref-123").reason, "super_admin_only");
+});
+
+
+test("200 km service limit is inclusive; only distances above 200 km are blocked", () => {
+  assert.deepEqual(validateServiceDistance(0), { ok:true, maxDistanceKm:200 });
+  assert.deepEqual(validateServiceDistance(100), { ok:true, maxDistanceKm:200 });
+  assert.deepEqual(validateServiceDistance(200), { ok:true, maxDistanceKm:200 });
+  assert.equal(validateServiceDistance(200.001).reason, "service_distance_exceeded");
+  assert.equal(validateServiceDistance(250).reason, "service_distance_exceeded");
+  assert.equal(validateServiceDistance(-1).reason, "invalid_route_distance");
+  assert.equal(validateServiceDistance(Number.NaN).reason, "invalid_route_distance");
 });
