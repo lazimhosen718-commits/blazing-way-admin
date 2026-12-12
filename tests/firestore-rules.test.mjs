@@ -32,6 +32,12 @@ before(async () => {
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
     await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
     await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-scope-check"), {
+      customerId: "customer-1", customerName: "Test Customer", customerPhone: "01712345678",
+      serviceType: "Medicine", items: "Medicine", deliveryAddress: "Dhaka",
+      pickupLat: 23.8, pickupLng: 90.4, notes: "", status: "pending",
+      assignedRiderId: null, createdAt: new Date(), updatedAt: new Date()
+    });
     await setDoc(doc(db, "customerInbox", "customer-1", "messages", "customer-message"), { senderUid: "customer-1", senderRole: "customer", body: "Help", read: false });
     await setDoc(doc(db, "platformSettings", "rideCommission"), { bike: 5, car: 5 });
     await setDoc(doc(db, "platformSettings", "rideOperations"), { gpsEnabled: true });
@@ -57,6 +63,9 @@ const checks = [
   ["Food Rider Admin cannot read Food wallet", "food_rider", "merchantWallets", "merchant-1", false],
   ["Food Admin reads Food wallet ledger", "food", "foodWalletTransactions", "fee-1", true],
   ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
+  ["Parcel Admin reads Emergency order", "parcel", "emergencyDeliveryOrders", "emergency-scope-check", true],
+  ["Support Admin cannot read Emergency order", "support", "emergencyDeliveryOrders", "emergency-scope-check", false],
+  ["Food Admin cannot read Emergency order", "food", "emergencyDeliveryOrders", "emergency-scope-check", false],
   ["Parcel Admin can read approved Ride driver profile for Emergency assignment", "parcel", "driverApplications", "driver-1", true],
   ["Support Admin reads customer Inbox message", "support", "customerInbox/customer-1/messages", "customer-message", true],
   ["Support Admin cannot read Ride application", "support", "driverApplications", "driver-1", false],
@@ -81,6 +90,16 @@ test("Service Admin cannot read private Ride commission settings", async () => {
 test("Service Admin cannot publish offers", async () => {
   await assertFails(setDoc(doc(dbByRole.support, "platformOffers", "new-offer"), { active: true }));
 });
+
+
+test("Emergency order list is available to Parcel Admin and Super Admin only", async () => {
+  await assertSucceeds(getDocs(collection(dbByRole.parcel, "emergencyDeliveryOrders")));
+  await assertFails(getDocs(collection(dbByRole.support, "emergencyDeliveryOrders")));
+  await assertFails(getDocs(collection(dbByRole.food, "emergencyDeliveryOrders")));
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(getDocs(collection(superDb, "emergencyDeliveryOrders")));
+});
+
 test("Only Super Admin can read all Admin accounts", async () => {
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
   await assertSucceeds(getDocs(collection(superDb, "adminAccounts")));
