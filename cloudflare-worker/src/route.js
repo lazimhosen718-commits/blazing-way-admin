@@ -1,8 +1,8 @@
 export const MAX_SERVICE_ROUTE_KM = 200;
 
 export function validateCoordinates(point) {
-  return point && Number.isFinite(point.lat) && point.lat >= -90 && point.lat <= 90
-    && Number.isFinite(point.lng) && point.lng >= -180 && point.lng <= 180;
+  return Boolean(point && Number.isFinite(point.lat) && point.lat >= -90 && point.lat <= 90
+    && Number.isFinite(point.lng) && point.lng >= -180 && point.lng <= 180);
 }
 
 export async function resolveRoadDistanceKm(pickup, destination, fetchImpl = fetch, baseUrl = "https://router.project-osrm.org") {
