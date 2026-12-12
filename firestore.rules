@@ -782,7 +782,7 @@ service cloud.firestore {
         && request.resource.data.gpsLng <= 180
         && request.resource.data.gpsAccuracyM is number
         && request.resource.data.gpsAccuracyM >= 0
-        && request.resource.data.gpsAccuracyM <= 100
+        
         && request.resource.data.gpsCapturedAt is timestamp
         && request.resource.data.gpsCapturedAt <= request.time
         && request.time - request.resource.data.gpsCapturedAt <= duration.value(120, 's')
