@@ -1504,6 +1504,7 @@ exports.acceptFoodOrder = onCall(async (request) => {
       throw new HttpsError("permission-denied", "অনুমোদিত Merchant অ্যাকাউন্ট প্রয়োজন।");
     }
     const order = orderSnap.data();
+    assertFoodOrderWithinServiceDistance(order);
     if (order.merchantId !== uid) throw new HttpsError("permission-denied", "এই অর্ডার আপনার Merchant অ্যাকাউন্টের নয়।");
 
     if (order.merchantAcceptedAt || feeSnap.exists) {
