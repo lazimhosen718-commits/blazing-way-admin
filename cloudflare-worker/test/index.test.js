@@ -60,3 +60,21 @@ test("unknown paths fail closed", async () => {
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { error: "not-found" });
 });
+
+test("preflight rejects a disallowed origin", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/v1/route-check", {
+    method: "OPTIONS",
+    headers: { origin: "https://attacker.example" }
+  }), env);
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "origin-not-allowed" });
+});
+
+test("preflight allows the configured origin", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/v1/route-check", {
+    method: "OPTIONS",
+    headers: { origin: env.ALLOWED_ORIGIN }
+  }), env);
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), env.ALLOWED_ORIGIN);
+});
