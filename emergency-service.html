@@ -56,25 +56,6 @@ async function getFreshEmergencyGps(){
  window.BW_REQUIRED_GPS={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy,timestamp:capturedAt};
  return emergencyGps;
 }
-async function geocodeEmergencyAddress(address){
- const url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="+encodeURIComponent(address);
- const response=await fetch(url,{headers:{"Accept":"application/json"}});
- if(!response.ok)throw new Error("Delivery location পাওয়া যায়নি।");
- const places=await response.json();
- if(!places.length)throw new Error("ঠিকানার GPS অবস্থান পাওয়া যায়নি। আরও নির্দিষ্ট ঠিকানা দিন।");
- return {lat:Number(places[0].lat),lng:Number(places[0].lon)};
-}
-async function getEmergencyRoadRoute(address,gps){
- const destination=await geocodeEmergencyAddress(address);
- const url="https://router.project-osrm.org/route/v1/driving/"+gps.lng+","+gps.lat+";"+destination.lng+","+destination.lat+"?overview=false";
- const response=await fetch(url);
- if(!response.ok)throw new Error("রাস্তার দূরত্ব হিসাব করা যায়নি। আবার চেষ্টা করুন।");
- const data=await response.json();
- if(data.code!=="Ok"||!data.routes?.length)throw new Error("Pickup থেকে Delivery পর্যন্ত রাস্তা পাওয়া যায়নি।");
- const distanceKm=Math.round((Number(data.routes[0].distance)/1000)*10)/10;
- if(!Number.isFinite(distanceKm)||distanceKm<=0||distanceKm>200)throw new Error("জরুরি Delivery দূরত্ব ২০০ কিলোমিটারের বেশি বা সঠিক নয়।");
- return {destination,distanceKm};
-}
 async function fillEmergencyAddressFromGps(){
  const status=document.getElementById("gpsAddressStatus"),field=document.getElementById("address");
  status.textContent="📍 বর্তমান GPS যাচাই করে ঠিকানা খোঁজা হচ্ছে...";
@@ -92,14 +73,14 @@ document.getElementById("gpsAddressBtn").addEventListener("click",fillEmergencyA
 fillEmergencyAddressFromGps();
 let type="Medicine";document.querySelectorAll(".choice").forEach(b=>b.addEventListener("click",()=>{type=b.dataset.type;document.querySelectorAll(".choice").forEach(x=>x.classList.toggle("active",x===b));}));
 document.getElementById("previewBtn").textContent="জরুরি অর্ডার জমা দিন";
-document.getElementById("previewBtn").onclick=async()=>{const items=document.getElementById("items").value.trim(),address=document.getElementById("address").value.trim(),phone=document.getElementById("phone").value.trim(),b=document.getElementById("previewBtn");if(!items||!address||!/^01[3-9][0-9]{8}$/.test(phone)){alert("পণ্যের বিবরণ, GPS ঠিকানা ও সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন।");return;}if(!window.BWSubmitEmergencyOrder){alert("Customer Login ও অর্ডার সংযোগ প্রস্তুত নয়। আবার Login করুন।");return;}b.disabled=true;try{const gps=await getFreshEmergencyGps();const route=await getEmergencyRoadRoute(address,gps);const result=await window.BWSubmitEmergencyOrder({serviceType:type,items,deliveryAddress:address,customerPhone:phone,pickupLat:gps.lat,pickupLng:gps.lng,pickupAccuracy:gps.accuracy,gpsCapturedAt:gps.capturedAt,deliveryLat:route.destination.lat,deliveryLng:route.destination.lng,routeDistanceKm:route.distanceKm,notes:document.getElementById("notes").value.trim()});const p=document.getElementById("preview");p.textContent="অর্ডার জমা হয়েছে। Order ID: "+result.data.orderId+" | অবস্থা: Pending | নিকটতম উপযুক্ত Rider Dispatch সংযোগ এখনো সক্রিয় নয়; Admin বরাদ্দ না করা পর্যন্ত Rider নিশ্চিত নয়।";p.classList.remove("hidden");}catch(e){alert("অর্ডার জমা হয়নি: "+(e.message||e.code||"আবার চেষ্টা করুন"));}finally{b.disabled=false;}};
+document.getElementById("previewBtn").onclick=async()=>{const items=document.getElementById("items").value.trim(),address=document.getElementById("address").value.trim(),phone=document.getElementById("phone").value.trim(),b=document.getElementById("previewBtn");if(!items||!address||!/^01[3-9][0-9]{8}$/.test(phone)){alert("পণ্যের বিবরণ, GPS ঠিকানা ও সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন।");return;}if(!window.BWSubmitEmergencyOrder){alert("Customer Login ও অর্ডার সংযোগ প্রস্তুত নয়। আবার Login করুন।");return;}b.disabled=true;try{const gps=await getFreshEmergencyGps();const result=await window.BWSubmitEmergencyOrder({serviceType:type,items,deliveryAddress:address,customerPhone:phone,pickupLat:gps.lat,pickupLng:gps.lng,pickupAccuracy:gps.accuracy,gpsCapturedAt:gps.capturedAt,notes:document.getElementById("notes").value.trim()});const p=document.getElementById("preview");p.textContent="অর্ডার জমা হয়েছে। Order ID: "+result.data.orderId+" | অবস্থা: Pending | নিকটতম উপযুক্ত Rider Dispatch সংযোগ এখনো সক্রিয় নয়; Admin বরাদ্দ না করা পর্যন্ত Rider নিশ্চিত নয়।";p.classList.remove("hidden");}catch(e){alert("অর্ডার জমা হয়নি: "+(e.message||e.code||"আবার চেষ্টা করুন"));}finally{b.disabled=false;}};
 </script><script type="module">
 import{initializeApp,getApps,getApp}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import{getAuth,onAuthStateChanged}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 import{getFirestore,doc,getDoc,addDoc,collection,serverTimestamp}from"https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 const cfg={apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",authDomain:"blazing-way.firebaseapp.com",projectId:"blazing-way",storageBucket:"blazing-way.firebasestorage.app",messagingSenderId:"100523779075",appId:"1:100523779075:web:732df54a1b0565f02e1a36"};
 const app=getApps().length?getApp():initializeApp(cfg),auth=getAuth(app),db=getFirestore(app);
-window.BWSubmitEmergencyOrder=async payload=>{const user=auth.currentUser;if(!user)throw new Error("প্রথমে Customer Account-এ Login করুন।");const profile=await getDoc(doc(db,"passengerProfiles",user.uid));if(!profile.exists()||profile.data().role!=="passenger")throw new Error("সঠিক Customer Profile পাওয়া যায়নি।");const order={customerId:user.uid,customerName:String(profile.data().fullName||""),customerPhone:String(payload.customerPhone||""),serviceType:String(payload.serviceType||""),items:String(payload.items||""),deliveryAddress:String(payload.deliveryAddress||""),pickupLat:Number(payload.pickupLat),pickupLng:Number(payload.pickupLng),pickupAccuracy:Number(payload.pickupAccuracy),gpsCapturedAt:Number(payload.gpsCapturedAt),deliveryLat:Number(payload.deliveryLat),deliveryLng:Number(payload.deliveryLng),routeDistanceKm:Number(payload.routeDistanceKm),notes:String(payload.notes||"").slice(0,500),status:"pending",assignedRiderId:null,createdAt:serverTimestamp(),updatedAt:serverTimestamp()};const ref=await addDoc(collection(db,"emergencyDeliveryOrders"),order);return {data:{orderId:ref.id,status:"pending",dispatchMode:"admin_assignment_required"}};};
+window.BWSubmitEmergencyOrder=async payload=>{const user=auth.currentUser;if(!user)throw new Error("প্রথমে Customer Account-এ Login করুন।");const profile=await getDoc(doc(db,"passengerProfiles",user.uid));if(!profile.exists()||profile.data().role!=="passenger")throw new Error("সঠিক Customer Profile পাওয়া যায়নি।");const order={customerId:user.uid,customerName:String(profile.data().fullName||""),customerPhone:String(payload.customerPhone||""),serviceType:String(payload.serviceType||""),items:String(payload.items||""),deliveryAddress:String(payload.deliveryAddress||""),pickupLat:Number(payload.pickupLat),pickupLng:Number(payload.pickupLng),pickupAccuracy:Number(payload.pickupAccuracy),gpsCapturedAt:Number(payload.gpsCapturedAt),notes:String(payload.notes||"").slice(0,500),status:"pending",assignedRiderId:null,createdAt:serverTimestamp(),updatedAt:serverTimestamp()};const ref=await addDoc(collection(db,"emergencyDeliveryOrders"),order);return {data:{orderId:ref.id,status:"pending",dispatchMode:"admin_assignment_required"}};};
 onAuthStateChanged(auth,async user=>{if(!user)return;try{const snap=await getDoc(doc(db,"userPreferences",user.uid,"apps","customer"));if(!snap.exists())return;const v=snap.data();localStorage.setItem("bw-global-settings:customer",JSON.stringify({language:v.language,country:v.country,currency:v.currency}));if(window.BWGlobalSettings)window.BWGlobalSettings.apply();}catch(e){console.warn("Locale preference sync unavailable",e.code||e.message);}});
 </script>
 <script>
