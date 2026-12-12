@@ -933,13 +933,23 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
   const customerPhone = String(input.customerPhone || "").trim();
   const pickupLat = Number(input.pickupLat);
   const pickupLng = Number(input.pickupLng);
+  const pickupAccuracy = Number(input.pickupAccuracy);
+  const gpsCapturedAt = Number(input.gpsCapturedAt);
+  const deliveryLat = Number(input.deliveryLat);
+  const deliveryLng = Number(input.deliveryLng);
+  const routeDistanceKm = Number(input.routeDistanceKm);
   const notes = String(input.notes || "").trim();
   if (!["Medicine", "Grocery", "Emergency Essentials"].includes(serviceType)
       || items.length < 2 || items.length > 2000
       || deliveryAddress.length < 4 || deliveryAddress.length > 500
       || !/^01[3-9][0-9]{8}$/.test(customerPhone)
       || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
-      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180) {
+      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180
+      || !Number.isFinite(pickupAccuracy) || pickupAccuracy <= 0 || pickupAccuracy > 100
+      || !Number.isFinite(gpsCapturedAt) || Date.now() - gpsCapturedAt > 120000 || gpsCapturedAt > Date.now() + 30000
+      || !hasValidGpsCoordinates(deliveryLat, deliveryLng)
+      || !Number.isFinite(routeDistanceKm) || routeDistanceKm <= 0 || routeDistanceKm > MAX_SERVICE_TRIP_DISTANCE_KM
+      || rideDistanceKm(pickupLat, pickupLng, deliveryLat, deliveryLng) > MAX_SERVICE_TRIP_DISTANCE_KM) {
     throw new HttpsError("invalid-argument", "GPS, পণ্যের বিবরণ, ঠিকানা ও সঠিক মোবাইল নম্বর দিন।");
   }
   const customerRef = db.collection("passengerProfiles").doc(uid);
@@ -957,6 +967,11 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
     deliveryAddress,
     pickupLat,
     pickupLng,
+    pickupAccuracy,
+    gpsCapturedAt,
+    deliveryLat,
+    deliveryLng,
+    routeDistanceKm,
     notes: notes.slice(0, 500),
     status: "pending",
     assignedRiderId: null,
@@ -975,10 +990,15 @@ exports.placeFoodOrder = onCall(async (request) => {
   const customerPhone = String(request.data?.customerPhone || "").trim();
   const deliveryLat = Number(request.data?.deliveryLat);
   const deliveryLng = Number(request.data?.deliveryLng);
+  const deliveryAccuracy = Number(request.data?.deliveryAccuracy);
+  const gpsCapturedAt = Number(request.data?.gpsCapturedAt);
+  const routeDistanceKm = Number(request.data?.routeDistanceKm);
   const rawItems = request.data?.items;
 
-  if (!Number.isFinite(deliveryLat) || deliveryLat < -90 || deliveryLat > 90
-      || !Number.isFinite(deliveryLng) || deliveryLng < -180 || deliveryLng > 180) {
+  if (!hasValidGpsCoordinates(deliveryLat, deliveryLng)
+      || !Number.isFinite(deliveryAccuracy) || deliveryAccuracy <= 0 || deliveryAccuracy > 100
+      || !Number.isFinite(gpsCapturedAt) || Date.now() - gpsCapturedAt > 120000 || gpsCapturedAt > Date.now() + 30000
+      || !Number.isFinite(routeDistanceKm) || routeDistanceKm <= 0 || routeDistanceKm > MAX_SERVICE_TRIP_DISTANCE_KM) {
     throw new HttpsError("failed-precondition", "অর্ডারের আগে ফোনের GPS/Location চালু করে বর্তমান অবস্থান দিন।");
   }
 
@@ -1014,6 +1034,15 @@ exports.placeFoodOrder = onCall(async (request) => {
     }
     if (!merchantSnap.exists || merchantSnap.data().role !== "merchant" || merchantSnap.data().status !== "approved") {
       throw new HttpsError("failed-precondition", "এই Merchant বর্তমানে অর্ডার নিতে পারবেন না।");
+    }
+    const merchant = merchantSnap.data();
+    if (!hasValidGpsCoordinates(Number(merchant.pickupLat), Number(merchant.pickupLng))
+        || !Number.isFinite(Number(merchant.pickupAccuracy)) || Number(merchant.pickupAccuracy) <= 0 || Number(merchant.pickupAccuracy) > 100) {
+      throw new HttpsError("failed-precondition", "Merchant-এর দোকানের Pickup GPS সংরক্ষিত বা নির্ভুল নয়।");
+    }
+    const straightLineKm = rideDistanceKm(Number(merchant.pickupLat), Number(merchant.pickupLng), deliveryLat, deliveryLng);
+    if (straightLineKm > MAX_SERVICE_TRIP_DISTANCE_KM || routeDistanceKm < straightLineKm - 1) {
+      throw new HttpsError("failed-precondition", "Food Delivery-এর GPS route distance যাচাই করা যায়নি বা ২০০ কিমি সীমা অতিক্রম করেছে।");
     }
 
     const itemRefs = normalized.map(x => db.collection("foodMenuItems").doc(x.itemId));
@@ -1052,6 +1081,11 @@ exports.placeFoodOrder = onCall(async (request) => {
       deliveryAddress,
       deliveryLat,
       deliveryLng,
+      deliveryAccuracy,
+      gpsCapturedAt,
+      routeDistanceKm,
+      pickupLat: Number(merchantSnap.data().pickupLat),
+      pickupLng: Number(merchantSnap.data().pickupLng),
       status: "pending",
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
