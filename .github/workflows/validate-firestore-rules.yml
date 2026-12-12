@@ -2,7 +2,7 @@ name: Validate BLAZING-WAY Firestore Security Rules
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, security/market-scope-enforcement]
     paths:
       - 'firestore.rules'
       - 'firebase.json'
@@ -11,7 +11,7 @@ on:
       - 'package-lock.json'
       - '.github/workflows/validate-firestore-rules.yml'
   push:
-    branches: [main]
+    branches: [main, platform/v3-clean-foundation]
     paths:
       - 'firestore.rules'
       - 'firebase.json'

@@ -16,6 +16,7 @@ const { resolveOrderMarketForPoint, isPresenceInRideMarket, getOrderAdminScopeDe
 const { resolveProviderMarket, buildProviderMarketFields } = require("./provider-market");
 const { buildMarketLedgerFields } = require("./market-ledger");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
+const { resolveRoadDistanceKm } = require("./route-distance");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
 
 initializeApp();
@@ -203,6 +204,23 @@ function rideDistanceKm(aLat,aLng,bLat,bLng) {
   return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
+// Enforce the inclusive 200 km service-route limit again at every server dispatch boundary.
+function assertRideWithinServiceDistance(ride) {
+  const distanceKm = Number(ride?.routeDistanceKm ?? ride?.distanceKm);
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200) {
+    throw new HttpsError("failed-precondition", "Ride route distance must be greater than 0 and no more than 200 km.");
+  }
+  return distanceKm;
+}
+
+function assertFoodOrderWithinServiceDistance(order) {
+  const distanceKm = Number(order?.routeDistanceKm);
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200) {
+    throw new HttpsError("failed-precondition", "Food Delivery route must be greater than 0 and no more than 200 km.");
+  }
+  return distanceKm;
+}
+
 
 /**
  * Creates a Ride Booking with server-resolved market metadata.
@@ -214,22 +232,31 @@ exports.createRideBooking = onCall(async (request) => {
   const pickup = String(p.pickup || "").trim();
   const destination = String(p.destination || "").trim();
   const vehicleType = String(p.vehicleType || "").trim().toLowerCase();
-  const distanceKm = Number(p.distanceKm);
   const estimatedFare = money(p.estimatedFare);
   const pickupLat = Number(p.pickupLat);
   const pickupLng = Number(p.pickupLng);
-  const destinationLat = p.destinationLat == null ? null : Number(p.destinationLat);
-  const destinationLng = p.destinationLng == null ? null : Number(p.destinationLng);
+  const destinationLat = Number(p.destinationLat);
+  const destinationLng = Number(p.destinationLng);
   const serviceKey = vehicleType === "bike" ? "bike_ride" : vehicleType === "car" ? "car_ride" : "";
   if (serviceKey) await assertPlatformServiceEnabled(serviceKey);
   if (pickup.length < 2 || pickup.length > 300 || destination.length < 2 || destination.length > 300 ||
-      !serviceKey || !Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200 ||
-      estimatedFare <= 0 || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90 ||
+      !serviceKey || estimatedFare <= 0 || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90 ||
       !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180 ||
-      ((destinationLat === null) !== (destinationLng === null)) ||
-      (destinationLat !== null && (!Number.isFinite(destinationLat) || destinationLat < -90 || destinationLat > 90 ||
-       !Number.isFinite(destinationLng) || destinationLng < -180 || destinationLng > 180))) {
+      !Number.isFinite(destinationLat) || destinationLat < -90 || destinationLat > 90 ||
+      !Number.isFinite(destinationLng) || destinationLng < -180 || destinationLng > 180) {
     throw new HttpsError("invalid-argument", "Ride-এর Pickup GPS, গন্তব্য, দূরত্ব ও ভাড়া সঠিকভাবে দিন।");
+  }
+  let distanceKm;
+  try {
+    distanceKm = await resolveRoadDistanceKm(
+      { lat: pickupLat, lng: pickupLng },
+      { lat: destinationLat, lng: destinationLng }
+    );
+  } catch (error) {
+    if (error?.code === "route-too-long") {
+      throw new HttpsError("failed-precondition", "রুটের দূরত্ব ২০০ কিলোমিটারের বেশি; এই Ride নেওয়া যাবে না।");
+    }
+    throw new HttpsError("unavailable", "রাস্তার রুট যাচাই করা যাচ্ছে না। পরে আবার চেষ্টা করুন।");
   }
   const ref = db.collection("rideBookings").doc();
   let market;
@@ -241,7 +268,7 @@ exports.createRideBooking = onCall(async (request) => {
     tx.create(ref, {
       passengerId: uid, pickup, destination, vehicleType, distanceKm,
       estimatedFare: money(estimatedFare), pickupLat, pickupLng,
-      ...(destinationLat !== null ? { destinationLat, destinationLng } : {}),
+      destinationLat, destinationLng,
       routeDistanceKm: distanceKm,
       countryCode: market.countryCode, serviceKey: market.serviceKey,
       serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
@@ -354,7 +381,7 @@ exports.updateDriverPresence = onCall(async (request) => {
     : profileSnap.data().vehicleType === "car" ? "car_ride" : "";
   if (!serviceKey || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
       !Number.isFinite(lng) || lng < -180 || lng > 180 ||
-      !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10000) {
+      !Number.isFinite(accuracy) || accuracy < 0) {
     throw new HttpsError("invalid-argument", "GPS Location বা Accuracy সঠিক নয়।");
   }
   await assertPlatformServiceEnabled(serviceKey);
@@ -418,9 +445,9 @@ exports.submitProviderApplication = onCall(async (request) => {
   if (!collectionName || !email ||
       !Number.isFinite(lat) || lat < -90 || lat > 90 ||
       !Number.isFinite(lng) || lng < -180 || lng > 180 ||
-      !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 5000 ||
+      !Number.isFinite(accuracy) || accuracy < 0 ||
       !/^01[3-9][0-9]{8}$/.test(phone)) {
-    throw new HttpsError("invalid-argument", "আবেদনের তথ্য বা GPS সঠিক নয়। Location Accuracy ৫ কিমির মধ্যে রাখুন।");
+    throw new HttpsError("invalid-argument", "আবেদনের তথ্য বা GPS সঠিক নয়।");
   }
   if (providerType === "driver" && !["bike", "car"].includes(vehicleType)) {
     throw new HttpsError("invalid-argument", "Bike অথবা Car নির্বাচন করুন।");
@@ -459,6 +486,7 @@ exports.submitProviderApplication = onCall(async (request) => {
       role: providerType === "driver" ? "driver" : providerType,
       status: "pending",
       ...(providerType === "driver" ? { vehicleType, submittedAt: FieldValue.serverTimestamp() } : { createdAt: FieldValue.serverTimestamp() }),
+      ...(providerType === "merchant" ? { providerGpsLat: lat, providerGpsLng: lng } : {}),
       ...buildProviderMarketFields(market),
       marketMetadataResolvedAt: FieldValue.serverTimestamp(),
       applicationGpsAccuracyMeters: Math.round(accuracy)
@@ -488,8 +516,8 @@ exports.revalidateProviderMarket = onCall(async (request) => {
   const accuracy = Number(request.data?.accuracy);
   if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
       !Number.isFinite(lng) || lng < -180 || lng > 180 ||
-      !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 5000) {
-    throw new HttpsError("invalid-argument", "GPS Location বা Accuracy সঠিক নয়। ৫ কিমির মধ্যে Accuracy দিন।");
+      !Number.isFinite(accuracy) || accuracy < 0) {
+    throw new HttpsError("invalid-argument", "GPS Location বা Accuracy সঠিক নয়।");
   }
 
   const candidates = [
@@ -535,6 +563,7 @@ exports.revalidateProviderMarket = onCall(async (request) => {
     }
     const trustedFields = {
       ...buildProviderMarketFields(market),
+      ...(selected.providerType === "merchant" ? { providerGpsLat: lat, providerGpsLng: lng } : {}),
       marketMetadataResolvedAt: FieldValue.serverTimestamp(),
       marketMetadataRevalidatedAt: FieldValue.serverTimestamp()
     };
@@ -652,6 +681,7 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
 
   for (const rideDoc of pendingSnap.docs) {
     const ride = rideDoc.data();
+    try { assertRideWithinServiceDistance(ride); } catch (_) { continue; }
     if (ride.driverId || !ride.dispatchStartedAt?.toMillis) continue;
 
     const settingsSnap = await db.collection("platformSettings").doc("rideOperations").get();
@@ -665,6 +695,7 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
       const fresh = await tx.get(rideRef);
       if (!fresh.exists) return false;
       const current = fresh.data();
+      try { assertRideWithinServiceDistance(current); } catch (_) { return false; }
       const controlSnap = await tx.get(db.collection("platformSettings").doc("globalOperations"));
       const serviceKey = current.vehicleType === "car" ? "car_ride" : "bike_ride";
       const decision = getPlatformServiceDecision(controlSnap.exists ? controlSnap.data() : {}, serviceKey);
@@ -764,6 +795,7 @@ exports.acceptRideOffer = onCall(async (request) => {
     const serviceKey = ride.vehicleType === "car" ? "car_ride" : "bike_ride";
     const decision = getPlatformServiceDecision(controlSnap.exists ? controlSnap.data() : {}, serviceKey);
     if (!decision.allowed) throw new HttpsError("unavailable", "BLAZING-WAY-এ জরুরি বিরতি বা Service বন্ধ আছে। নতুন Ride গ্রহণ করা যাচ্ছে না।");
+    assertRideWithinServiceDistance(ride);
     if (ride.status !== "pending" || ride.driverId) throw new HttpsError("already-exists", "অন্য Driver ইতিমধ্যে Ride গ্রহণ করেছেন।");
     tx.update(rideRef, {
       driverId, driverName: driverSnap.data().fullName || "Driver",
@@ -1472,6 +1504,7 @@ exports.acceptFoodOrder = onCall(async (request) => {
       throw new HttpsError("permission-denied", "অনুমোদিত Merchant অ্যাকাউন্ট প্রয়োজন।");
     }
     const order = orderSnap.data();
+    assertFoodOrderWithinServiceDistance(order);
     if (order.merchantId !== uid) throw new HttpsError("permission-denied", "এই অর্ডার আপনার Merchant অ্যাকাউন্টের নয়।");
 
     if (order.merchantAcceptedAt || feeSnap.exists) {
@@ -1552,6 +1585,7 @@ exports.assignFoodRider = onCall(async (request) => {
       throw new HttpsError("failed-precondition", "নির্বাচিত Food Rider অনুমোদিত নন।");
     }
     const order = orderSnap.data();
+    assertFoodOrderWithinServiceDistance(order);
     if (order.merchantId !== uid) throw new HttpsError("permission-denied", "এই অর্ডার আপনার Merchant অ্যাকাউন্টের নয়।");
     if (!order.merchantAcceptedAt || order.status !== "ready") {
       throw new HttpsError("failed-precondition", "অর্ডার ready হওয়ার পরই Rider বরাদ্দ করা যাবে।");
@@ -1605,6 +1639,7 @@ exports.acceptFoodDeliveryAssignment = onCall(async (request) => {
       throw new HttpsError("permission-denied", "অনুমোদিত Food Rider অ্যাকাউন্ট প্রয়োজন।");
     }
     const order = orderSnap.data();
+    assertFoodOrderWithinServiceDistance(order);
     if (order.assignedRiderId !== uid) throw new HttpsError("permission-denied", "এই ডেলিভারি আপনার নামে বরাদ্দ নয়।");
 
     if (order.riderAcceptedAt || feeSnap.exists) {
@@ -1794,6 +1829,30 @@ exports.placeFoodOrder = onCall(async (request) => {
 
   const customerRef = db.collection("foodCustomerProfiles").doc(uid);
   const merchantRef = db.collection("merchantProfiles").doc(merchantId);
+  const merchantBeforeOrder = await merchantRef.get();
+  if (!merchantBeforeOrder.exists || merchantBeforeOrder.data().role !== "merchant" ||
+      merchantBeforeOrder.data().status !== "approved") {
+    throw new HttpsError("failed-precondition", "এই Merchant বর্তমানে অর্ডার নিতে পারবেন না।");
+  }
+  const merchantGpsLat = Number(merchantBeforeOrder.data().providerGpsLat);
+  const merchantGpsLng = Number(merchantBeforeOrder.data().providerGpsLng);
+  if (!Number.isFinite(merchantGpsLat) || merchantGpsLat < -90 || merchantGpsLat > 90 ||
+      !Number.isFinite(merchantGpsLng) || merchantGpsLng < -180 || merchantGpsLng > 180) {
+    throw new HttpsError("failed-precondition", "Merchant-এর GPS পুনরায় যাচাই প্রয়োজন; Merchant Panel থেকে GPS যাচাই করুন।");
+  }
+  let foodRouteDistanceKm;
+  try {
+    foodRouteDistanceKm = await resolveRoadDistanceKm(
+      { lat: merchantGpsLat, lng: merchantGpsLng },
+      { lat: deliveryLat, lng: deliveryLng }
+    );
+  } catch (error) {
+    if (error?.code === "route-too-long") {
+      throw new HttpsError("failed-precondition", "Food Delivery রুট ২০০ কিলোমিটারের বেশি; অর্ডার নেওয়া যাবে না।");
+    }
+    throw new HttpsError("unavailable", "Food Delivery-এর রাস্তার দূরত্ব যাচাই করা যাচ্ছে না। পরে আবার চেষ্টা করুন।");
+  }
+
   const orderRef = db.collection("foodOrders").doc();
   let orderTotal = 0;
   let merchantName = "";
@@ -1813,6 +1872,10 @@ exports.placeFoodOrder = onCall(async (request) => {
     }
     if (!merchantSnap.exists || merchantSnap.data().role !== "merchant" || merchantSnap.data().status !== "approved") {
       throw new HttpsError("failed-precondition", "এই Merchant বর্তমানে অর্ডার নিতে পারবেন না।");
+    }
+    if (Number(merchantSnap.data().providerGpsLat) !== merchantGpsLat ||
+        Number(merchantSnap.data().providerGpsLng) !== merchantGpsLng) {
+      throw new HttpsError("aborted", "Merchant-এর GPS পরিবর্তিত হয়েছে; আবার অর্ডার দিন।");
     }
 
     const itemRefs = normalized.map(x => db.collection("foodMenuItems").doc(x.itemId));
@@ -1851,6 +1914,9 @@ exports.placeFoodOrder = onCall(async (request) => {
       deliveryAddress,
       deliveryLat,
       deliveryLng,
+      merchantLat: merchantGpsLat,
+      merchantLng: merchantGpsLng,
+      routeDistanceKm: foodRouteDistanceKm,
       countryCode: market.countryCode,
       serviceKey: market.serviceKey,
       // Food intake and its rider-delivery workflow are distinct scoped services.
