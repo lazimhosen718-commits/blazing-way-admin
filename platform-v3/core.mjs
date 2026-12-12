@@ -51,7 +51,7 @@ function pointInPolygon(point, polygon) {
 export function resolveVerifiedArea({ latitude, longitude, accuracyMeters, areas }) {
   if (![latitude, longitude, accuracyMeters].every(Number.isFinite) ||
       latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180 ||
-      accuracyMeters < 0 || accuracyMeters > 100) {
+      accuracyMeters < 0) {
     return { ok: false, reason: "invalid_or_low_confidence_location" };
   }
   if (!Array.isArray(areas)) return { ok: false, reason: "registry_unavailable" };
