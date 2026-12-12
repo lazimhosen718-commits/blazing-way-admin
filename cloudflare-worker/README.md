@@ -2,7 +2,21 @@
 
 This is a $0-tier candidate for authenticated road-distance checks. It does **not** create orders, write Firestore, assign riders, or authorize payments. Do not connect it to customer booking as a production trust boundary yet.
 
-## Why this is only a first step
+## GitHub-connected Cloudflare setup
+
+Use the existing repository `lazimhosen718-commits/blazing-way-admin` and branch `platform/v3-clean-foundation`.
+
+- Project / Worker name: `blazing-way-routing-gateway`
+- Root directory: `/`
+- Build command: leave blank
+- Deploy command: `npx wrangler deploy --config cloudflare-worker/wrangler.toml`
+- Preview command: leave blank unless Cloudflare requires a value
+- Keep the account on Workers Free. Do not add a payment method or upgrade.
+- Do not create or paste API tokens into repository files, build variables, or chat.
+
+After deployment, verify `GET /health` returns `mode: "routing-gateway-only"` and `dispatchEnabled: false`. The Worker URL and live deployment must be confirmed in the Cloudflare dashboard; a GitHub CI pass is not a deployment.
+
+## Security and functional boundary
 
 - Verifies Firebase ID tokens against Google's published Firebase Auth signing certificates and validates project, issuer, expiry, issued-at, auth-time, and UID claims.
 - Computes road distance from coordinates on the Worker; ignores any client-supplied distance.
@@ -15,19 +29,10 @@ This is a $0-tier candidate for authenticated road-distance checks. It does **no
 
 ## Free plan constraints
 
-Cloudflare's documented Workers Free allowance currently lists 100,000 requests/day and 10 ms CPU per invocation. Limits can change. The Worker has not been deployed, and no account or billing settings were changed.
-
-## Owner setup (only after reviewing)
-
-1. Create a Cloudflare account and confirm Workers Free is selected; do not add a payment method or upgrade.
-2. From this folder, install Wrangler locally and authenticate with your own Cloudflare account.
-3. Deploy with `npx wrangler deploy`.
-4. Set `FIREBASE_PROJECT_ID=blazing-way` and `ALLOWED_ORIGIN` to the exact customer-app origin in the Cloudflare Worker settings.
-5. Test `GET /health`, then authenticated `POST /v1/route-check`.
-6. Do not expose a live booking button based on this endpoint alone. A subsequent trusted Firestore transaction adapter is required.
-
-No Firebase service-account key, private key, or user credential belongs in this repository or browser code.
+Cloudflare Workers Free has usage limits that may change; check the current dashboard limits before relying on capacity. The Worker is not deployed until its deployment is explicitly confirmed in Cloudflare.
 
 ## Validation
 
-The gateway has a Node.js test suite for the inclusive 200 km boundary, invalid coordinates, ignored client distance, and fail-closed routing errors. GitHub Actions runs syntax checks and these tests on subsequent changes.
+The Node.js test suite covers the inclusive 200 km boundary, invalid coordinates, ignored client distance, and fail-closed routing errors. GitHub Actions runs syntax checks and these tests. Passing tests do not deploy the Worker.
+
+No Firebase service-account key, private key, or user credential belongs in this repository or browser code. A trusted Firestore transaction/dispatch adapter is still required before any live booking can rely on this route check.
