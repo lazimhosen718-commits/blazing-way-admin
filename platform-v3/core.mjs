@@ -58,12 +58,15 @@ export function resolveVerifiedArea({ latitude, longitude, accuracyMeters, areas
   const match = areas.find((area) =>
     area?.status === "active" &&
     area?.boundaryStatus === "verified" &&
-    typeof area.countryId === "string" &&
-    typeof area.serviceId === "string" &&
-    typeof area.areaId === "string" &&
+    validateMarketTuple(area).ok &&
     Array.isArray(area.polygon) &&
     area.polygon.length >= 4 &&
-    area.polygon.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) &&
+    area.polygon.every((p) =>
+      Array.isArray(p) && p.length === 2 &&
+      Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
+      p[0] >= -180 && p[0] <= 180 &&
+      p[1] >= -90 && p[1] <= 90
+    ) &&
     pointInPolygon([longitude, latitude], area.polygon)
   );
   if (!match) return { ok: false, reason: "outside_verified_service_area" };
