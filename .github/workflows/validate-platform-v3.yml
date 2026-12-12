@@ -24,4 +24,16 @@ jobs:
         with:
           node-version: '20'
       - name: Run isolated V3 domain tests
-        run: node --test platform-v3/*.test.mjs
+        run: node --test platform-v3/core.test.mjs platform-v3/workflows.test.mjs
+
+  firestore-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install Firebase test dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run V3 Firestore rules adversarial emulator tests
+        run: npx firebase emulators:exec --only firestore --project blazing-way-v3-rules-test "node --test platform-v3/firestore-rules.test.mjs"
