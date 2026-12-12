@@ -478,6 +478,7 @@ exports.submitProviderApplication = onCall(async (request) => {
       role: providerType === "driver" ? "driver" : providerType,
       status: "pending",
       ...(providerType === "driver" ? { vehicleType, submittedAt: FieldValue.serverTimestamp() } : { createdAt: FieldValue.serverTimestamp() }),
+      ...(providerType === "merchant" ? { providerGpsLat: lat, providerGpsLng: lng } : {}),
       ...buildProviderMarketFields(market),
       marketMetadataResolvedAt: FieldValue.serverTimestamp(),
       applicationGpsAccuracyMeters: Math.round(accuracy)
@@ -554,6 +555,7 @@ exports.revalidateProviderMarket = onCall(async (request) => {
     }
     const trustedFields = {
       ...buildProviderMarketFields(market),
+      ...(selected.providerType === "merchant" ? { providerGpsLat: lat, providerGpsLng: lng } : {}),
       marketMetadataResolvedAt: FieldValue.serverTimestamp(),
       marketMetadataRevalidatedAt: FieldValue.serverTimestamp()
     };
@@ -1816,6 +1818,30 @@ exports.placeFoodOrder = onCall(async (request) => {
 
   const customerRef = db.collection("foodCustomerProfiles").doc(uid);
   const merchantRef = db.collection("merchantProfiles").doc(merchantId);
+  const merchantBeforeOrder = await merchantRef.get();
+  if (!merchantBeforeOrder.exists || merchantBeforeOrder.data().role !== "merchant" ||
+      merchantBeforeOrder.data().status !== "approved") {
+    throw new HttpsError("failed-precondition", "এই Merchant বর্তমানে অর্ডার নিতে পারবেন না।");
+  }
+  const merchantGpsLat = Number(merchantBeforeOrder.data().providerGpsLat);
+  const merchantGpsLng = Number(merchantBeforeOrder.data().providerGpsLng);
+  if (!Number.isFinite(merchantGpsLat) || merchantGpsLat < -90 || merchantGpsLat > 90 ||
+      !Number.isFinite(merchantGpsLng) || merchantGpsLng < -180 || merchantGpsLng > 180) {
+    throw new HttpsError("failed-precondition", "Merchant-এর GPS পুনরায় যাচাই প্রয়োজন; Merchant Panel থেকে GPS যাচাই করুন।");
+  }
+  let foodRouteDistanceKm;
+  try {
+    foodRouteDistanceKm = await resolveRoadDistanceKm(
+      { lat: merchantGpsLat, lng: merchantGpsLng },
+      { lat: deliveryLat, lng: deliveryLng }
+    );
+  } catch (error) {
+    if (error?.code === "route-too-long") {
+      throw new HttpsError("failed-precondition", "Food Delivery রুট ২০০ কিলোমিটারের বেশি; অর্ডার নেওয়া যাবে না।");
+    }
+    throw new HttpsError("unavailable", "Food Delivery-এর রাস্তার দূরত্ব যাচাই করা যাচ্ছে না। পরে আবার চেষ্টা করুন।");
+  }
+
   const orderRef = db.collection("foodOrders").doc();
   let orderTotal = 0;
   let merchantName = "";
@@ -1835,6 +1861,10 @@ exports.placeFoodOrder = onCall(async (request) => {
     }
     if (!merchantSnap.exists || merchantSnap.data().role !== "merchant" || merchantSnap.data().status !== "approved") {
       throw new HttpsError("failed-precondition", "এই Merchant বর্তমানে অর্ডার নিতে পারবেন না।");
+    }
+    if (Number(merchantSnap.data().providerGpsLat) !== merchantGpsLat ||
+        Number(merchantSnap.data().providerGpsLng) !== merchantGpsLng) {
+      throw new HttpsError("aborted", "Merchant-এর GPS পরিবর্তিত হয়েছে; আবার অর্ডার দিন।");
     }
 
     const itemRefs = normalized.map(x => db.collection("foodMenuItems").doc(x.itemId));
@@ -1873,6 +1903,9 @@ exports.placeFoodOrder = onCall(async (request) => {
       deliveryAddress,
       deliveryLat,
       deliveryLng,
+      merchantLat: merchantGpsLat,
+      merchantLng: merchantGpsLng,
+      routeDistanceKm: foodRouteDistanceKm,
       countryCode: market.countryCode,
       serviceKey: market.serviceKey,
       // Food intake and its rider-delivery workflow are distinct scoped services.
