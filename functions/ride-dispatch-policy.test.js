@@ -4,6 +4,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
+  MAX_SERVICE_TRIP_DISTANCE_KM,
+  isWithinMaxServiceDistanceKm,
   hasValidGpsCoordinates,
   rideDistanceKm
 } = require("./ride-dispatch-policy");
@@ -29,4 +31,14 @@ test("calculates GPS distance in kilometers", () => {
 test("refuses to calculate distance from missing or invalid GPS", () => {
   assert.throws(() => rideDistanceKm(null, 90, 23, 90), TypeError);
   assert.throws(() => rideDistanceKm(23, 181, 23, 90), TypeError);
+});
+
+test("global service trip distance hard limit is 200 km", () => {
+  assert.equal(MAX_SERVICE_TRIP_DISTANCE_KM, 200);
+  assert.equal(isWithinMaxServiceDistanceKm(200), true);
+  assert.equal(isWithinMaxServiceDistanceKm(199.99), true);
+  assert.equal(isWithinMaxServiceDistanceKm(200.01), false);
+  assert.equal(isWithinMaxServiceDistanceKm(0), false);
+  assert.equal(isWithinMaxServiceDistanceKm(NaN), false);
+  assert.equal(isWithinMaxServiceDistanceKm(Infinity), false);
 });
