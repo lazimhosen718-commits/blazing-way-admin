@@ -935,9 +935,6 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
   const pickupLng = Number(input.pickupLng);
   const pickupAccuracy = Number(input.pickupAccuracy);
   const gpsCapturedAt = Number(input.gpsCapturedAt);
-  const deliveryLat = Number(input.deliveryLat);
-  const deliveryLng = Number(input.deliveryLng);
-  const routeDistanceKm = Number(input.routeDistanceKm);
   const notes = String(input.notes || "").trim();
   if (!["Medicine", "Grocery", "Emergency Essentials"].includes(serviceType)
       || items.length < 2 || items.length > 2000
@@ -947,9 +944,7 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
       || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180
       || !Number.isFinite(pickupAccuracy) || pickupAccuracy <= 0 || pickupAccuracy > 100
       || !Number.isFinite(gpsCapturedAt) || Date.now() - gpsCapturedAt > 120000 || gpsCapturedAt > Date.now() + 30000
-      || !hasValidGpsCoordinates(deliveryLat, deliveryLng)
-      || !Number.isFinite(routeDistanceKm) || routeDistanceKm <= 0 || routeDistanceKm > MAX_SERVICE_TRIP_DISTANCE_KM
-      || rideDistanceKm(pickupLat, pickupLng, deliveryLat, deliveryLng) > MAX_SERVICE_TRIP_DISTANCE_KM) {
+      ) {
     throw new HttpsError("invalid-argument", "GPS, পণ্যের বিবরণ, ঠিকানা ও সঠিক মোবাইল নম্বর দিন।");
   }
   const customerRef = db.collection("passengerProfiles").doc(uid);
@@ -969,9 +964,6 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
     pickupLng,
     pickupAccuracy,
     gpsCapturedAt,
-    deliveryLat,
-    deliveryLng,
-    routeDistanceKm,
     notes: notes.slice(0, 500),
     status: "pending",
     assignedRiderId: null,
