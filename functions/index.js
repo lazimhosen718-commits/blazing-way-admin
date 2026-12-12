@@ -203,6 +203,15 @@ function rideDistanceKm(aLat,aLng,bLat,bLng) {
   return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
+// Enforce the inclusive 200 km service-route limit again at every server dispatch boundary.
+function assertRideWithinServiceDistance(ride) {
+  const distanceKm = Number(ride?.routeDistanceKm ?? ride?.distanceKm);
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200) {
+    throw new HttpsError("failed-precondition", "Ride route distance must be greater than 0 and no more than 200 km.");
+  }
+  return distanceKm;
+}
+
 
 /**
  * Creates a Ride Booking with server-resolved market metadata.
@@ -652,6 +661,7 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
 
   for (const rideDoc of pendingSnap.docs) {
     const ride = rideDoc.data();
+    try { assertRideWithinServiceDistance(ride); } catch (_) { continue; }
     if (ride.driverId || !ride.dispatchStartedAt?.toMillis) continue;
 
     const settingsSnap = await db.collection("platformSettings").doc("rideOperations").get();
@@ -665,6 +675,7 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
       const fresh = await tx.get(rideRef);
       if (!fresh.exists) return false;
       const current = fresh.data();
+      try { assertRideWithinServiceDistance(current); } catch (_) { return false; }
       const controlSnap = await tx.get(db.collection("platformSettings").doc("globalOperations"));
       const serviceKey = current.vehicleType === "car" ? "car_ride" : "bike_ride";
       const decision = getPlatformServiceDecision(controlSnap.exists ? controlSnap.data() : {}, serviceKey);
@@ -761,6 +772,7 @@ exports.acceptRideOffer = onCall(async (request) => {
     ]);
     if (!rideSnap.exists || !offerSnap.exists || offerSnap.data().status !== "pending") throw new HttpsError("not-found", "Ride Offer আর পাওয়া যাচ্ছে না।");
     const ride = rideSnap.data();
+    assertRideWithinServiceDistance(ride);
     const serviceKey = ride.vehicleType === "car" ? "car_ride" : "bike_ride";
     const decision = getPlatformServiceDecision(controlSnap.exists ? controlSnap.data() : {}, serviceKey);
     if (!decision.allowed) throw new HttpsError("unavailable", "BLAZING-WAY-এ জরুরি বিরতি বা Service বন্ধ আছে। নতুন Ride গ্রহণ করা যাচ্ছে না।");
