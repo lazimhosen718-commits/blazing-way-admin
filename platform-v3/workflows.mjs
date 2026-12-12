@@ -81,3 +81,15 @@ export function validatePayoutTransition(request, nextStatus, actor, transferRef
   }
   return { ok: true, status: nextStatus };
 }
+/**
+ * Service route-distance gate. Exactly 200 km is allowed; only values above 200 km
+ * are rejected. This is a domain guard and must be called with a trusted route
+ * distance by the dispatch adapter (not a client-supplied distance).
+ */
+export function validateServiceDistance(distanceKm) {
+  if (!Number.isFinite(distanceKm) || distanceKm < 0) {
+    return { ok: false, reason: "invalid_route_distance" };
+  }
+  if (distanceKm > 200) return { ok: false, reason: "service_distance_exceeded" };
+  return { ok: true, maxDistanceKm: 200 };
+}
