@@ -303,6 +303,30 @@ test("Emergency customer can create a valid pending order with a passenger profi
   }));
 });
 
+test("Emergency order creation rejects route distances over 200 km and inaccurate GPS", async () => {
+  const uid = "emergency-distance-check";
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "passengerProfiles", uid), {
+      role: "passenger", fullName: "Test Customer"
+    });
+  });
+  const db = env.authenticatedContext(uid).firestore();
+  const base = {
+    customerId: uid, customerName: "Test Customer", customerPhone: "01712345678",
+    serviceType: "Medicine", items: "Medicine", deliveryAddress: "Dhaka",
+    pickupLat: 23.8103, pickupLng: 90.4125, pickupAccuracy: 8,
+    gpsCapturedAt: Date.now(), deliveryLat: 24.0, deliveryLng: 90.5,
+    routeDistanceKm: 12, notes: "", status: "pending", assignedRiderId: null,
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  };
+  await assertFails(setDoc(doc(db, "emergencyDeliveryOrders", "too-far"), {
+    ...base, routeDistanceKm: 200.1
+  }));
+  await assertFails(setDoc(doc(db, "emergencyDeliveryOrders", "inaccurate-gps"), {
+    ...base, pickupAccuracy: 100.1
+  }));
+});
+
 test("Emergency order creation is denied when the passenger profile is missing", async () => {
   const uid = "emergency-no-profile";
   const db = env.authenticatedContext(uid).firestore();
@@ -465,3 +489,24 @@ test("Emergency Rider cannot self-assign an unassigned order", async () => {
     createdAt: new Date(), assignedAt: new Date(), updatedAt: new Date()
   }));
 });
+
+test("Approved Merchant may save only accurate shop GPS", async () => {
+  const uid = "merchant-gps-owner";
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "merchantProfiles", uid), {
+      uid, businessName: "GPS Shop", ownerName: "Owner", email: "merchant@example.com",
+      phone: "01712345678", role: "merchant", status: "approved", createdAt: new Date()
+    });
+  });
+  const db = env.authenticatedContext(uid, { email: "merchant@example.com" }).firestore();
+  await assertSucceeds(updateDoc(doc(db, "merchantProfiles", uid), {
+    pickupLat: 23.8103, pickupLng: 90.4125, pickupAccuracy: 8, gpsCapturedAt: Date.now()
+  }));
+  await assertFails(updateDoc(doc(db, "merchantProfiles", uid), {
+    pickupAccuracy: 100.1
+  }));
+  await assertFails(updateDoc(doc(db, "merchantProfiles", uid), {
+    businessName: "Changed Shop"
+  }));
+});
+
