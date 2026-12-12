@@ -106,8 +106,8 @@ export default {
   async fetch(request, env) {
     const origin = request.headers.get("origin");
     const cors = corsHeaders(origin, env.ALLOWED_ORIGIN);
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (origin && !Object.keys(cors).length) return json({ error: "origin-not-allowed" }, 403);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, mode: "routing-gateway-only", dispatchEnabled: false }, 200, cors);
     if (url.pathname !== "/v1/route-check" || request.method !== "POST") return json({ error: "not-found" }, 404, cors);
