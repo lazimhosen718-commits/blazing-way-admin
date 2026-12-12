@@ -11,6 +11,8 @@ const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
+  MAX_SERVICE_TRIP_DISTANCE_KM,
+  isWithinMaxServiceDistanceKm,
   hasValidGpsCoordinates,
   rideDistanceKm
 } = require("./ride-dispatch-policy");
@@ -154,6 +156,10 @@ exports.dispatchRideRequest = onCall(async (request) => {
   const ride = rideSnap.data();
   if (ride.passengerId !== passengerId) throw new HttpsError("permission-denied", "এটি আপনার Ride নয়।");
   if (ride.status !== "pending" || ride.driverId) throw new HttpsError("failed-precondition", "Ride আর Dispatch করা যাবে না।");
+  const tripDistanceKm = Number(ride.routeDistanceKm ?? ride.distanceKm);
+  if (!isWithinMaxServiceDistanceKm(tripDistanceKm)) {
+    throw new HttpsError("failed-precondition", "Ride-এর দূরত্ব ২০০ কিলোমিটারের বেশি বা GPS Route Distance সঠিক নয়। ২০০ কিমির মধ্যে নতুন Route দিন।");
+  }
 
   if (!hasValidGpsCoordinates(ride.pickupLat, ride.pickupLng)) {
     throw new HttpsError("failed-precondition", "সঠিক Pickup GPS ছাড়া Ride Dispatch করা যাবে না। ফোনের Location চালু করে আবার চেষ্টা করুন।");
@@ -226,6 +232,15 @@ exports.escalateTimedOutRideRequests = onSchedule("every 1 minutes", async () =>
   for (const rideDoc of pendingSnap.docs) {
     const ride = rideDoc.data();
     if (ride.driverId || !ride.dispatchStartedAt?.toMillis) continue;
+    const tripDistanceKm = Number(ride.routeDistanceKm ?? ride.distanceKm);
+    if (!isWithinMaxServiceDistanceKm(tripDistanceKm)) {
+      await rideDoc.ref.update({
+        dispatchExhausted: true,
+        dispatchExhaustedAt: FieldValue.serverTimestamp(),
+        dispatchFailureReason: "trip_distance_over_200km_or_invalid"
+      });
+      continue;
+    }
 
     const settingsSnap = await db.collection("platformSettings").doc("rideOperations").get();
     const settings = settingsSnap.exists ? settingsSnap.data() : {};
