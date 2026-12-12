@@ -795,8 +795,8 @@ service cloud.firestore {
 
     match /emergencyDeliveryOrders/{orderId} {
       allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryLat','deliveryLng','routeDistanceKm','notes','status','assignedRiderId','createdAt','updatedAt'])
-        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryLat','deliveryLng','routeDistanceKm','notes','status','assignedRiderId','createdAt','updatedAt'])
+        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','notes','status','assignedRiderId','createdAt','updatedAt'])
+        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','notes','status','assignedRiderId','createdAt','updatedAt'])
         && request.resource.data.customerId == request.auth.uid
         && exists(/databases/$(database)/documents/passengerProfiles/$(request.auth.uid))
         && get(/databases/$(database)/documents/passengerProfiles/$(request.auth.uid)).data.role == 'passenger'
@@ -818,12 +818,6 @@ service cloud.firestore {
         && request.resource.data.pickupAccuracy is number
         && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy <= 100
         && request.resource.data.gpsCapturedAt is number
-        && request.resource.data.deliveryLat is number
-        && request.resource.data.deliveryLat >= -90 && request.resource.data.deliveryLat <= 90
-        && request.resource.data.deliveryLng is number
-        && request.resource.data.deliveryLng >= -180 && request.resource.data.deliveryLng <= 180
-        && request.resource.data.routeDistanceKm is number
-        && request.resource.data.routeDistanceKm > 0 && request.resource.data.routeDistanceKm <= 200
         && request.resource.data.notes is string
         && request.resource.data.notes.size() <= 500
         && request.resource.data.status == 'pending'
