@@ -34,6 +34,9 @@ test("GPS resolves only active verified polygons and returns no coordinates", ()
   assert.equal(resolveVerifiedArea({ latitude: 23.5, longitude: 90.5, accuracyMeters: 15, areas: [{ ...polygonArea, boundaryStatus: "draft" }] }).ok, false);
   assert.equal(resolveVerifiedArea({ latitude: 25, longitude: 95, accuracyMeters: 15, areas: [polygonArea] }).ok, false);
   assert.equal(resolveVerifiedArea({ latitude: 23.5, longitude: 90.5, accuracyMeters: 150, areas: [polygonArea] }).ok, false);
+  assert.equal(resolveVerifiedArea({ latitude: 23.5, longitude: 90.5, accuracyMeters: 15, areas: [{ ...polygonArea, polygon: [[190, 23], [191, 23], [191, 24], [190, 24]] }] }).ok, false);
+  assert.equal(resolveVerifiedArea({ latitude: 23.5, longitude: 90.5, accuracyMeters: 15, areas: [{ ...polygonArea, areaId: "x" }] }).ok, false);
+  assert.equal(resolveVerifiedArea({ latitude: 23.5, longitude: 90.5, accuracyMeters: 15, areas: [{ ...polygonArea, polygon: [[90, 23], [91, 23], [91, 95], [90, 24]] }] }).ok, false);
 });
 
 test("journal requires integer minor units, source, idempotency and balanced entries", () => {
