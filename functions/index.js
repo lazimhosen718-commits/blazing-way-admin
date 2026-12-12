@@ -792,10 +792,10 @@ exports.acceptRideOffer = onCall(async (request) => {
     ]);
     if (!rideSnap.exists || !offerSnap.exists || offerSnap.data().status !== "pending") throw new HttpsError("not-found", "Ride Offer আর পাওয়া যাচ্ছে না।");
     const ride = rideSnap.data();
-    assertRideWithinServiceDistance(ride);
     const serviceKey = ride.vehicleType === "car" ? "car_ride" : "bike_ride";
     const decision = getPlatformServiceDecision(controlSnap.exists ? controlSnap.data() : {}, serviceKey);
     if (!decision.allowed) throw new HttpsError("unavailable", "BLAZING-WAY-এ জরুরি বিরতি বা Service বন্ধ আছে। নতুন Ride গ্রহণ করা যাচ্ছে না।");
+    assertRideWithinServiceDistance(ride);
     if (ride.status !== "pending" || ride.driverId) throw new HttpsError("already-exists", "অন্য Driver ইতিমধ্যে Ride গ্রহণ করেছেন।");
     tx.update(rideRef, {
       driverId, driverName: driverSnap.data().fullName || "Driver",
