@@ -363,7 +363,7 @@ exports.updateDriverPresence = onCall(async (request) => {
     : profileSnap.data().vehicleType === "car" ? "car_ride" : "";
   if (!serviceKey || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
       !Number.isFinite(lng) || lng < -180 || lng > 180 ||
-      !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10000) {
+      !Number.isFinite(accuracy) || accuracy < 0) {
     throw new HttpsError("invalid-argument", "GPS Location বা Accuracy সঠিক নয়।");
   }
   await assertPlatformServiceEnabled(serviceKey);
@@ -427,9 +427,9 @@ exports.submitProviderApplication = onCall(async (request) => {
   if (!collectionName || !email ||
       !Number.isFinite(lat) || lat < -90 || lat > 90 ||
       !Number.isFinite(lng) || lng < -180 || lng > 180 ||
-      !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 5000 ||
+      !Number.isFinite(accuracy) || accuracy < 0 ||
       !/^01[3-9][0-9]{8}$/.test(phone)) {
-    throw new HttpsError("invalid-argument", "আবেদনের তথ্য বা GPS সঠিক নয়। Location Accuracy ৫ কিমির মধ্যে রাখুন।");
+    throw new HttpsError("invalid-argument", "আবেদনের তথ্য বা GPS সঠিক নয়।");
   }
   if (providerType === "driver" && !["bike", "car"].includes(vehicleType)) {
     throw new HttpsError("invalid-argument", "Bike অথবা Car নির্বাচন করুন।");
@@ -497,8 +497,8 @@ exports.revalidateProviderMarket = onCall(async (request) => {
   const accuracy = Number(request.data?.accuracy);
   if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
       !Number.isFinite(lng) || lng < -180 || lng > 180 ||
-      !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 5000) {
-    throw new HttpsError("invalid-argument", "GPS Location বা Accuracy সঠিক নয়। ৫ কিমির মধ্যে Accuracy দিন।");
+      !Number.isFinite(accuracy) || accuracy < 0) {
+    throw new HttpsError("invalid-argument", "GPS Location বা Accuracy সঠিক নয়।");
   }
 
   const candidates = [
