@@ -33,6 +33,6 @@ Cloudflare Workers Free has usage limits that may change; check the current dash
 
 ## Validation
 
-The Node.js test suite covers the inclusive 200 km boundary, invalid coordinates, ignored client distance, and fail-closed routing errors. GitHub Actions runs syntax checks and these tests. Passing tests do not deploy the Worker.
+The Node.js test suite covers the inclusive 200 km boundary, invalid coordinates, ignored client distance, fail-closed routing errors, bearer-token rejection, unknown paths, and CORS origin/preflight enforcement (including rejecting disallowed preflight origins). GitHub Actions runs syntax checks and these tests. The latest checked PR head passed the Cloudflare Worker, V3 clean foundation, Firestore Rules, and Cloud Functions workflows. Passing tests do not deploy the Worker.
 
 No Firebase service-account key, private key, or user credential belongs in this repository or browser code. A trusted Firestore transaction/dispatch adapter is still required before any live booking can rely on this route check.
