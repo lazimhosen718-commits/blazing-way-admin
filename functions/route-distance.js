@@ -21,7 +21,7 @@ async function resolveRoadDistanceKm(pickup, destination, fetchImpl = globalThis
     + Number(pickup.lng) + "," + Number(pickup.lat) + ";"
     + Number(destination.lng) + "," + Number(destination.lat)
     + "?overview=false&alternatives=false&steps=false";
-  const response = await fetchImpl(url, { headers: { accept: "application/json" } });
+  const response = await fetchImpl(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000) });
   if (!response || !response.ok) throw new Error("Road route service unavailable");
   const data = await response.json();
   const meters = Number(data?.routes?.[0]?.distance);
