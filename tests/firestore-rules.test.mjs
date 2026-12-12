@@ -937,3 +937,49 @@ test("Super Admin retains global Firestore read/write access even if a stale res
     balance: 125, updatedAt: serverTimestamp()
   }));
 });
+
+
+test("Customer can submit only a GPS-bounded unverified Emergency intake request", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  const request = {
+    customerId: "customer-1", category: "Medicine",
+    items: "Paracetamol 1 strip", phone: "+8801712345678", notes: "",
+    gpsLat: 23.75, gpsLng: 90.41, gpsAccuracyM: 25,
+    gpsCapturedAt: new Date(), locationVerification: "client_gps_unverified",
+    status: "received_unverified", createdAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(doc(db, "emergencyIntakeRequests", "intake-customer-1"), request));
+});
+
+test("Emergency intake rejects forged identity, bad GPS accuracy, stale GPS, and extra dispatch fields", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  const base = {
+    customerId: "customer-1", category: "Grocery", items: "Rice 2 kg",
+    phone: "+8801712345678", notes: "", gpsLat: 23.75, gpsLng: 90.41,
+    gpsAccuracyM: 20, gpsCapturedAt: new Date(),
+    locationVerification: "client_gps_unverified", status: "received_unverified",
+    createdAt: serverTimestamp()
+  };
+  await assertFails(setDoc(doc(db, "emergencyIntakeRequests", "forged-owner"), { ...base, customerId: "other-user" }));
+  await assertFails(setDoc(doc(db, "emergencyIntakeRequests", "bad-accuracy"), { ...base, gpsAccuracyM: 101 }));
+  await assertFails(setDoc(doc(db, "emergencyIntakeRequests", "bad-stale"), { ...base, gpsCapturedAt: new Date(Date.now() - 180000) }));
+  await assertFails(setDoc(doc(db, "emergencyIntakeRequests", "client-dispatch"), { ...base, assignedRiderId: "rider-1" }));
+});
+
+test("Emergency intake is private to its customer and Super Admin; riders cannot read or mutate it", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  await assertSucceeds(setDoc(doc(db, "emergencyIntakeRequests", "private-intake"), {
+    customerId: "customer-1", category: "Emergency Essentials",
+    items: "Torch", phone: "+8801712345678", notes: "",
+    gpsLat: 23.75, gpsLng: 90.41, gpsAccuracyM: 20,
+    gpsCapturedAt: new Date(), locationVerification: "client_gps_unverified",
+    status: "received_unverified", createdAt: serverTimestamp()
+  }));
+  const other = env.authenticatedContext("another-customer").firestore();
+  const rider = env.authenticatedContext("parcel-rider-1").firestore();
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertFails(getDoc(doc(other, "emergencyIntakeRequests", "private-intake")));
+  await assertFails(getDoc(doc(rider, "emergencyIntakeRequests", "private-intake")));
+  await assertSucceeds(getDoc(doc(superDb, "emergencyIntakeRequests", "private-intake")));
+  await assertFails(updateDoc(doc(db, "emergencyIntakeRequests", "private-intake"), { status: "assigned" }));
+});
