@@ -257,6 +257,9 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
   await assertSucceeds(setDoc(doc(db, "parcelOrders", "parcel-with-gps"), {
     ...parcelBase, pickupLat: 23.7806, pickupLng: 90.4070, pickupAccuracy: 8, gpsCapturedAt: Date.now(), deliveryLat: 23.8512, deliveryLng: 90.4087, routeDistanceKm: 9.4
   }));
+  await assertFails(setDoc(doc(db, "parcelOrders", "parcel-over-200km"), {
+    ...parcelBase, pickupLat: 23.7806, pickupLng: 90.4070, pickupAccuracy: 8, gpsCapturedAt: Date.now(), deliveryLat: 26.0, deliveryLng: 90.4087, routeDistanceKm: 200.1
+  }));
 
   const businessBase = {
     customerId: "gps-customer", businessName: "Example Shop", contactName: "Owner",
@@ -267,6 +270,9 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
   await assertFails(setDoc(doc(db, "businessDeliveryOrders", "business-no-gps"), businessBase));
   await assertSucceeds(setDoc(doc(db, "businessDeliveryOrders", "business-with-gps"), {
     ...businessBase, pickupLat: 23.7806, pickupLng: 90.4070, pickupAccuracy: 8, gpsCapturedAt: Date.now(), deliveryLat: 23.8512, deliveryLng: 90.4087, routeDistanceKm: 9.4
+  }));
+  await assertFails(setDoc(doc(db, "businessDeliveryOrders", "business-over-200km"), {
+    ...businessBase, pickupLat: 23.7806, pickupLng: 90.4070, pickupAccuracy: 8, gpsCapturedAt: Date.now(), deliveryLat: 26.0, deliveryLng: 90.4087, routeDistanceKm: 200.1
   }));
 });
 
