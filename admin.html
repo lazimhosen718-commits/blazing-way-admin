@@ -51,6 +51,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <input id="email" type="email" placeholder="Admin Email">
 <input id="password" type="password" placeholder="Password">
 <button id="loginBtn">Login</button>
+<button id="resetPasswordBtn" type="button">পাসওয়ার্ড ভুলে গেছেন? Reset Email পাঠান</button>
 <p id="message"></p>
 </div>
 
@@ -343,7 +344,7 @@ import {getFunctions,httpsCallable} from "https://www.gstatic.com/firebasejs/12.
 
 import {
  getAuth,onAuthStateChanged,signInWithEmailAndPassword,
- createUserWithEmailAndPassword,signOut
+ sendPasswordResetEmail,createUserWithEmailAndPassword,signOut
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 
 import {
@@ -562,6 +563,32 @@ $("loginBtn").onclick=async()=>{
  }finally{
   button.disabled=false;
   button.textContent=originalText;
+ }
+};
+
+// PASSWORD RECOVERY: send Firebase's official reset email; never change credentials or account data here.
+$("resetPasswordBtn").onclick=async()=>{
+ const button=$("resetPasswordBtn");
+ const email=$("email").value.trim();
+ $("message").textContent="";
+ if(!email){
+  $("message").textContent="প্রথমে Admin Email লিখুন, তারপর Reset Email পাঠান।";
+  $("email").focus();
+  return;
+ }
+ button.disabled=true;
+ button.textContent="Reset Email পাঠানো হচ্ছে...";
+ try{
+  await sendPasswordResetEmail(auth,email);
+  $("message").textContent="যদি এই Email-এ Firebase Admin account থাকে, তাহলে Password Reset Email পাঠানো হয়েছে। Inbox ও Spam folder দেখুন।";
+ }catch(error){
+  console.error("BLAZING-WAY password reset request failed:",error);
+  $("message").textContent=error.code==="auth/too-many-requests"
+   ?"অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"
+   :"Reset Email পাঠানো যায়নি ("+(error.code||"unknown")+"). Email ও Firebase Authentication Email/Password provider যাচাই করুন।";
+ }finally{
+  button.disabled=false;
+  button.textContent="পাসওয়ার্ড ভুলে গেছেন? Reset Email পাঠান";
  }
 };
 
