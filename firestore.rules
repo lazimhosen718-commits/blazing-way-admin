@@ -11,7 +11,7 @@ service cloud.firestore {
     }
 
     function isFreshGpsTimestamp(capturedAt) {
-      let nowMillis = request.time.seconds() * 1000 + request.time.nanos() / 1000000;
+      let nowMillis = request.time.toMillis();
       return capturedAt is number
         && capturedAt <= nowMillis
         && capturedAt >= nowMillis - 120000;
