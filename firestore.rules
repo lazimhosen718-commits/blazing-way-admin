@@ -705,7 +705,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
-      allow update: if (
+      allow update: if resource != null && (
           (isSuperAdmin() || isParcelAdmin())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
@@ -753,7 +753,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
-      allow update: if (
+      allow update: if resource != null && (
           (isSuperAdmin() || isParcelAdmin())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
@@ -835,7 +835,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid
             && isApprovedEmergencyRider(request.auth.uid));
       // Admin-only assignment for Spark-compatible Emergency Delivery.
-      allow update: if (
+      allow update: if resource != null && (
           (isSuperAdmin() || isParcelAdmin())
           && resource.data.status == 'pending'
           && resource.data.assignedRiderId == null
