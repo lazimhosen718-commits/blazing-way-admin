@@ -213,6 +213,14 @@ function assertRideWithinServiceDistance(ride) {
   return distanceKm;
 }
 
+function assertFoodOrderWithinServiceDistance(order) {
+  const distanceKm = Number(order?.routeDistanceKm);
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200) {
+    throw new HttpsError("failed-precondition", "Food Delivery route must be greater than 0 and no more than 200 km.");
+  }
+  return distanceKm;
+}
+
 
 /**
  * Creates a Ride Booking with server-resolved market metadata.
@@ -1576,6 +1584,7 @@ exports.assignFoodRider = onCall(async (request) => {
       throw new HttpsError("failed-precondition", "নির্বাচিত Food Rider অনুমোদিত নন।");
     }
     const order = orderSnap.data();
+    assertFoodOrderWithinServiceDistance(order);
     if (order.merchantId !== uid) throw new HttpsError("permission-denied", "এই অর্ডার আপনার Merchant অ্যাকাউন্টের নয়।");
     if (!order.merchantAcceptedAt || order.status !== "ready") {
       throw new HttpsError("failed-precondition", "অর্ডার ready হওয়ার পরই Rider বরাদ্দ করা যাবে।");
@@ -1629,6 +1638,7 @@ exports.acceptFoodDeliveryAssignment = onCall(async (request) => {
       throw new HttpsError("permission-denied", "অনুমোদিত Food Rider অ্যাকাউন্ট প্রয়োজন।");
     }
     const order = orderSnap.data();
+    assertFoodOrderWithinServiceDistance(order);
     if (order.assignedRiderId !== uid) throw new HttpsError("permission-denied", "এই ডেলিভারি আপনার নামে বরাদ্দ নয়।");
 
     if (order.riderAcceptedAt || feeSnap.exists) {
