@@ -16,6 +16,7 @@ const { resolveOrderMarketForPoint, isPresenceInRideMarket, getOrderAdminScopeDe
 const { resolveProviderMarket, buildProviderMarketFields } = require("./provider-market");
 const { buildMarketLedgerFields } = require("./market-ledger");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
+const { resolveRoadDistanceKm } = require("./route-distance");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
 
 initializeApp();
@@ -223,22 +224,31 @@ exports.createRideBooking = onCall(async (request) => {
   const pickup = String(p.pickup || "").trim();
   const destination = String(p.destination || "").trim();
   const vehicleType = String(p.vehicleType || "").trim().toLowerCase();
-  const distanceKm = Number(p.distanceKm);
   const estimatedFare = money(p.estimatedFare);
   const pickupLat = Number(p.pickupLat);
   const pickupLng = Number(p.pickupLng);
-  const destinationLat = p.destinationLat == null ? null : Number(p.destinationLat);
-  const destinationLng = p.destinationLng == null ? null : Number(p.destinationLng);
+  const destinationLat = Number(p.destinationLat);
+  const destinationLng = Number(p.destinationLng);
   const serviceKey = vehicleType === "bike" ? "bike_ride" : vehicleType === "car" ? "car_ride" : "";
   if (serviceKey) await assertPlatformServiceEnabled(serviceKey);
   if (pickup.length < 2 || pickup.length > 300 || destination.length < 2 || destination.length > 300 ||
-      !serviceKey || !Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200 ||
-      estimatedFare <= 0 || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90 ||
+      !serviceKey || estimatedFare <= 0 || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90 ||
       !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180 ||
-      ((destinationLat === null) !== (destinationLng === null)) ||
-      (destinationLat !== null && (!Number.isFinite(destinationLat) || destinationLat < -90 || destinationLat > 90 ||
-       !Number.isFinite(destinationLng) || destinationLng < -180 || destinationLng > 180))) {
+      !Number.isFinite(destinationLat) || destinationLat < -90 || destinationLat > 90 ||
+      !Number.isFinite(destinationLng) || destinationLng < -180 || destinationLng > 180) {
     throw new HttpsError("invalid-argument", "Ride-এর Pickup GPS, গন্তব্য, দূরত্ব ও ভাড়া সঠিকভাবে দিন।");
+  }
+  let distanceKm;
+  try {
+    distanceKm = await resolveRoadDistanceKm(
+      { lat: pickupLat, lng: pickupLng },
+      { lat: destinationLat, lng: destinationLng }
+    );
+  } catch (error) {
+    if (error?.code === "route-too-long") {
+      throw new HttpsError("failed-precondition", "রুটের দূরত্ব ২০০ কিলোমিটারের বেশি; এই Ride নেওয়া যাবে না।");
+    }
+    throw new HttpsError("unavailable", "রাস্তার রুট যাচাই করা যাচ্ছে না। পরে আবার চেষ্টা করুন।");
   }
   const ref = db.collection("rideBookings").doc();
   let market;
@@ -250,7 +260,7 @@ exports.createRideBooking = onCall(async (request) => {
     tx.create(ref, {
       passengerId: uid, pickup, destination, vehicleType, distanceKm,
       estimatedFare: money(estimatedFare), pickupLat, pickupLng,
-      ...(destinationLat !== null ? { destinationLat, destinationLng } : {}),
+      destinationLat, destinationLng,
       routeDistanceKm: distanceKm,
       countryCode: market.countryCode, serviceKey: market.serviceKey,
       serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
