@@ -749,13 +749,11 @@ service cloud.firestore {
     }
 
 
-    // Spark-compatible Emergency intake only. These records are unverified
-    // customer requests; they are NOT dispatchable orders and cannot be
-    // accepted by Riders. Trusted market resolution/assignment remains server-only.
+    // Spark-compatible Emergency intake only. These are unverified requests,
+    // not dispatchable orders. Rider assignment and payment remain unavailable.
     match /emergencyIntakeRequests/{requestId} {
       allow read: if isSuperAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid);
-
       allow create: if signedIn()
         && request.resource.data.keys().hasAll([
           'customerId', 'category', 'items', 'phone', 'notes',
@@ -773,20 +771,7 @@ service cloud.firestore {
         && request.resource.data.items.size() >= 2
         && request.resource.data.items.size() <= 1000
         && request.resource.data.phone is string
-        && request.resource.data.phone.matches('^\\+[1-9][0-9]{7,14}
-    // ---------------------------------------------------------
-    match /{document=**} {
-      allow read, write: if false;
-    }
-
-    // Global Super Admin visibility for every current and future collection.
-    // Writes still use each collection's validated rule or trusted callable.
-    match /{collection}/{document=**} {
-      allow read: if isSuperAdmin();
-    }
-  }
-}
-)
+        && request.resource.data.phone.matches('^\\+[1-9][0-9]{7,14}$')
         && request.resource.data.notes is string
         && request.resource.data.notes.size() <= 300
         && request.resource.data.gpsLat is number
@@ -804,7 +789,6 @@ service cloud.firestore {
         && request.resource.data.locationVerification == 'client_gps_unverified'
         && request.resource.data.status == 'received_unverified'
         && request.resource.data.createdAt == request.time;
-
       allow update, delete: if false;
     }
 
