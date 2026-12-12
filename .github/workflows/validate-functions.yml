@@ -2,13 +2,13 @@ name: Validate BLAZING-WAY Cloud Functions
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, security/market-scope-enforcement]
     paths:
       - 'functions/**'
       - 'firebase.json'
       - '.github/workflows/validate-functions.yml'
   push:
-    branches: [main, customer-app-v2.0, security/market-scope-enforcement]
+    branches: [main, customer-app-v2.0, security/market-scope-enforcement, platform/v3-clean-foundation]
     paths:
       - 'functions/**'
       - '.github/workflows/validate-functions.yml'
