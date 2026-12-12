@@ -1,0 +1,8 @@
+name = "blazing-way-routing-gateway"
+main = "src/index.js"
+compatibility_date = "2026-12-12"
+
+[vars]
+FIREBASE_PROJECT_ID = "blazing-way"
+ALLOWED_ORIGIN = "https://lazimhosen718-commits.github.io"
+ROUTING_BASE_URL = "https://router.project-osrm.org"
