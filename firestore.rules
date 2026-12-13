@@ -322,22 +322,8 @@ service cloud.firestore {
 
     // Public customer SOS, readable only by its owner and active Support Admins.
     match /publicSosRequests/{requestId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.customerPhone is string
-        && request.resource.data.customerPhone.size() >= 10
-        && request.resource.data.customerPhone.size() <= 16
-        && request.resource.data.pickupLat is number
-        && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number
-        && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.accuracy is number
-        && request.resource.data.accuracy >= 0
-        && request.resource.data.message == 'Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।'
-        && request.resource.data.status == 'open'
-        && request.resource.data.createdAt == request.time;
+      // Creation is callable-only: Admin SDK stamps trusted market scope after registry validation.
+      allow create: if false;
       allow read: if isSuperAdmin() || (signedIn() && resource.data.customerId == request.auth.uid) || (isSupportAdmin() && hasSupportMarketScope(resource.data));
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','handledBy','handledAt','resolvedBy','resolvedAt','cancelledAt','updatedAt'])
