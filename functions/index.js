@@ -1005,13 +1005,16 @@ exports.placeFoodOrder = onCall(async (request) => {
 
   const customerRef = db.collection("foodCustomerProfiles").doc(uid);
   const merchantRef = db.collection("merchantProfiles").doc(merchantId);
+  const registryRef = db.collection("platformConfig").doc("countryServiceRegistry");
   const orderRef = db.collection("foodOrders").doc();
   let orderTotal = 0;
   let merchantName = "";
   const lineItems = [];
 
   await db.runTransaction(async (tx) => {
-    const [customerSnap, merchantSnap] = await Promise.all([tx.get(customerRef), tx.get(merchantRef)]);
+    const [customerSnap, merchantSnap, registrySnap] = await Promise.all([
+      tx.get(customerRef), tx.get(merchantRef), tx.get(registryRef)
+    ]);
     if (!customerSnap.exists || customerSnap.data().role !== "food_customer") {
       throw new HttpsError("permission-denied", "Food Customer অ্যাকাউন্ট প্রয়োজন।");
     }
@@ -1041,6 +1044,13 @@ exports.placeFoodOrder = onCall(async (request) => {
       });
     }
     merchantName = String(merchantSnap.data().businessName);
+    if (!registrySnap.exists) {
+      throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়; এই এলাকায় Food Service চালু করা যায়নি।");
+    }
+    const market = resolveOrderMarketForPoint(registrySnap.data(), ["food"], deliveryLat, deliveryLng);
+    if (!market.allowed) {
+      throw new HttpsError("failed-precondition", "GPS অবস্থানে Food Service-এর সক্রিয় Country/Area পাওয়া যায়নি (" + market.reason + ")।");
+    }
 
     tx.create(orderRef, {
       customerId: uid,
@@ -1055,6 +1065,13 @@ exports.placeFoodOrder = onCall(async (request) => {
       deliveryAddress,
       deliveryLat,
       deliveryLng,
+      countryCode: market.countryCode,
+      serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId,
+      currencyCode: market.currencyCode,
+      marketMetadataVersion: 1,
+      marketMetadataSource: "server_registry",
+      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
       status: "pending",
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
