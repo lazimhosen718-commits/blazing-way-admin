@@ -308,7 +308,18 @@ service cloud.firestore {
           )
         );
 
-      allow update, delete: if false;
+      // Only the assigned, approved Ride driver may acknowledge an open SOS.
+      // Customer details, GPS coordinates, assignment and alert creation time stay immutable.
+      allow update: if signedIn()
+        && resource.data.assignedRiderId == request.auth.uid
+        && isApprovedDriver(request.auth.uid)
+        && resource.data.status == 'open'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','acknowledgedAt','updatedAt'])
+        && request.resource.data.status == 'acknowledged'
+        && request.resource.data.acknowledgedAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
     }
 
     match /driverPayments/{paymentId} {
