@@ -623,6 +623,18 @@ test("Support Admin reads only assigned global Ride and Food records across coun
     await assertSucceeds(getDoc(doc(scoped, "foodOrders", id)));
   }
   await assertFails(getDoc(doc(scoped, "foodOrders", "support-in-parcel-denied")));
+  const rideQuery = query(collection(scoped, "rideBookings"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("serviceKey", "in", ["bike_ride", "car_ride"]));
+  const rideResults = await assertSucceeds(getDocs(rideQuery));
+  assert.equal(rideResults.size, 2);
+  const foodQuery = query(collection(scoped, "foodOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("serviceKey", "in", ["food", "food_delivery"]));
+  const foodResults = await assertSucceeds(getDocs(foodQuery));
+  assert.equal(foodResults.size, 2);
 });
 
 test("Only the assigned approved Ride driver can acknowledge a private SOS", async () => {
