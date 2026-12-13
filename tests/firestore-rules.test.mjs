@@ -520,3 +520,42 @@ test("Assigned Ride driver cannot change SOS customer identity or GPS while ackn
     pickupLat: 0, customerPhone: "01999999999"
   }));
 });
+
+
+// SOS cancellation and resolution lifecycle authorization tests.
+test("Customer can cancel own SOS and another customer cannot", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideSosAlerts", "sos-cancel-test"), {
+      rideId: "sos-cancel-test", customerId: "sos-customer", assignedRiderId: "driver-1",
+      customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: new Date()
+    });
+  });
+  const owner = env.authenticatedContext("sos-customer").firestore();
+  const stranger = env.authenticatedContext("someone-else").firestore();
+  await assertSucceeds(updateDoc(doc(owner, "rideSosAlerts", "sos-cancel-test"), {
+    status: "cancelled", cancelledAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(stranger, "rideSosAlerts", "sos-cancel-test"), {
+    status: "cancelled", cancelledAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
+
+test("Only assigned approved driver can resolve an acknowledged SOS", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideSosAlerts", "sos-resolve-test"), {
+      rideId: "sos-resolve-test", customerId: "sos-customer", assignedRiderId: "driver-1",
+      customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "acknowledged", createdAt: new Date(),
+      acknowledgedAt: new Date(), updatedAt: new Date()
+    });
+  });
+  const assigned = env.authenticatedContext("driver-1").firestore();
+  const other = env.authenticatedContext("driver-2").firestore();
+  await assertSucceeds(updateDoc(doc(assigned, "rideSosAlerts", "sos-resolve-test"), {
+    status: "resolved", resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(other, "rideSosAlerts", "sos-resolve-test"), {
+    status: "resolved", resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
