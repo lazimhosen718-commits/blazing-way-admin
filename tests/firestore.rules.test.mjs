@@ -22,7 +22,7 @@ before(async () => {
     for (const [uid, role, status = "active"] of admins) {
       await setDoc(doc(db, "adminAccounts", uid), { uid, role, status });
     }
-    await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved" });
+    await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved", vehicleType: "bike" });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
     await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
     await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
@@ -513,6 +513,37 @@ test("Customer can send SOS only for their active assigned ride", async () => {
   await assertSucceeds(setDoc(doc(customerDb, "rideSosAlerts", "sos-active-ride"), {
     rideId: "sos-active-ride", customerId: "sos-customer", assignedRiderId: "driver-1",
     customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+    message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
+  }));
+});
+
+test("Customer SOS rejects an unapproved assigned ride driver", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideBookings", "sos-unapproved-ride"), {
+      passengerId: "sos-customer", driverId: "pending-driver", status: "accepted"
+    });
+    await setDoc(doc(context.firestore(), "driverApplications", "pending-driver"), {
+      status: "pending", vehicleType: "bike"
+    });
+  });
+  const customerDb = env.authenticatedContext("sos-customer").firestore();
+  await assertFails(setDoc(doc(customerDb, "rideSosAlerts", "sos-unapproved-ride"), {
+    rideId: "sos-unapproved-ride", customerId: "sos-customer", assignedRiderId: "pending-driver",
+    customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+    message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
+  }));
+});
+
+test("Customer SOS rejects invalid GPS coordinates", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideBookings", "sos-invalid-gps"), {
+      passengerId: "sos-customer", driverId: "driver-1", status: "accepted"
+    });
+  });
+  const customerDb = env.authenticatedContext("sos-customer").firestore();
+  await assertFails(setDoc(doc(customerDb, "rideSosAlerts", "sos-invalid-gps"), {
+    rideId: "sos-invalid-gps", customerId: "sos-customer", assignedRiderId: "driver-1",
+    customerPhone: "01712345678", pickupLat: 123, pickupLng: 90.4, accuracy: 10,
     message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
   }));
 });
