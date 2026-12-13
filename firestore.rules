@@ -48,7 +48,7 @@ service cloud.firestore {
         && record.serviceAreaId is string;
       // Guard field reads before evaluating scope expressions. Firestore may
       // evaluate list queries against legacy documents that lack market fields.
-      let globalSectorScope = metadataValid
+      let globalSectorScope = metadataValid && account.keys().hasAll(['supportSectorScope'])
         ? (account.supportSectorScope is map
           && account.supportSectorScope.scopeType == 'global_support_sectors'
           && account.supportSectorScope.countryCodes is list
@@ -69,7 +69,7 @@ service cloud.firestore {
             || (record.countryCode in account.supportSectorScope.serviceAreas
               && record.serviceAreaId in account.supportSectorScope.serviceAreas[record.countryCode])))
         : false;
-      let assignedAreaScope = metadataValid
+      let assignedAreaScope = metadataValid && account.keys().hasAll(['accessScope'])
         ? (account.accessScope is map
           && account.accessScope.countryCodes is list
           && account.accessScope.serviceKeys is list
