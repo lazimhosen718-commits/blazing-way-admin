@@ -35,25 +35,35 @@ service cloud.firestore {
     function hasSupportMarketScope(record) {
       let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
       let account = get(adminPath).data;
-      return signedIn()
-        && exists(adminPath)
-        && account.status == 'active'
-        && account.role == 'support'
-        && account.supportSectorScope is map
+      let metadataValid = record.marketMetadataVersion == 1
+        && record.marketMetadataSource == 'server_registry'
+        && record.countryCode is string
+        && record.serviceKey is string
+        && record.serviceAreaId is string;
+      let globalSectorScope = account.supportSectorScope is map
         && account.supportSectorScope.scopeType == 'global_support_sectors'
         && account.supportSectorScope.countryCodes is list
         && account.supportSectorScope.serviceKeys is list
         && account.supportSectorScope.serviceAreas is map
-        && record.marketMetadataVersion == 1
-        && record.marketMetadataSource == 'server_registry'
-        && record.countryCode is string
         && ('*' in account.supportSectorScope.countryCodes || record.countryCode in account.supportSectorScope.countryCodes)
-        && record.serviceKey is string
         && record.serviceKey in account.supportSectorScope.serviceKeys
-        && record.serviceAreaId is string
         && (('*' in account.supportSectorScope.serviceAreas && '*' in account.supportSectorScope.serviceAreas['*'])
           || (record.countryCode in account.supportSectorScope.serviceAreas
             && record.serviceAreaId in account.supportSectorScope.serviceAreas[record.countryCode]));
+      let assignedAreaScope = account.accessScope is map
+        && account.accessScope.countryCodes is list
+        && account.accessScope.serviceKeys is list
+        && account.accessScope.serviceAreas is map
+        && record.countryCode in account.accessScope.countryCodes
+        && record.serviceKey in account.accessScope.serviceKeys
+        && record.countryCode in account.accessScope.serviceAreas
+        && record.serviceAreaId in account.accessScope.serviceAreas[record.countryCode];
+      return signedIn()
+        && exists(adminPath)
+        && account.status == 'active'
+        && account.role == 'support'
+        && metadataValid
+        && (globalSectorScope || assignedAreaScope);
     }
     function isApprovedEmergencyRiderProfile(riderId) {
       return (
