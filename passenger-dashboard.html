@@ -569,7 +569,7 @@ document.getElementById("publicSosSendBtn").addEventListener("click",async()=>{
  button.disabled=true;status.textContent="GPS যাচাই করে SOS পাঠানো হচ্ছে...";
  try{
   const gps=await getFreshRequiredGps();
-  await addDoc(collection(db,"publicSosRequests"),{customerId:auth.currentUser.uid,customerPhone:phone,pickupLat:gps.lat,pickupLng:gps.lng,accuracy:Number(gps.accuracy||0),message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:serverTimestamp()});
+  const createSos=httpsCallable(functions,"createPublicSosRequest");await createSos({customerPhone:phone,pickupLat:gps.lat,pickupLng:gps.lng,accuracy:Number(gps.accuracy||0)});
   status.textContent="Public SOS পাঠানো হয়েছে। Support Team-এর Response অপেক্ষা করুন।";
  }catch(e){status.textContent="SOS পাঠানো যায়নি: "+(e.code||e.message); }
  finally{button.disabled=false;}
