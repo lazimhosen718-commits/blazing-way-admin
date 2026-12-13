@@ -479,3 +479,44 @@ test("Emergency Rider cannot self-assign an unassigned order", async () => {
     createdAt: new Date(), assignedAt: new Date(), updatedAt: new Date()
   }));
 });
+
+
+// Ride SOS privacy and response-state regression tests.
+test("Only the assigned approved Ride driver can acknowledge a private SOS", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "driverApplications", "driver-2"), { status: "approved", vehicleType: "bike" });
+    await setDoc(doc(db, "rideSosAlerts", "sos-response-test"), {
+      rideId: "sos-response-test", customerId: "sos-customer", assignedRiderId: "driver-1",
+      customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: new Date()
+    });
+  });
+  const assigned = env.authenticatedContext("driver-1").firestore();
+  const other = env.authenticatedContext("driver-2").firestore();
+  const customer = env.authenticatedContext("sos-customer").firestore();
+  await assertSucceeds(updateDoc(doc(assigned, "rideSosAlerts", "sos-response-test"), {
+    status: "acknowledged", acknowledgedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(other, "rideSosAlerts", "sos-response-test"), {
+    status: "acknowledged", acknowledgedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(customer, "rideSosAlerts", "sos-response-test"), {
+    status: "acknowledged", acknowledgedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
+
+test("Assigned Ride driver cannot change SOS customer identity or GPS while acknowledging", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideSosAlerts", "sos-immutable-test"), {
+      rideId: "sos-immutable-test", customerId: "sos-customer", assignedRiderId: "driver-1",
+      customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: new Date()
+    });
+  });
+  const assigned = env.authenticatedContext("driver-1").firestore();
+  await assertFails(updateDoc(doc(assigned, "rideSosAlerts", "sos-immutable-test"), {
+    status: "acknowledged", acknowledgedAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    pickupLat: 0, customerPhone: "01999999999"
+  }));
+});
