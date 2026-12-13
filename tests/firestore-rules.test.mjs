@@ -534,6 +534,36 @@ test("Only Support Admin can acknowledge and only the assigned handler can resol
  await assertSucceeds(updateDoc(doc(dbByRole.support,"publicSosRequests","public-sos-2"),{status:"resolved",resolvedBy:"support-user",resolvedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
 });
 // Ride SOS privacy and response-state regression tests.
+test("Support Admin global sector assignment spans countries but only assigned sectors", async () => {
+  const uid = "support-global-sectors";
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "adminAccounts", uid), {
+      uid, role: "support", status: "active",
+      supportSectorScope: {
+        scopeType: "global_support_sectors",
+        countryCodes: ["*"],
+        serviceKeys: ["bike_ride", "food"],
+        serviceAreas: { "*": ["*"] }
+      }
+    });
+    for (const [id, countryCode, serviceKey, serviceAreaId] of [
+      ["global-bd-bike", "BD", "bike_ride", "dhaka-north"],
+      ["global-us-food", "US", "food", "new-york"],
+      ["global-us-parcel", "US", "parcel", "new-york"]
+    ]) {
+      await setDoc(doc(db, "publicSosRequests", id), {
+        customerId: "customer-" + id, status: "open", marketMetadataVersion: 1,
+        marketMetadataSource: "server_registry", countryCode, serviceKey, serviceAreaId
+      });
+    }
+  });
+  const scoped = env.authenticatedContext(uid).firestore();
+  await assertSucceeds(getDoc(doc(scoped, "publicSosRequests", "global-bd-bike")));
+  await assertSucceeds(getDoc(doc(scoped, "publicSosRequests", "global-us-food")));
+  await assertFails(getDoc(doc(scoped, "publicSosRequests", "global-us-parcel")));
+});
+
 test("Only the assigned approved Ride driver can acknowledge a private SOS", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
