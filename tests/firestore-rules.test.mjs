@@ -637,6 +637,36 @@ test("Support Admin reads only assigned global Ride and Food records across coun
   assert.equal(foodResults.size, 2);
 });
 
+test("Customer-created SOS cannot forge trusted market metadata or become Support-readable", async () => {
+  const supportUid = "support-sos-deny";
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "adminAccounts", supportUid), {
+      uid: supportUid, role: "support", status: "active",
+      supportSectorScope: {
+        scopeType: "global_support_sectors",
+        countryCodes: ["*"],
+        serviceKeys: ["customer_support"],
+        serviceAreas: { "*": ["*"] }
+      }
+    });
+  });
+  const customer = env.authenticatedContext("sos-customer-forged").firestore();
+  const validSos = {
+    customerId: "sos-customer-forged", customerPhone: "01712345678",
+    pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+    message: "Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",
+    status: "open", createdAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(doc(customer, "publicSosRequests", "support-sos-no-market"), validSos));
+  const support = env.authenticatedContext(supportUid).firestore();
+  await assertFails(getDoc(doc(support, "publicSosRequests", "support-sos-no-market")));
+  await assertFails(setDoc(doc(customer, "publicSosRequests", "support-sos-forged-market"), {
+    ...validSos, countryCode: "BD", serviceKey: "customer_support",
+    serviceAreaId: "dhaka-north", marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry"
+  }));
+});
+
 test("Only the assigned approved Ride driver can acknowledge a private SOS", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
