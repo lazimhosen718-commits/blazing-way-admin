@@ -470,6 +470,8 @@ const myBookings=document.getElementById("myBookings");
 
 let passengerReady=false;
 let unsubscribeBookings=null;
+const rideSosStatusUnsubscribers=new Map();
+function stopRideSosStatusListeners(){for(const stop of rideSosStatusUnsubscribers.values()){try{stop();}catch(_){}}rideSosStatusUnsubscribers.clear();}
 let currentGps=null;
 let gpsRequested=false;
 let currentRoute=null;
@@ -866,7 +868,8 @@ function loadMyBookings(uid){
   bookingsQuery,
   (snapshot)=>{
 
-   myBookings.innerHTML="";
+   stopRideSosStatusListeners();
+    myBookings.innerHTML="";
 
    if(snapshot.empty){
     myBookings.textContent="আপনার কোনো Ride Booking নেই।";
@@ -959,11 +962,13 @@ function loadMyBookings(uid){
         const cancelButton=document.createElement("button");cancelButton.type="button";cancelButton.textContent="SOS বাতিল করুন";cancelButton.style.background="#64748b";cancelButton.hidden=true;
         cancelButton.onclick=async()=>{if(!confirm("আপনি কি SOS বাতিল করতে চান?"))return;cancelButton.disabled=true;try{await updateDoc(sosRef,{status:"cancelled",cancelledAt:serverTimestamp(),updatedAt:serverTimestamp()});sosNote.textContent="আপনার SOS বাতিল হয়েছে।";}catch(error){cancelButton.disabled=false;sosNote.textContent="SOS বাতিল হয়নি: "+(error.message||error.code);}};
         sosBox.appendChild(cancelButton);
-        const stopStatus=onSnapshot(sosRef,snap=>{if(!snap.exists())return;const state=snap.data().status;
+        const previousStop=rideSosStatusUnsubscribers.get(booking.id);if(previousStop)previousStop();
+         const stopStatus=onSnapshot(sosRef,snap=>{if(!snap.exists())return;const state=snap.data().status;
           const labels={open:"SOS পাঠানো হয়েছে — Rider-এর Response অপেক্ষমাণ।",acknowledged:"Rider SOS গ্রহণ করেছেন এবং সাহায্য করছেন।",resolved:"Rider SOS সহায়তা সম্পন্ন করেছেন।",cancelled:"আপনার SOS বাতিল হয়েছে।"};
           sosNote.textContent=labels[state]||"SOS Status: "+state;cancelButton.hidden=!["open","acknowledged"].includes(state);cancelButton.disabled=state==="cancelled"||state==="resolved";
         },error=>{sosNote.textContent="SOS Status পাওয়া যাচ্ছে না: "+(error.message||error.code);});
-        sosBox.dataset.sosListener=booking.id;
+        rideSosStatusUnsubscribers.set(booking.id,stopStatus);
+         sosBox.dataset.sosListener=booking.id;
        }catch(error){sosNote.textContent=error.code==="permission-denied"?"SOS পাঠানো যায়নি। GPS/অ্যাকাউন্ট অনুমতি পরীক্ষা করুন।":(error.message||"SOS পাঠানো যায়নি। আবার চেষ্টা করুন।");sosButton.disabled=false;}
       };
       sosBox.append(sosButton,sosNote);item.appendChild(sosBox);
@@ -1192,6 +1197,7 @@ document.getElementById("logoutBtn")
   await signOut(auth);
   window.location.replace("passenger-login.html");
  }catch(error){
+ stopRideSosStatusListeners();
   alert("Logout করা যায়নি। আবার চেষ্টা করুন।");
  }
 
