@@ -617,6 +617,28 @@ function loadAdminAccounts(){
     };
     card.appendChild(scopeButton);
    }
+   if(currentIsSuperAdmin && d.role==="support" && d.status!=="disabled"){
+    const sectorButton=document.createElement("button");
+    sectorButton.textContent="Support Sector Access নির্ধারণ";
+    sectorButton.onclick=async()=>{
+     const choices=["bike_ride","car_ride","food","food_delivery","parcel","business_delivery","emergency_medicine","emergency_grocery","emergency_products","customer_support"];
+     const current=(d.supportSectorScope?.serviceKeys||[]).join(",");
+     const answer=prompt("সব দেশের জন্য অনুমোদিত Sector Key কমা দিয়ে লিখুন।\nসব Sector দিতে লিখুন: ALL\nবিকল্প: "+choices.join(", "),current||"ALL");
+     if(answer===null)return;
+     const keys=answer.trim().toUpperCase()==="ALL"?choices:answer.split(",").map(x=>x.trim()).filter(Boolean);
+     if(!keys.length)return;
+     sectorButton.disabled=true;
+     try{
+      const result=await httpsCallable(functions,"setSupportAdminSectorScope")({uid:item.id,serviceKeys:keys});
+      alert("Support Admin-এর Global Sector Access সংরক্ষিত হয়েছে: "+result.data.serviceKeys.join(", "));
+     }catch(e){alert("Sector Permission পরিবর্তন হয়নি: "+(e.message||e.code));}
+     finally{sectorButton.disabled=false;}
+    };
+    card.appendChild(sectorButton);
+    const assigned=document.createElement("p");assigned.className="small";
+    assigned.textContent="অনুমোদিত Sector (সব দেশ): "+((d.supportSectorScope?.serviceKeys||[]).join(", ")||"এখনো নির্ধারণ হয়নি");
+    card.appendChild(assigned);
+   }
    if(d.status!=="disabled"){
     const roleSelect=document.createElement("select");
     ["ride","food","food_rider","parcel","support","system"].forEach(role=>{
