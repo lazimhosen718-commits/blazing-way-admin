@@ -534,7 +534,7 @@ test("Only Support Admin can acknowledge and only the assigned handler can resol
  await assertSucceeds(updateDoc(doc(dbByRole.support,"publicSosRequests","public-sos-2"),{status:"resolved",resolvedBy:"support-user",resolvedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
 });
 // Ride SOS privacy and response-state regression tests.
-test("Support Admin global sector assignment spans countries but only assigned sectors", async () => {
+test("Global Support sectors grant Ride, Food and SOS across countries, but deny unassigned sectors", async () => {
   const uid = "support-global-sectors";
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
@@ -543,13 +543,16 @@ test("Support Admin global sector assignment spans countries but only assigned s
       supportSectorScope: {
         scopeType: "global_support_sectors",
         countryCodes: ["*"],
-        serviceKeys: ["bike_ride", "food"],
+        serviceKeys: ["bike_ride", "car_ride", "food", "food_delivery", "customer_support"],
         serviceAreas: { "*": ["*"] }
       }
     });
     for (const [id, countryCode, serviceKey, serviceAreaId] of [
-      ["global-bd-bike", "BD", "bike_ride", "dhaka-north"],
-      ["global-us-food", "US", "food", "new-york"],
+      ["global-bd-bike-ride", "BD", "bike_ride", "dhaka-north"],
+      ["global-us-car-ride", "US", "car_ride", "new-york"],
+      ["global-jp-food", "JP", "food", "tokyo"],
+      ["global-au-food-delivery", "AU", "food_delivery", "sydney"],
+      ["global-ca-sos", "CA", "customer_support", "toronto"],
       ["global-us-parcel", "US", "parcel", "new-york"]
     ]) {
       await setDoc(doc(db, "publicSosRequests", id), {
@@ -559,11 +562,11 @@ test("Support Admin global sector assignment spans countries but only assigned s
     }
   });
   const scoped = env.authenticatedContext(uid).firestore();
-  await assertSucceeds(getDoc(doc(scoped, "publicSosRequests", "global-bd-bike")));
-  await assertSucceeds(getDoc(doc(scoped, "publicSosRequests", "global-us-food")));
+  for (const id of ["global-bd-bike-ride","global-us-car-ride","global-jp-food","global-au-food-delivery","global-ca-sos"]) {
+    await assertSucceeds(getDoc(doc(scoped, "publicSosRequests", id)));
+  }
   await assertFails(getDoc(doc(scoped, "publicSosRequests", "global-us-parcel")));
 });
-
 test("Only the assigned approved Ride driver can acknowledge a private SOS", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
