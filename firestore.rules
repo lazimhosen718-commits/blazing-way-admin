@@ -35,7 +35,13 @@ service cloud.firestore {
     function hasSupportMarketScope(record) {
       let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
       let account = get(adminPath).data;
-      let metadataValid = record.marketMetadataVersion == 1
+      // Guard field access because collection queries may encounter legacy documents
+      // without market metadata. Missing fields must deny safely, not error the whole query.
+      let metadataValid = record.keys().hasAll([
+        'marketMetadataVersion', 'marketMetadataSource',
+        'countryCode', 'serviceKey', 'serviceAreaId'
+      ])
+        && record.marketMetadataVersion == 1
         && record.marketMetadataSource == 'server_registry'
         && record.countryCode is string
         && record.serviceKey is string
