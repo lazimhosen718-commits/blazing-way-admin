@@ -481,6 +481,30 @@ test("Emergency Rider cannot self-assign an unassigned order", async () => {
 });
 
 
+// Public SOS security coverage.
+test("Public SOS is private to its customer and active Support Admins", async () => {
+ const customer=env.authenticatedContext("public-sos-customer").firestore();
+ await assertSucceeds(setDoc(doc(customer,"publicSosRequests","public-sos-1"),{customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,accuracy:250,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:serverTimestamp()}));
+ await assertSucceeds(getDoc(doc(dbByRole.support,"publicSosRequests","public-sos-1")));
+ await assertFails(getDoc(doc(dbByRole.ride,"publicSosRequests","public-sos-1")));
+ const stranger=env.authenticatedContext("public-sos-stranger").firestore();
+ await assertFails(getDoc(doc(stranger,"publicSosRequests","public-sos-1")));
+});
+test("Public SOS rejects spoofed identity, invalid GPS and client-forged resolution", async () => {
+ const customer=env.authenticatedContext("public-sos-customer").firestore();
+ const base={customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,accuracy:5,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:serverTimestamp()};
+ await assertFails(setDoc(doc(customer,"publicSosRequests","spoof"),{...base,customerId:"other"}));
+ await assertFails(setDoc(doc(customer,"publicSosRequests","bad-gps"),{...base,pickupLat:999}));
+ await assertFails(setDoc(doc(customer,"publicSosRequests","fake-resolve"),{...base,status:"resolved"}));
+});
+test("Only Support Admin can acknowledge and only the assigned handler can resolve Public SOS", async () => {
+ await env.withSecurityRulesDisabled(async context=>{await setDoc(doc(context.firestore(),"publicSosRequests","public-sos-2"),{customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,accuracy:5,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:new Date()});});
+ await assertSucceeds(updateDoc(doc(dbByRole.support,"publicSosRequests","public-sos-2"),{status:"acknowledged",handledBy:"support-user",handledAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+ const another=env.authenticatedContext("support-user-2").firestore();
+ await env.withSecurityRulesDisabled(async context=>{await setDoc(doc(context.firestore(),"adminAccounts","support-user-2"),{uid:"support-user-2",role:"support",status:"active"});});
+ await assertFails(updateDoc(doc(another,"publicSosRequests","public-sos-2"),{status:"resolved",resolvedBy:"support-user-2",resolvedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+ await assertSucceeds(updateDoc(doc(dbByRole.support,"publicSosRequests","public-sos-2"),{status:"resolved",resolvedBy:"support-user",resolvedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+});
 // Ride SOS privacy and response-state regression tests.
 test("Only the assigned approved Ride driver can acknowledge a private SOS", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
