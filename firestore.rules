@@ -291,6 +291,9 @@ service cloud.firestore {
         && request.resource.data.message == 'Customer জরুরি সাহায্য চেয়েছেন।'
         && request.resource.data.status == 'open'
         && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId))
+        && get(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId)).data.status == 'approved'
+        && get(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId)).data.vehicleType in ['bike','car']
         && exists(/databases/$(database)/documents/rideBookings/$(rideId))
         && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.passengerId == request.auth.uid
         && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.driverId == request.resource.data.assignedRiderId
