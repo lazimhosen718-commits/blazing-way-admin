@@ -97,6 +97,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
 </div>
 
+<div class="card" id="publicSosInboxCard" style="display:none">
+ <h2>🆘 Public SOS — Support Team</h2>
+ <p class="small">শুধু সক্রিয় Support Admin এবং Super Admin এই Inbox দেখতে পারবেন। SOS গ্রহণ করলে Customer Status আপডেট হবে।</p>
+ <div id="publicSosInbox">SOS লোড হচ্ছে...</div>
+</div>
+
 <div class="card" id="customerSupportInboxCard" style="display:none">
  <h2>📩 Customer Support Inbox</h2>
  <div id="adminCustomerMessages">বার্তা লোড হচ্ছে...</div>
@@ -753,9 +759,10 @@ onAuthStateChanged(auth,async user=>{
     $("customerCommunicationAdmin").style.display="block";
     loadCustomerCommunicationAdmin();
     loadCustomerSupportInbox();
+    loadPublicSosInbox();
    }else{
     $("customerCommunicationAdmin").style.display="none";
-    if(currentAdminRoles.includes("support")) loadCustomerSupportInbox();
+    if(currentAdminRoles.includes("support")) { loadCustomerSupportInbox(); loadPublicSosInbox(); }
    }
   }else{
    await signOut(auth);
@@ -851,6 +858,7 @@ function loadParcelRiderApplications(){
 
 let stopAdminOffers=null;
 let stopCustomerMessages=null;
+let stopPublicSosRequests=null;
 function loadCustomerCommunicationAdmin(){
  if(stopAdminOffers)stopAdminOffers();
  if(stopCustomerMessages)stopCustomerMessages();
@@ -867,6 +875,33 @@ function loadCustomerCommunicationAdmin(){
    row.append(title,detail,state,toggle);box.appendChild(row);
   });
  },e=>{$("adminOffersList").textContent="Offers Rules পরীক্ষা করুন: "+e.code;});
+}
+function loadPublicSosInbox(){
+ if(stopPublicSosRequests)stopPublicSosRequests();
+ const box=$("publicSosInbox");
+ stopPublicSosRequests=onSnapshot(collection(db,"publicSosRequests"),snap=>{
+  box.replaceChildren();
+  const docs=snap.docs.slice().sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
+  if(!docs.length){box.textContent="এখনো কোনো Public SOS আসেনি।";return;}
+  docs.forEach(d=>{
+   const x=d.data(),row=document.createElement("div");row.className="application";
+   const title=document.createElement("strong");title.textContent="🆘 "+(x.status||"open").toUpperCase()+" • "+d.id;row.append(title);
+   const who=document.createElement("p");who.textContent="Customer UID: "+x.customerId+" | ফোন: "+x.customerPhone;row.append(who);
+   const gps=document.createElement("a");gps.href="https://www.google.com/maps?q="+encodeURIComponent(x.pickupLat+","+x.pickupLng);gps.target="_blank";gps.rel="noopener noreferrer";gps.textContent="📍 Customer GPS Map খুলুন";row.append(gps);
+   const time=document.createElement("p");time.className="small";time.textContent=x.createdAt?.toDate?x.createdAt.toDate().toLocaleString("bn-BD"):"";row.append(time);
+   const state=document.createElement("p");state.textContent=({open:"নতুন — গ্রহণের অপেক্ষায়",acknowledged:"Support সহায়তা চলছে",resolved:"সহায়তা সম্পন্ন",cancelled:"Customer বাতিল করেছেন"})[x.status]||x.status;row.append(state);
+   if(x.status==="open"){
+    const accept=document.createElement("button");accept.className="approveBtn";accept.textContent="SOS গ্রহণ করুন";
+    accept.onclick=async()=>{accept.disabled=true;try{await updateDoc(doc(db,"publicSosRequests",d.id),{status:"acknowledged",handledBy:auth.currentUser.uid,handledAt:serverTimestamp(),updatedAt:serverTimestamp()});}catch(e){accept.disabled=false;alert("SOS গ্রহণ হয়নি: "+(e.code||e.message));}};
+    row.append(accept);
+   }else if(x.status==="acknowledged"&&x.handledBy===auth.currentUser.uid){
+    const done=document.createElement("button");done.className="approveBtn";done.textContent="সহায়তা সম্পন্ন করুন";
+    done.onclick=async()=>{done.disabled=true;try{await updateDoc(doc(db,"publicSosRequests",d.id),{status:"resolved",resolvedBy:auth.currentUser.uid,resolvedAt:serverTimestamp(),updatedAt:serverTimestamp()});}catch(e){done.disabled=false;alert("Status update হয়নি: "+(e.code||e.message));}};
+    row.append(done);
+   }
+   box.append(row);
+  });
+ },e=>{box.textContent="Public SOS Inbox load হয়নি: "+(e.code||e.message);});
 }
 function loadCustomerSupportInbox(){
  if(stopCustomerMessages)stopCustomerMessages();
