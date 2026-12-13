@@ -66,7 +66,7 @@ service cloud.firestore {
             || (record.serviceKey == 'customer_support' && 'customer_support' in account.supportSectorScope.serviceKeys)
           )
           && (account.supportSectorScope.serviceAreas.get('*', []).hasAny(['*'])
-            || account.supportSectorScope.serviceAreas.get(record.countryCode, []).hasAny([record.serviceAreaId]))
+            || account.supportSectorScope.serviceAreas.get(record.countryCode, []).hasAny([record.serviceAreaId])))
         : false;
       let assignedAreaScope = metadataValid && account.keys().hasAll(['accessScope'])
         ? (account.accessScope is map
