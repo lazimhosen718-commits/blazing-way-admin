@@ -931,6 +931,55 @@ exports.saveFoodMenuItem = onCall(async (request) => {
  * Prices and merchant ownership are read from Firestore in the transaction.
  * The order is pending; no service charge is marked as paid here.
  */
+/** Customer creates a Public SOS with market scope resolved only by the server registry. */
+exports.createPublicSosRequest = onCall(async (request) => {
+  const uid = requireUser(request);
+  const input = request.data || {};
+  const customerPhone = String(input.customerPhone || "").trim();
+  const pickupLat = Number(input.pickupLat);
+  const pickupLng = Number(input.pickupLng);
+  const accuracy = Number(input.accuracy);
+  if (!/^(01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$/.test(customerPhone)
+      || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
+      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180
+      || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10000) {
+    throw new HttpsError("invalid-argument", "সঠিক ফোন নম্বর ও GPS তথ্য প্রয়োজন।");
+  }
+  const [profileSnap, registrySnap] = await Promise.all([
+    db.collection("passengerProfiles").doc(uid).get(),
+    db.collection("platformConfig").doc("countryServiceRegistry").get()
+  ]);
+  if (!profileSnap.exists || profileSnap.data().role !== "passenger") {
+    throw new HttpsError("permission-denied", "Customer অ্যাকাউন্ট প্রয়োজন।");
+  }
+  if (!registrySnap.exists) {
+    throw new HttpsError("failed-precondition", "Support-এর Country/Service/Area Registry প্রস্তুত নয়; SOS নিরাপদভাবে পাঠানো যায়নি।");
+  }
+  const market = resolveOrderMarketForPoint(registrySnap.data(), ["customer_support"], pickupLat, pickupLng);
+  if (!market.allowed) {
+    throw new HttpsError("failed-precondition", "আপনার GPS অবস্থানে সক্রিয় Support Sector পাওয়া যায়নি (" + market.reason + ")।");
+  }
+  const sosRef = db.collection("publicSosRequests").doc();
+  await sosRef.create({
+    customerId: uid,
+    customerName: String(profileSnap.data().fullName || ""),
+    customerPhone,
+    pickupLat, pickupLng, accuracy,
+    message: "Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",
+    status: "open",
+    countryCode: market.countryCode,
+    serviceKey: market.serviceKey,
+    serviceAreaId: market.serviceAreaId,
+    currencyCode: market.currencyCode,
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry",
+    marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, requestId: sosRef.id, status: "open" };
+});
+
 /** Customer submits a GPS-verified emergency shopping/delivery request. */
 exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
   const uid = requireUser(request);
