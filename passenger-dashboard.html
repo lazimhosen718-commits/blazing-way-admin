@@ -300,6 +300,17 @@ button{border-radius:14px}
 </div>
 </div>
 
+<!-- PUBLIC SOS -->
+<section class="card" id="publicSosCard" style="border:1px solid #fecaca;background:#fffafa">
+ <h2 style="color:#b42318">🆘 BLAZING-WAY Public SOS</h2>
+ <p class="small">জরুরি পরিস্থিতিতে তোমার বর্তমান GPS অবস্থান ও যোগাযোগ নম্বর BLAZING-WAY Support Team-কে পাঠাবে। এটি ৯৯৯ বা সরকারি জরুরি সেবার বিকল্প নয়।</p>
+ <label for="publicSosPhone">যোগাযোগের মোবাইল নম্বর</label>
+ <input id="publicSosPhone" type="tel" inputmode="tel" maxlength="16" placeholder="01XXXXXXXXX">
+ <button type="button" id="publicSosSendBtn" style="background:#b42318">🆘 জরুরি SOS পাঠান</button>
+ <p id="publicSosStatus" class="small" aria-live="polite">SOS পাঠালে Support Team-এর Response Status এখানে দেখাবে।</p>
+ <div id="publicSosHistory"></div>
+</section>
+
 <!-- RIDE BOOKING -->
 <div class="card" id="rideSection">
 <h2>🚕 Ride Booking</h2>
@@ -524,6 +535,46 @@ function requestAppLocation(){
    :"বর্তমান GPS পাওয়া যায়নি। ফোনের Location চালু করে আবার চেষ্টা করুন।";
  },{enableHighAccuracy:true,maximumAge:30000,timeout:15000});
 }
+let stopPublicSosListener=null;
+function startPublicSosListener(uid){
+ if(stopPublicSosListener)stopPublicSosListener();
+ const history=document.getElementById("publicSosHistory");
+ stopPublicSosListener=onSnapshot(query(collection(db,"publicSosRequests"),where("customerId","==",uid)),snap=>{
+  history.replaceChildren();
+  const docs=snap.docs.slice().sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0)).slice(0,5);
+  if(!docs.length){history.textContent="আপনার কোনো Public SOS নেই।";return;}
+  docs.forEach(d=>{
+   const x=d.data(),row=document.createElement("div");row.className="booking-item";
+   const state=document.createElement("strong");
+   const labels={open:"Support Team-এর Response অপেক্ষমাণ",acknowledged:"Support Team সাহায্য করছে",resolved:"সহায়তা সম্পন্ন",cancelled:"SOS বাতিল"};
+   state.textContent=labels[x.status]||x.status;row.append(state);
+   const time=document.createElement("p");time.className="small";time.textContent=x.createdAt?.toDate?x.createdAt.toDate().toLocaleString("bn-BD"):"";row.append(time);
+   if(["open","acknowledged"].includes(x.status)){
+    const cancel=document.createElement("button");cancel.type="button";cancel.textContent="SOS বাতিল করুন";cancel.style.background="#64748b";
+    cancel.onclick=async()=>{if(!confirm("আপনি কি এই SOS বাতিল করতে চান?"))return;cancel.disabled=true;try{await updateDoc(doc(db,"publicSosRequests",d.id),{status:"cancelled",cancelledAt:serverTimestamp(),updatedAt:serverTimestamp()});}catch(e){cancel.disabled=false;alert("SOS বাতিল হয়নি: "+(e.code||e.message));}};
+    row.append(cancel);
+   }
+   history.append(row);
+  });
+  const latest=docs[0]?.data();
+  if(latest){const labels={open:"SOS পাঠানো হয়েছে — Support Team-এর Response অপেক্ষমাণ।",acknowledged:"Support Team SOS গ্রহণ করেছে এবং সাহায্য করছে।",resolved:"Support Team সহায়তা সম্পন্ন করেছে।",cancelled:"SOS বাতিল হয়েছে।"};document.getElementById("publicSosStatus").textContent=labels[latest.status]||"SOS Status: "+latest.status;}
+ },error=>{document.getElementById("publicSosStatus").textContent="SOS Status পাওয়া যাচ্ছে না: "+(error.code||error.message);});
+}
+document.getElementById("publicSosSendBtn").addEventListener("click",async()=>{
+ const button=document.getElementById("publicSosSendBtn"),status=document.getElementById("publicSosStatus");
+ if(!auth.currentUser||!passengerReady){status.textContent="Customer account যাচাই হচ্ছে। একটু পরে চেষ্টা করুন।";return;}
+ const phone=document.getElementById("publicSosPhone").value.trim();
+ if(!/^(01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$/.test(phone)){status.textContent="সঠিক মোবাইল নম্বর লিখুন।";return;}
+ if(!confirm("আপনার বর্তমান GPS অবস্থান ও ফোন নম্বর BLAZING-WAY Support Team-কে পাঠাবেন? জরুরি বিপদে স্থানীয় সরকারি জরুরি নম্বরেও যোগাযোগ করুন।"))return;
+ button.disabled=true;status.textContent="GPS যাচাই করে SOS পাঠানো হচ্ছে...";
+ try{
+  const gps=await getFreshRequiredGps();
+  await addDoc(collection(db,"publicSosRequests"),{customerId:auth.currentUser.uid,customerPhone:phone,pickupLat:gps.lat,pickupLng:gps.lng,accuracy:Number(gps.accuracy||0),message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:serverTimestamp()});
+  status.textContent="Public SOS পাঠানো হয়েছে। Support Team-এর Response অপেক্ষা করুন।";
+ }catch(e){status.textContent="SOS পাঠানো যায়নি: "+(e.code||e.message); }
+ finally{button.disabled=false;}
+});
+
 document.getElementById("gpsRetryBtn").addEventListener("click",()=>{
  gpsRequested=false;requestAppLocation();
 });
