@@ -1376,6 +1376,7 @@ exports.changeServiceAdminRole = onCall(async (request) => {
     uid, email: user.email || "", displayName: user.displayName || "",
     role, status: user.disabled ? "disabled" : "active",
     accessScope: FieldValue.delete(),
+    supportSectorScope: FieldValue.delete(),
     scopeUpdatedBy: FieldValue.delete(),
     scopeUpdatedAt: FieldValue.delete(),
     updatedBy: actorUid, updatedAt: FieldValue.serverTimestamp()
