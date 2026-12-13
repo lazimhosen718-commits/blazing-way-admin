@@ -993,6 +993,105 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
     message: "জরুরি অর্ডার জমা হয়েছে। Rider Dispatch সংযোগ এখনো সক্রিয় না থাকলে Admin-এর মাধ্যমে বরাদ্দ করতে হবে।" };
 });
 
+/** Customer submits a GPS-verified Parcel Delivery request. */
+exports.placeParcelOrder = onCall(async (request) => {
+  const uid = requireUser(request);
+  const input = request.data || {};
+  const pickupAddress = String(input.pickupAddress || "").trim();
+  const deliveryAddress = String(input.deliveryAddress || "").trim();
+  const receiverName = String(input.receiverName || "").trim();
+  const receiverPhone = String(input.receiverPhone || "").trim();
+  const parcelDescription = String(input.parcelDescription || "").trim();
+  const pickupLat = Number(input.pickupLat);
+  const pickupLng = Number(input.pickupLng);
+  if (!pickupAddress || pickupAddress.length > 500 || !deliveryAddress || deliveryAddress.length > 500
+      || receiverName.length < 2 || receiverName.length > 200
+      || !/^01[3-9][0-9]{8}$/.test(receiverPhone)
+      || parcelDescription.length < 2 || parcelDescription.length > 2000
+      || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
+      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180) {
+    throw new HttpsError("invalid-argument", "GPS, ঠিকানা, Receiver ও Parcel-এর তথ্য সঠিকভাবে দিন।");
+  }
+  const [profileSnap, registrySnap] = await Promise.all([
+    db.collection("passengerProfiles").doc(uid).get(),
+    db.collection("platformConfig").doc("countryServiceRegistry").get()
+  ]);
+  if (!profileSnap.exists || profileSnap.data().role !== "passenger") {
+    throw new HttpsError("permission-denied", "Customer অ্যাকাউন্ট প্রয়োজন।");
+  }
+  if (!registrySnap.exists) {
+    throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়; এই এলাকায় Parcel Service চালু করা যায়নি.");
+  }
+  const market = resolveOrderMarketForPoint(registrySnap.data(), ["parcel"], pickupLat, pickupLng);
+  if (!market.allowed) {
+    throw new HttpsError("failed-precondition", "GPS অবস্থানে Parcel Service-এর সক্রিয় Country/Area পাওয়া যায়নি (" + market.reason + ")।");
+  }
+  const orderRef = db.collection("parcelOrders").doc();
+  await orderRef.create({
+    customerId: uid,
+    customerName: String(profileSnap.data().fullName || "Customer"),
+    customerPhone: String(profileSnap.data().phone || ""),
+    pickupAddress, pickupLat, pickupLng, deliveryAddress,
+    receiverName, receiverPhone, parcelDescription,
+    countryCode: market.countryCode, serviceKey: market.serviceKey,
+    serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+    marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+    status: "pending", assignedRiderId: null,
+    createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, orderId: orderRef.id, status: "pending" };
+});
+
+/** Customer submits a GPS-verified Business Delivery request. */
+exports.placeBusinessDeliveryOrder = onCall(async (request) => {
+  const uid = requireUser(request);
+  const input = request.data || {};
+  const businessName = String(input.businessName || "").trim();
+  const contactName = String(input.contactName || "").trim();
+  const contactPhone = String(input.contactPhone || "").trim();
+  const pickupAddress = String(input.pickupAddress || "").trim();
+  const deliveryAddress = String(input.deliveryAddress || "").trim();
+  const productDescription = String(input.productDescription || "").trim();
+  const pickupLat = Number(input.pickupLat);
+  const pickupLng = Number(input.pickupLng);
+  if (businessName.length < 2 || businessName.length > 200 || contactName.length < 2 || contactName.length > 200
+      || !/^01[3-9][0-9]{8}$/.test(contactPhone)
+      || pickupAddress.length < 4 || pickupAddress.length > 500
+      || deliveryAddress.length < 4 || deliveryAddress.length > 500
+      || productDescription.length < 2 || productDescription.length > 2000
+      || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
+      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180) {
+    throw new HttpsError("invalid-argument", "GPS, Business, Contact ও Delivery তথ্য সঠিকভাবে দিন।");
+  }
+  const [profileSnap, registrySnap] = await Promise.all([
+    db.collection("passengerProfiles").doc(uid).get(),
+    db.collection("platformConfig").doc("countryServiceRegistry").get()
+  ]);
+  if (!profileSnap.exists || profileSnap.data().role !== "passenger") {
+    throw new HttpsError("permission-denied", "Customer অ্যাকাউন্ট প্রয়োজন।");
+  }
+  if (!registrySnap.exists) {
+    throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়; এই এলাকায় Business Delivery চালু করা যায়নি।");
+  }
+  const market = resolveOrderMarketForPoint(registrySnap.data(), ["business_delivery"], pickupLat, pickupLng);
+  if (!market.allowed) {
+    throw new HttpsError("failed-precondition", "GPS অবস্থানে Business Delivery-এর সক্রিয় Country/Area পাওয়া যায়নি (" + market.reason + ")।");
+  }
+  const orderRef = db.collection("businessDeliveryOrders").doc();
+  await orderRef.create({
+    customerId: uid, businessName, contactName, contactPhone,
+    pickupAddress, pickupLat, pickupLng, deliveryAddress, productDescription,
+    countryCode: market.countryCode, serviceKey: market.serviceKey,
+    serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+    marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+    status: "pending", assignedRiderId: null,
+    createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, orderId: orderRef.id, status: "pending" };
+});
+
 exports.placeFoodOrder = onCall(async (request) => {
   const uid = requireUser(request);
   const merchantId = String(request.data?.merchantId || "").trim();
