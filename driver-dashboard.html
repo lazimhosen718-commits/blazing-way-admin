@@ -354,7 +354,9 @@ function loadRideSosAlerts(){
    const details=document.createElement("p");details.textContent="Ride ID: "+d.rideId+" | Customer: "+d.customerPhone+" | GPS: "+Number(d.pickupLat).toFixed(6)+", "+Number(d.pickupLng).toFixed(6);
    const map=document.createElement("a");map.href="https://www.google.com/maps?q="+encodeURIComponent(d.pickupLat+","+d.pickupLng);map.target="_blank";map.rel="noopener";map.textContent="Customer-এর GPS Map খুলুন";
    const call=document.createElement("a");call.href="tel:"+d.customerPhone;call.textContent="Customer-কে SIM Call করুন";call.style.marginLeft="12px";
-   card.append(h,details,map,call);area.append(card);
+   const ack=document.createElement("button");ack.type="button";ack.textContent="আমি সাহায্য করছি";ack.className="green";
+   ack.onclick=async()=>{ack.disabled=true;try{await updateDoc(doc(db,"rideSosAlerts",snap.id),{status:"acknowledged",acknowledgedAt:serverTimestamp(),updatedAt:serverTimestamp()});}catch(error){ack.disabled=false;alert("SOS response update হয়নি: "+(error.message||error.code));}};
+   card.append(h,details,map,call,ack);area.append(card);
   });
  },error=>console.error("SOS alerts listener:",error));
 }
