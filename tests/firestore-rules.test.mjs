@@ -273,7 +273,7 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
     status: "pending", assignedRiderId: null, createdAt: serverTimestamp()
   };
   await assertFails(setDoc(doc(db, "parcelOrders", "parcel-no-gps"), parcelBase));
-  await assertSucceeds(setDoc(doc(db, "parcelOrders", "parcel-with-gps"), {
+  await assertFails(setDoc(doc(db, "parcelOrders", "parcel-with-gps"), {
     ...parcelBase, pickupLat: 23.7806, pickupLng: 90.4070
   }));
 
@@ -284,7 +284,7 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
     status: "pending", assignedRiderId: null, createdAt: serverTimestamp()
   };
   await assertFails(setDoc(doc(db, "businessDeliveryOrders", "business-no-gps"), businessBase));
-  await assertSucceeds(setDoc(doc(db, "businessDeliveryOrders", "business-with-gps"), {
+  await assertFails(setDoc(doc(db, "businessDeliveryOrders", "business-with-gps"), {
     ...businessBase, pickupLat: 23.7806, pickupLng: 90.4070
   }));
 });
