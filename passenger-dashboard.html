@@ -1210,6 +1210,7 @@ onAuthStateChanged(auth,async(user)=>{
 
   passengerReady=true;
   bookingBtn.disabled=false;
+  startPublicSosListener(user.uid);
 
   const requestedService=new URLSearchParams(window.location.search).get("service");
   if(["bike","car","food","parcel","courier"].includes(requestedService)){
@@ -1243,12 +1244,13 @@ document.getElementById("logoutBtn")
  if(unsubscribeBookings){
   unsubscribeBookings();
  }
+ if(stopPublicSosListener){stopPublicSosListener();stopPublicSosListener=null;}
+ stopRideSosStatusListeners();
 
  try{
   await signOut(auth);
   window.location.replace("passenger-login.html");
  }catch(error){
- stopRideSosStatusListeners();
   alert("Logout করা যায়নি। আবার চেষ্টা করুন।");
  }
 
