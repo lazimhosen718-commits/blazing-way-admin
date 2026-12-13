@@ -598,7 +598,7 @@ function loadAdminAccounts(){
    const d=item.data();const card=foodCard(d.displayName||d.email||item.id,[
     ["Email",d.email||"—"],["Role",d.role||"—"],["UID",item.id],["Status",d.status||"active"]
    ]);
-   if(currentIsSuperAdmin && d.status!=="disabled"){
+   if(currentIsSuperAdmin && d.status!=="disabled" && d.role!=="support"){
     const scopeInfo=document.createElement("p");
     scopeInfo.className="small";
     const roleServices={ride:"Bike + Car Ride",food:"Food",food_rider:"Food Delivery",parcel:"Parcel + Business Delivery + Emergency Delivery",support:"Customer Support",system:"System Diagnostics"};
