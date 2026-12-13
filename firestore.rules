@@ -55,7 +55,16 @@ service cloud.firestore {
           && account.supportSectorScope.serviceKeys is list
           && account.supportSectorScope.serviceAreas is map
           && ('*' in account.supportSectorScope.countryCodes || record.countryCode in account.supportSectorScope.countryCodes)
-          && record.serviceKey in account.supportSectorScope.serviceKeys
+          && (
+            (record.serviceKey == 'bike_ride' && 'bike_ride' in account.supportSectorScope.serviceKeys)
+            || (record.serviceKey == 'car_ride' && 'car_ride' in account.supportSectorScope.serviceKeys)
+            || (record.serviceKey == 'food' && 'food' in account.supportSectorScope.serviceKeys)
+            || (record.serviceKey == 'food_delivery' && 'food_delivery' in account.supportSectorScope.serviceKeys)
+            || (record.serviceKey == 'parcel' && 'parcel' in account.supportSectorScope.serviceKeys)
+            || (record.serviceKey == 'business_delivery' && 'business_delivery' in account.supportSectorScope.serviceKeys)
+            || (record.serviceKey == 'emergency_delivery' && 'emergency_delivery' in account.supportSectorScope.serviceKeys)
+            || (record.serviceKey == 'customer_support' && 'customer_support' in account.supportSectorScope.serviceKeys)
+          )
           && (('*' in account.supportSectorScope.serviceAreas && '*' in account.supportSectorScope.serviceAreas['*'])
             || (record.countryCode in account.supportSectorScope.serviceAreas
               && record.serviceAreaId in account.supportSectorScope.serviceAreas[record.countryCode])))
