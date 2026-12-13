@@ -9,6 +9,7 @@ const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
+const { resolveOrderMarketForPoint } = require("./order-market-scope");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
   hasValidGpsCoordinates,
@@ -928,9 +929,19 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "GPS, পণ্যের বিবরণ, ঠিকানা ও সঠিক মোবাইল নম্বর দিন।");
   }
   const customerRef = db.collection("passengerProfiles").doc(uid);
-  const customerSnap = await customerRef.get();
+  const registryRef = db.collection("platformConfig").doc("countryServiceRegistry");
+  const [customerSnap, registrySnap] = await Promise.all([customerRef.get(), registryRef.get()]);
   if (!customerSnap.exists || customerSnap.data().role !== "passenger") {
     throw new HttpsError("permission-denied", "Customer অ্যাকাউন্ট প্রয়োজন।");
+  }
+  if (!registrySnap.exists) {
+    throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়; এই এলাকায় Emergency Service চালু করা যায়নি।");
+  }
+  const serviceKeys = serviceType === "Medicine" ? ["emergency_medicine"]
+    : serviceType === "Grocery" ? ["emergency_grocery"] : ["emergency_products"];
+  const market = resolveOrderMarketForPoint(registrySnap.data(), serviceKeys, pickupLat, pickupLng);
+  if (!market.allowed) {
+    throw new HttpsError("failed-precondition", "GPS অবস্থানে Emergency Service-এর সক্রিয় Country/Area পাওয়া যায়নি (" + market.reason + ")।");
   }
   const orderRef = db.collection("emergencyDeliveryOrders").doc();
   await orderRef.create({
@@ -942,6 +953,13 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
     deliveryAddress,
     pickupLat,
     pickupLng,
+    countryCode: market.countryCode,
+    serviceKey: market.serviceKey,
+    serviceAreaId: market.serviceAreaId,
+    currencyCode: market.currencyCode,
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry",
+    marketMetadataResolvedAt: FieldValue.serverTimestamp(),
     notes: notes.slice(0, 500),
     status: "pending",
     assignedRiderId: null,
