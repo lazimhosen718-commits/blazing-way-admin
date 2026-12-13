@@ -567,6 +567,64 @@ test("Global Support sectors grant Ride, Food and SOS across countries, but deny
   }
   await assertFails(getDoc(doc(scoped, "publicSosRequests", "global-us-parcel")));
 });
+test("Support Admin reads only assigned global Ride and Food records across countries", async () => {
+  const uid = "support-global-ride-food";
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "adminAccounts", uid), {
+      uid, role: "support", status: "active",
+      supportSectorScope: {
+        scopeType: "global_support_sectors",
+        countryCodes: ["*"],
+        serviceKeys: ["bike_ride", "car_ride", "food", "food_delivery", "customer_support"],
+        serviceAreas: { "*": ["*"] }
+      }
+    });
+    const trusted = (countryCode, serviceKey, serviceAreaId) => ({
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode, serviceKey, serviceAreaId
+    });
+    await setDoc(doc(db, "rideBookings", "support-bd-bike"), {
+      passengerId: "p1", vehicleType: "bike", status: "completed",
+      ...trusted("BD", "bike_ride", "dhaka-north")
+    });
+    await setDoc(doc(db, "rideBookings", "support-us-car"), {
+      passengerId: "p2", vehicleType: "car", status: "completed",
+      ...trusted("US", "car_ride", "new-york")
+    });
+    await setDoc(doc(db, "rideBookings", "support-jp-parcel-denied"), {
+      passengerId: "p3", vehicleType: "bike", status: "completed",
+      ...trusted("JP", "parcel", "tokyo")
+    });
+    await setDoc(doc(db, "foodOrders", "support-au-food"), {
+      customerId: "p4", status: "pending",
+      ...trusted("AU", "food", "sydney")
+    });
+    await setDoc(doc(db, "foodOrders", "support-ca-food-delivery"), {
+      customerId: "p5", status: "pending",
+      ...trusted("CA", "food_delivery", "toronto")
+    });
+    await setDoc(doc(db, "foodOrders", "support-in-parcel-denied"), {
+      customerId: "p6", status: "pending",
+      ...trusted("IN", "parcel", "mumbai")
+    });
+    await setDoc(doc(db, "rideBookings", "support-untrusted-denied"), {
+      passengerId: "p7", vehicleType: "bike", status: "completed",
+      countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-north"
+    });
+  });
+  const scoped = env.authenticatedContext(uid).firestore();
+  for (const id of ["support-bd-bike","support-us-car"]) {
+    await assertSucceeds(getDoc(doc(scoped, "rideBookings", id)));
+  }
+  await assertFails(getDoc(doc(scoped, "rideBookings", "support-jp-parcel-denied")));
+  await assertFails(getDoc(doc(scoped, "rideBookings", "support-untrusted-denied")));
+  for (const id of ["support-au-food","support-ca-food-delivery"]) {
+    await assertSucceeds(getDoc(doc(scoped, "foodOrders", id)));
+  }
+  await assertFails(getDoc(doc(scoped, "foodOrders", "support-in-parcel-denied")));
+});
+
 test("Only the assigned approved Ride driver can acknowledge a private SOS", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
