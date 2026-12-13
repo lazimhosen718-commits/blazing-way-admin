@@ -147,9 +147,10 @@ exports.dispatchRideRequest = onCall(async (request) => {
   const rideId = String(request.data?.rideId || "").trim();
   if (!rideId) throw new HttpsError("invalid-argument", "Ride ID প্রয়োজন।");
   const rideRef = db.collection("rideBookings").doc(rideId);
-  const [rideSnap, settingsSnap] = await Promise.all([
+  const [rideSnap, settingsSnap, registrySnap] = await Promise.all([
     rideRef.get(),
-    db.collection("platformSettings").doc("rideOperations").get()
+    db.collection("platformSettings").doc("rideOperations").get(),
+    db.collection("platformConfig").doc("countryServiceRegistry").get()
   ]);
   if (!rideSnap.exists) throw new HttpsError("not-found", "Ride পাওয়া যায়নি।");
   const ride = rideSnap.data();
@@ -159,6 +160,27 @@ exports.dispatchRideRequest = onCall(async (request) => {
   if (!hasValidGpsCoordinates(ride.pickupLat, ride.pickupLng)) {
     throw new HttpsError("failed-precondition", "সঠিক Pickup GPS ছাড়া Ride Dispatch করা যাবে না। ফোনের Location চালু করে আবার চেষ্টা করুন।");
   }
+  if (!registrySnap.exists) {
+    throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়; এই এলাকায় Ride চালু করা যায়নি।");
+  }
+  const rideServiceKey = ride.vehicleType === "bike" ? "bike_ride"
+    : ride.vehicleType === "car" ? "car_ride" : "";
+  if (!rideServiceKey) throw new HttpsError("failed-precondition", "Ride Vehicle Type সঠিক নয়।");
+  const rideMarket = resolveOrderMarketForPoint(
+    registrySnap.data(), [rideServiceKey], Number(ride.pickupLat), Number(ride.pickupLng)
+  );
+  if (!rideMarket.allowed) {
+    throw new HttpsError("failed-precondition", "Pickup GPS-এ Ride-এর সক্রিয় Country/Area পাওয়া যায়নি (" + rideMarket.reason + ")।");
+  }
+  await rideRef.update({
+    countryCode: rideMarket.countryCode,
+    serviceKey: rideMarket.serviceKey,
+    serviceAreaId: rideMarket.serviceAreaId,
+    currencyCode: rideMarket.currencyCode,
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry",
+    marketMetadataResolvedAt: FieldValue.serverTimestamp()
+  });
   const radiusKm = MAX_RIDE_DISPATCH_DISTANCE_KM;
   const presenceSnap = await db.collection("driverPresence").where("online", "==", true).get();
   const eligible = [];
