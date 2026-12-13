@@ -734,6 +734,9 @@ function applyAdminRoleVisibility(){
 onAuthStateChanged(auth,async user=>{
 
  if(stopPublicSosRequests){stopPublicSosRequests();stopPublicSosRequests=null;}
+ if(supportRideStop){supportRideStop();supportRideStop=null;}
+ if(supportFoodStop){supportFoodStop();supportFoodStop=null;}
+ currentSupportSectorKeys=[];
  if(stopCustomerMessages){stopCustomerMessages();stopCustomerMessages=null;}
  if(stopApplications)stopApplications();
  if(stopPresence)stopPresence();
