@@ -37,39 +37,37 @@ service cloud.firestore {
       let account = get(adminPath).data;
       // Guard field access because collection queries may encounter legacy documents
       // without market metadata. Missing fields must deny safely, not error the whole query.
-      let metadataValid = record.keys().hasAll([
-        'marketMetadataVersion', 'marketMetadataSource',
-        'countryCode', 'serviceKey', 'serviceAreaId'
-      ])
-        && record.marketMetadataVersion == 1
-        && record.marketMetadataSource == 'server_registry'
-        && record.countryCode is string
-        && record.serviceKey is string
-        && record.serviceAreaId is string;
-      // Guard field reads before evaluating scope expressions. Firestore may
-      // evaluate list queries against legacy documents that lack market fields.
+      // Global Support queries must work across countries without requiring a
+      // country filter. Only server-stamped version/source and assigned service
+      // keys are required for the global wildcard scope.
+      let metadataValid = record.marketMetadataVersion == 1
+        && record.marketMetadataSource == 'server_registry';
       let globalSectorScope = metadataValid
-        ? (account.supportSectorScope is map
-          && account.supportSectorScope.scopeType == 'global_support_sectors'
-          && account.supportSectorScope.countryCodes is list
-          && account.supportSectorScope.serviceKeys is list
-          && account.supportSectorScope.serviceAreas is map
-          && ('*' in account.supportSectorScope.countryCodes || record.countryCode in account.supportSectorScope.countryCodes)
-          && record.serviceKey in account.supportSectorScope.serviceKeys
-          && (('*' in account.supportSectorScope.serviceAreas && '*' in account.supportSectorScope.serviceAreas['*'])
-            || (record.countryCode in account.supportSectorScope.serviceAreas
-              && record.serviceAreaId in account.supportSectorScope.serviceAreas[record.countryCode])))
-        : false;
+        && account.supportSectorScope is map
+        && account.supportSectorScope.scopeType == 'global_support_sectors'
+        && account.supportSectorScope.countryCodes is list
+        && account.supportSectorScope.serviceKeys is list
+        && account.supportSectorScope.serviceAreas is map
+        && record.serviceKey in account.supportSectorScope.serviceKeys
+        && (('*' in account.supportSectorScope.countryCodes)
+          ? true
+          : (('countryCode' in record) && record.countryCode in account.supportSectorScope.countryCodes))
+        && (('*' in account.supportSectorScope.serviceAreas
+            && '*' in account.supportSectorScope.serviceAreas['*'])
+          ? true
+          : (('countryCode' in record) && ('serviceAreaId' in record)
+            && record.countryCode in account.supportSectorScope.serviceAreas
+            && record.serviceAreaId in account.supportSectorScope.serviceAreas[record.countryCode]));
       let assignedAreaScope = metadataValid
-        ? (account.accessScope is map
-          && account.accessScope.countryCodes is list
-          && account.accessScope.serviceKeys is list
-          && account.accessScope.serviceAreas is map
-          && record.countryCode in account.accessScope.countryCodes
-          && record.serviceKey in account.accessScope.serviceKeys
-          && record.countryCode in account.accessScope.serviceAreas
-          && record.serviceAreaId in account.accessScope.serviceAreas[record.countryCode])
-        : false;
+        && ('countryCode' in record) && ('serviceKey' in record) && ('serviceAreaId' in record)
+        && account.accessScope is map
+        && account.accessScope.countryCodes is list
+        && account.accessScope.serviceKeys is list
+        && account.accessScope.serviceAreas is map
+        && record.countryCode in account.accessScope.countryCodes
+        && record.serviceKey in account.accessScope.serviceKeys
+        && record.countryCode in account.accessScope.serviceAreas
+        && record.serviceAreaId in account.accessScope.serviceAreas[record.countryCode];
       return signedIn()
         && exists(adminPath)
         && account.status == 'active'
