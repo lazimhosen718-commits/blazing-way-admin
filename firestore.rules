@@ -712,7 +712,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
-      allow update: if (
+      allow update: if exists(/databases/$(database)/documents/parcelOrders/$(orderId)) && (
           (isSuperAdmin() || isParcelAdmin())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
@@ -742,7 +742,7 @@ service cloud.firestore {
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
-      allow update: if (
+      allow update: if exists(/databases/$(database)/documents/businessDeliveryOrders/$(orderId)) && (
           (isSuperAdmin() || isParcelAdmin())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
