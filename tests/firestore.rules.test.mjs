@@ -576,6 +576,48 @@ test("Customer cannot send SOS for another customer's ride", async () => {
   }));
 });
 
+
+test("Public SOS history is private, retained, and customer can only cancel own request", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "publicSosRequests", "public-sos-own"), {
+      customerId: "public-sos-customer", customerPhone: "01712345678",
+      pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      status: "open", countryCode: "BD", serviceKey: "customer_support",
+      serviceAreaId: "dhaka", marketMetadataVersion: 1,
+      marketMetadataSource: "server_registry",
+      createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, "publicSosRequests", "public-sos-other"), {
+      customerId: "another-customer", customerPhone: "01812345678",
+      pickupLat: 23.9, pickupLng: 90.5, accuracy: 10,
+      status: "open", countryCode: "BD", serviceKey: "customer_support",
+      serviceAreaId: "dhaka", marketMetadataVersion: 1,
+      marketMetadataSource: "server_registry",
+      createdAt: new Date(), updatedAt: new Date()
+    });
+  });
+  const ownerDb = env.authenticatedContext("public-sos-customer").firestore();
+  const otherDb = env.authenticatedContext("another-user").firestore();
+  const ownRef = doc(ownerDb, "publicSosRequests", "public-sos-own");
+  await assertSucceeds(getDoc(ownRef));
+  await assertFails(getDoc(doc(otherDb, "publicSosRequests", "public-sos-own")));
+  await assertFails(updateDoc(ownRef, {
+    status: "resolved", resolvedBy: "public-sos-customer",
+    resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(ownRef, {
+    status: "cancelled", cancelledAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(ownerDb, "publicSosRequests", "public-sos-own"), {
+    customerId: "public-sos-customer", status: "open"
+  }));
+  await assertFails(import("firebase/firestore").then(({ deleteDoc }) =>
+    deleteDoc(doc(ownerDb, "publicSosRequests", "public-sos-own"))));
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(getDoc(doc(superDb, "publicSosRequests", "public-sos-other")));
+});
+
 test("Customer cannot create Public SOS or forge server market metadata", async () => {
   const customerDb = env.authenticatedContext("public-sos-customer").firestore();
   await assertFails(setDoc(doc(customerDb, "publicSosRequests", "forged-public-sos"), {
