@@ -674,6 +674,7 @@ function applyAdminRoleVisibility(){
  setCardVisible("foodWalletReport",foodFinance);
  setCardVisible("parcelRiderManagement",parcel);
  setCardVisible("customerSupportInboxCard",currentIsSuperAdmin||currentAdminRoles.includes("support"));
+ setCardVisible("publicSosInboxCard",currentIsSuperAdmin||currentAdminRoles.includes("support"));
  setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
  const welcome=document.querySelector("#dashboard > .card h2");
@@ -683,6 +684,8 @@ function applyAdminRoleVisibility(){
 // AUTH CHECK
 onAuthStateChanged(auth,async user=>{
 
+ if(stopPublicSosRequests){stopPublicSosRequests();stopPublicSosRequests=null;}
+ if(stopCustomerMessages){stopCustomerMessages();stopCustomerMessages=null;}
  if(stopApplications)stopApplications();
  if(stopPresence)stopPresence();
  if(stopBookings)stopBookings();
