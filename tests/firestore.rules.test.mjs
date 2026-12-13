@@ -575,3 +575,23 @@ test("Customer cannot send SOS for another customer's ride", async () => {
     message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
   }));
 });
+
+test("Customer cannot create Public SOS or forge server market metadata", async () => {
+  const customerDb = env.authenticatedContext("public-sos-customer").firestore();
+  await assertFails(setDoc(doc(customerDb, "publicSosRequests", "forged-public-sos"), {
+    customerId: "public-sos-customer",
+    customerPhone: "01712345678",
+    pickupLat: 23.8,
+    pickupLng: 90.4,
+    accuracy: 10,
+    message: "Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",
+    status: "open",
+    countryCode: "BD",
+    serviceKey: "customer_support",
+    serviceAreaId: "dhaka",
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+});
