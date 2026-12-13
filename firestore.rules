@@ -272,6 +272,43 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Public customer SOS, readable only by its owner and active Support Admins.
+    match /publicSosRequests/{requestId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(['customerId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
+        && request.resource.data.keys().hasOnly(['customerId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.size() >= 10
+        && request.resource.data.customerPhone.size() <= 16
+        && request.resource.data.pickupLat is number
+        && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
+        && request.resource.data.pickupLng is number
+        && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
+        && request.resource.data.accuracy is number
+        && request.resource.data.accuracy >= 0
+        && request.resource.data.message == 'Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।'
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      allow read: if signedIn() && (isSupportAdmin() || resource.data.customerId == request.auth.uid);
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','handledBy','handledAt','resolvedBy','resolvedAt','cancelledAt','updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && ((resource.data.customerId == request.auth.uid
+          && resource.data.status in ['open','acknowledged']
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.cancelledAt == request.time)
+        || (isSupportAdmin() && resource.data.status == 'open'
+          && request.resource.data.status == 'acknowledged'
+          && request.resource.data.handledBy == request.auth.uid
+          && request.resource.data.handledAt == request.time)
+        || (isSupportAdmin() && resource.data.status == 'acknowledged'
+          && resource.data.handledBy == request.auth.uid
+          && request.resource.data.status == 'resolved'
+          && request.resource.data.resolvedBy == request.auth.uid'
+          && request.resource.data.resolvedAt == request.time));
+      allow delete: if false;
+    }
     // Private BLAZING-WAY ride SOS: customer and assigned approved driver only.
     match /rideSosAlerts/{rideId} {
       allow create: if signedIn()
