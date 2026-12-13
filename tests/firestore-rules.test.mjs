@@ -20,7 +20,13 @@ before(async () => {
       ["inactive-ride-user", "ride", "disabled"]
     ];
     for (const [uid, role, status = "active"] of admins) {
-      await setDoc(doc(db, "adminAccounts", uid), { uid, role, status });
+      await setDoc(doc(db, "adminAccounts", uid), {
+        uid, role, status,
+        ...(role === "support" ? { accessScope: {
+          countryCodes: ["BD"], serviceKeys: ["customer_support"],
+          serviceAreas: { BD: ["dhaka-north"] }
+        } } : {})
+      });
     }
     await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved" });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
@@ -482,13 +488,35 @@ test("Emergency Rider cannot self-assign an unassigned order", async () => {
 
 
 // Public SOS security coverage.
-test("Public SOS is private to its customer and active Support Admins", async () => {
+test("Public SOS: owner and Super Admin can read globally; Support requires trusted matching market scope", async () => {
  const customer=env.authenticatedContext("public-sos-customer").firestore();
  await assertSucceeds(setDoc(doc(customer,"publicSosRequests","public-sos-1"),{customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,accuracy:250,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:serverTimestamp()}));
- await assertSucceeds(getDoc(doc(dbByRole.support,"publicSosRequests","public-sos-1")));
+ // Existing client-created SOS has no server-verified market tuple: Support must be denied.
+ await assertFails(getDoc(doc(dbByRole.support,"publicSosRequests","public-sos-1")));
+ const superDb=env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+ await assertSucceeds(getDoc(doc(superDb,"publicSosRequests","public-sos-1")));
  await assertFails(getDoc(doc(dbByRole.ride,"publicSosRequests","public-sos-1")));
  const stranger=env.authenticatedContext("public-sos-stranger").firestore();
  await assertFails(getDoc(doc(stranger,"publicSosRequests","public-sos-1")));
+});
+test("Support Admin can read only SOS with trusted matching Country/Service/Area metadata", async () => {
+ await env.withSecurityRulesDisabled(async context => {
+  const db=context.firestore();
+  await setDoc(doc(db,"publicSosRequests","scoped-sos"),{
+   customerId:"scoped-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,
+   accuracy:10,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:new Date(),
+   marketMetadataVersion:1,marketMetadataSource:"server_registry",
+   countryCode:"BD",serviceKey:"customer_support",serviceAreaId:"dhaka-north"
+  });
+  await setDoc(doc(db,"publicSosRequests","outside-scope-sos"),{
+   customerId:"other-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,
+   accuracy:10,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:new Date(),
+   marketMetadataVersion:1,marketMetadataSource:"server_registry",
+   countryCode:"BD",serviceKey:"customer_support",serviceAreaId:"dhaka-south"
+  });
+ });
+ await assertSucceeds(getDoc(doc(dbByRole.support,"publicSosRequests","scoped-sos")));
+ await assertFails(getDoc(doc(dbByRole.support,"publicSosRequests","outside-scope-sos")));
 });
 test("Public SOS rejects spoofed identity, invalid GPS and client-forged resolution", async () => {
  const customer=env.authenticatedContext("public-sos-customer").firestore();
