@@ -621,12 +621,24 @@ function loadAdminAccounts(){
     const sectorButton=document.createElement("button");
     sectorButton.textContent="Support Sector Access নির্ধারণ";
     sectorButton.onclick=async()=>{
-     const choices=["bike_ride","car_ride","food","food_delivery","parcel","business_delivery","emergency_medicine","emergency_grocery","emergency_products","customer_support"];
-     const current=(d.supportSectorScope?.serviceKeys||[]).join(",");
-     const answer=prompt("সব দেশের জন্য অনুমোদিত Sector Key কমা দিয়ে লিখুন।\nসব Sector দিতে লিখুন: ALL\nবিকল্প: "+choices.join(", "),current||"ALL");
-     if(answer===null)return;
-     const keys=answer.trim().toUpperCase()==="ALL"?choices:answer.split(",").map(x=>x.trim()).filter(Boolean);
-     if(!keys.length)return;
+     const groups={
+       RIDE:["bike_ride","car_ride"],
+       FOOD:["food","food_delivery"],
+       SOS:["customer_support"],
+       PARCEL:["parcel"],
+       BUSINESS_DELIVERY:["business_delivery"],
+       EMERGENCY:["emergency_medicine","emergency_grocery","emergency_products"]
+      };
+      const choices=[...new Set(Object.values(groups).flat())];
+      const current=(d.supportSectorScope?.serviceKeys||[]).join(",");
+      const answer=prompt("সব দেশের জন্য Sector দিন।\nগ্রুপ: RIDE, FOOD, SOS, PARCEL, BUSINESS_DELIVERY, EMERGENCY, ALL\nRIDE = Bike + Car; FOOD = Food + Food Delivery; SOS = SOS Support।\nএকাধিক দিতে কমা ব্যবহার করুন।",current||"RIDE,FOOD,SOS");
+      if(answer===null)return;
+      const tokens=answer.split(",").map(x=>x.trim().toUpperCase()).filter(Boolean);
+      const keys=[...new Set(tokens.flatMap(token=>token==="ALL"?choices:(groups[token]||[token.toLowerCase()])))];
+      if(!keys.length||keys.some(key=>!choices.includes(key))){
+       alert("ভুল Sector দেওয়া হয়েছে। RIDE, FOOD, SOS, PARCEL, BUSINESS_DELIVERY, EMERGENCY অথবা ALL লিখুন।");
+       return;
+      }
      sectorButton.disabled=true;
      try{
       const adminRef=doc(db,"adminAccounts",item.id);
