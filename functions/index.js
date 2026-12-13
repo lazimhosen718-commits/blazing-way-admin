@@ -1431,46 +1431,6 @@ exports.setServiceAdminAccessScope = onCall(async (request) => {
   };
 });
 
-/**
- * Super Admin assigns Support Admin sector permissions globally across all countries.
- * The selected sector list is an explicit allowlist; "all" expands to every
- * operational service key except internal system diagnostics.
- */
-exports.setSupportAdminSectorScope = onCall(async (request) => {
-  const actorUid = requireSuperAdmin(request);
-  const uid = String(request.data?.uid || "").trim();
-  const inputKeys = request.data?.serviceKeys;
-  if (!uid || uid === actorUid || uid.includes("/") || !Array.isArray(inputKeys) || inputKeys.length < 1) {
-    throw new HttpsError("invalid-argument", "Admin UID ও অন্তত একটি দায়িত্বের Sector নির্বাচন করুন।");
-  }
-  const { COUNTRY_SERVICE_KEYS } = require("./service-catalog");
-  const allowed = COUNTRY_SERVICE_KEYS.filter(key => key !== "system");
-  const serviceKeys = [...new Set(inputKeys.map(key => String(key)))];
-  if (serviceKeys.some(key => !allowed.includes(key))) {
-    throw new HttpsError("invalid-argument", "অনুমোদিত Sector তালিকার বাইরে Service Key দেওয়া হয়েছে।");
-  }
-  const adminRef = db.collection("adminAccounts").doc(uid);
-  const adminSnap = await adminRef.get();
-  if (!adminSnap.exists || adminSnap.data().role !== "support" || adminSnap.data().status !== "active") {
-    throw new HttpsError("failed-precondition", "শুধু সক্রিয় Support Admin-কে Sector দেওয়া যাবে।");
-  }
-  const supportSectorScope = {
-    scopeType: "global_support_sectors",
-    countryCodes: ["*"],
-    serviceKeys,
-    serviceAreas: { "*": ["*"] },
-    assignedBy: actorUid,
-    assignedAt: FieldValue.serverTimestamp()
-  };
-  await adminRef.update({ supportSectorScope, scopeUpdatedBy: actorUid, scopeUpdatedAt: FieldValue.serverTimestamp() });
-  await db.collection("adminAuditLogs").add({
-    actorUid, targetUid: uid, action: "support_sector_scope_assigned",
-    countryPolicy: "all_countries", serviceKeys,
-    createdAt: FieldValue.serverTimestamp()
-  });
-  return { success: true, uid, countryPolicy: "all_countries", serviceKeys };
-});
-
 exports.disableServiceAdmin = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const uid = String(request.data?.uid || "").trim();
