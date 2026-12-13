@@ -939,8 +939,27 @@ function loadCustomerCommunicationAdmin(){
 function loadSupportSectorRecords(collectionName,serviceKeys,targetId,label){
  const oldStop=collectionName==="rideBookings"?supportRideStop:supportFoodStop;if(oldStop)oldStop();
  const target=$(targetId);if(!target)return;target.textContent=label+" records লোড হচ্ছে...";
- const scopedQuery=query(collection(db,collectionName),where("marketMetadataVersion","==",1),where("marketMetadataSource","==","server_registry"),where("serviceKey","in",serviceKeys));
- const stop=onSnapshot(scopedQuery,snap=>{target.replaceChildren();const heading=document.createElement("p");heading.textContent=label+" • Global assigned Sector • মোট "+snap.size+"টি (শুধু দেখা যাবে)";target.append(heading);if(snap.empty){target.append("এখনো trusted metadata-যুক্ত "+label+" record নেই।");return;}snap.docs.forEach(d=>{const x=d.data(),card=document.createElement("div");card.className="application";const title=document.createElement("strong");title.textContent=label+" • "+(x.serviceKey||"");const detail=document.createElement("p");detail.textContent="ID: "+d.id+" | Country: "+(x.countryCode||"—")+" | Area: "+(x.serviceAreaId||"—")+" | Status: "+(x.status||"—");const owner=document.createElement("p");owner.textContent="Customer: "+(x.customerName||x.customerId||x.passengerId||"—");card.append(title,detail,owner);target.append(card);});},e=>{target.textContent=label+" records load হয়নি: "+(e.code||e.message);});
+ // Firestore Rules must be able to prove each equality query independently.
+ // Never replace this with an unscoped collection read or weaken the Rules.
+ const snapshots=new Map(),unsubscribers=[];
+ let failed=false;
+ const render=()=>{
+  if(failed)return;
+  const records=new Map();
+  snapshots.forEach(docs=>docs.forEach(d=>records.set(d.id,d)));
+  const docs=[...records.values()].sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
+  target.replaceChildren();
+  const heading=document.createElement("p");heading.textContent=label+" • Assigned Sector • মোট "+docs.length+"টি (শুধু দেখা যাবে)";target.append(heading);
+  if(!docs.length){target.append("এখনো trusted metadata-যুক্ত "+label+" record নেই।");return;}
+  docs.forEach(d=>{const x=d.data(),card=document.createElement("div");card.className="application";const title=document.createElement("strong");title.textContent=label+" • "+(x.serviceKey||"");const detail=document.createElement("p");detail.textContent="ID: "+d.id+" | Country: "+(x.countryCode||"—")+" | Area: "+(x.serviceAreaId||"—")+" | Status: "+(x.status||"—");const owner=document.createElement("p");owner.textContent="Customer: "+(x.customerName||x.customerId||x.passengerId||"—");card.append(title,detail,owner);target.append(card);});
+ };
+ const uniqueKeys=[...new Set(serviceKeys)].filter(k=>typeof k==="string"&&k.length>0);
+ if(!uniqueKeys.length){target.textContent=label+" Sector অনুমোদিত নয়।";return;}
+ uniqueKeys.forEach(serviceKey=>{
+  const scopedQuery=query(collection(db,collectionName),where("marketMetadataVersion","==",1),where("marketMetadataSource","==","server_registry"),where("serviceKey","==",serviceKey));
+  unsubscribers.push(onSnapshot(scopedQuery,snap=>{snapshots.set(serviceKey,snap.docs);render();},e=>{failed=true;unsubscribers.forEach(stop=>stop());target.textContent=label+" records load হয়নি: "+(e.code||e.message);}));
+ });
+ const stop=()=>unsubscribers.forEach(unsubscribe=>unsubscribe());
  if(collectionName==="rideBookings")supportRideStop=stop;else supportFoodStop=stop;
 }
 
