@@ -1,0 +1,74 @@
+name: Build BLAZING-WAY Rider APKs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'rider-android/**'
+      - 'driver-dashboard.html'
+      - 'food-rider-login.html'
+      - 'food-rider-dashboard.html'
+      - 'parcel-rider.html'
+      - '.github/workflows/build-rider-apks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: ride
+            task: assembleRideDebug
+            label: Ride Rider
+            artifact: blazing-way-ride-rider-debug
+            file: app-ride-debug.apk
+          - flavor: food
+            task: assembleFoodDebug
+            label: Food Rider
+            artifact: blazing-way-food-rider-debug
+            file: app-food-debug.apk
+          - flavor: parcel
+            task: assembleParcelDebug
+            label: Parcel Rider
+            artifact: blazing-way-parcel-rider-debug
+            file: app-parcel-debug.apk
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Verify Rider web entry points
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s driver-dashboard.html
+          test -s food-rider-login.html
+          test -s food-rider-dashboard.html
+          test -s parcel-rider.html
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android platform and build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        working-directory: rider-android
+        run: gradle --no-daemon clean ${{ matrix.task }}
+      - name: Upload ${{ matrix.label }} APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: rider-android/app/build/outputs/apk/${{ matrix.flavor }}/debug/${{ matrix.file }}
+          if-no-files-found: error
+          retention-days: 14
