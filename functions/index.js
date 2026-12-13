@@ -939,7 +939,7 @@ exports.createPublicSosRequest = onCall(async (request) => {
   const pickupLat = Number(input.pickupLat);
   const pickupLng = Number(input.pickupLng);
   const accuracy = Number(input.accuracy);
-  if (!/^(01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$/.test(customerPhone)
+  if (!/^(01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(customerPhone)
       || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
       || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180
       || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 10000) {
