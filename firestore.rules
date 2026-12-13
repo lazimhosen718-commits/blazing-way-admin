@@ -54,7 +54,7 @@ service cloud.firestore {
           && account.supportSectorScope.countryCodes is list
           && account.supportSectorScope.serviceKeys is list
           && account.supportSectorScope.serviceAreas is map
-          && ('*' in account.supportSectorScope.countryCodes ? true : record.countryCode in account.supportSectorScope.countryCodes)
+          && account.supportSectorScope.countryCodes.hasAny(['*', record.countryCode])
           && (
             (record.serviceKey == 'bike_ride' && 'bike_ride' in account.supportSectorScope.serviceKeys)
             || (record.serviceKey == 'car_ride' && 'car_ride' in account.supportSectorScope.serviceKeys)
@@ -65,10 +65,8 @@ service cloud.firestore {
             || (record.serviceKey == 'emergency_delivery' && 'emergency_delivery' in account.supportSectorScope.serviceKeys)
             || (record.serviceKey == 'customer_support' && 'customer_support' in account.supportSectorScope.serviceKeys)
           )
-          && (('*' in account.supportSectorScope.serviceAreas && '*' in account.supportSectorScope.serviceAreas['*'])
-            ? true
-            : (record.countryCode in account.supportSectorScope.serviceAreas
-              && record.serviceAreaId in account.supportSectorScope.serviceAreas[record.countryCode])))
+          && (account.supportSectorScope.serviceAreas.get('*', []).hasAny(['*'])
+            || account.supportSectorScope.serviceAreas.get(record.countryCode, []).hasAny([record.serviceAreaId]))
         : false;
       let assignedAreaScope = metadataValid && account.keys().hasAll(['accessScope'])
         ? (account.accessScope is map
