@@ -30,6 +30,29 @@ service cloud.firestore {
     function isFoodRiderAdmin() { return hasAdminRole('food_rider'); }
     function isParcelAdmin() { return hasAdminRole('parcel'); }
     function isSupportAdmin() { return hasAdminRole('support'); }
+    // Support access is limited to trusted, server-stamped Country/Service/Area scope.
+    // Legacy or client-supplied market metadata is not sufficient.
+    function hasSupportMarketScope(record) {
+      let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
+      let account = get(adminPath).data;
+      return signedIn()
+        && exists(adminPath)
+        && account.status == 'active'
+        && account.role == 'support'
+        && account.accessScope is map
+        && account.accessScope.countryCodes is list
+        && account.accessScope.serviceKeys is list
+        && account.accessScope.serviceAreas is map
+        && record.marketMetadataVersion == 1
+        && record.marketMetadataSource == 'server_registry'
+        && record.countryCode is string
+        && record.countryCode in account.accessScope.countryCodes
+        && record.serviceKey is string
+        && record.serviceKey in account.accessScope.serviceKeys
+        && record.serviceAreaId is string
+        && record.countryCode in account.accessScope.serviceAreas
+        && record.serviceAreaId in account.accessScope.serviceAreas[record.countryCode];
+    }
     function isApprovedEmergencyRiderProfile(riderId) {
       return (
         (exists(/databases/$(database)/documents/parcelRiderProfiles/$(riderId))
@@ -290,7 +313,7 @@ service cloud.firestore {
         && request.resource.data.message == 'Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।'
         && request.resource.data.status == 'open'
         && request.resource.data.createdAt == request.time;
-      allow read: if signedIn() && (isSupportAdmin() || resource.data.customerId == request.auth.uid);
+      allow read: if isSuperAdmin() || (signedIn() && resource.data.customerId == request.auth.uid) || (isSupportAdmin() && hasSupportMarketScope(resource.data));
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','handledBy','handledAt','resolvedBy','resolvedAt','cancelledAt','updatedAt'])
         && request.resource.data.updatedAt == request.time
@@ -299,12 +322,12 @@ service cloud.firestore {
           && request.resource.data.status == 'cancelled'
           && request.resource.data.cancelledAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','cancelledAt','updatedAt']))
-        || (isSupportAdmin() && resource.data.status == 'open'
+        || (isSupportAdmin() && hasSupportMarketScope(resource.data) && resource.data.status == 'open'
           && request.resource.data.status == 'acknowledged'
           && request.resource.data.handledBy == request.auth.uid
           && request.resource.data.handledAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','handledBy','handledAt','updatedAt']))
-        || (isSupportAdmin() && resource.data.status == 'acknowledged'
+        || (isSupportAdmin() && hasSupportMarketScope(resource.data) && resource.data.status == 'acknowledged'
           && resource.data.handledBy == request.auth.uid
           && request.resource.data.status == 'resolved'
           && request.resource.data.resolvedBy == request.auth.uid
