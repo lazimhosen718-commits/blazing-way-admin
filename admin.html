@@ -629,8 +629,16 @@ function loadAdminAccounts(){
      if(!keys.length)return;
      sectorButton.disabled=true;
      try{
-      const result=await httpsCallable(functions,"setSupportAdminSectorScope")({uid:item.id,serviceKeys:keys});
-      alert("Support Admin-এর Global Sector Access সংরক্ষিত হয়েছে: "+result.data.serviceKeys.join(", "));
+      const adminRef=doc(db,"adminAccounts",item.id);
+      const auditRef=doc(collection(db,"adminAuditLogs"));
+      await runTransaction(db,async tx=>{
+       tx.update(adminRef,{
+        supportSectorScope:{scopeType:"global_support_sectors",countryCodes:["*"],serviceKeys:keys,serviceAreas:{"*":["*"]},assignedBy:auth.currentUser.uid,assignedAt:serverTimestamp()},
+        scopeUpdatedBy:auth.currentUser.uid,scopeUpdatedAt:serverTimestamp()
+       });
+       tx.set(auditRef,{actorUid:auth.currentUser.uid,targetUid:item.id,action:"support_sector_scope_assigned",countryPolicy:"all_countries",serviceKeys:keys,createdAt:serverTimestamp()});
+      });
+      alert("Support Admin-এর Global Sector Access সংরক্ষিত হয়েছে: "+keys.join(", "));
      }catch(e){alert("Sector Permission পরিবর্তন হয়নি: "+(e.message||e.code));}
      finally{sectorButton.disabled=false;}
     };
