@@ -227,8 +227,8 @@ service cloud.firestore {
     match /rideBookings/{bookingId} {
       allow read: if isRideAdmin()
         || (isSupportAdmin() && hasSupportMarketScope(resource.data))
-        || (signedIn() && resource.data.passengerId == request.auth.uid)
-        || (signedIn() && resource.data.driverId == request.auth.uid && isApprovedDriver(request.auth.uid));
+        || (signedIn() && 'passengerId' in resource.data && resource.data.passengerId == request.auth.uid)
+        || (signedIn() && 'driverId' in resource.data && resource.data.driverId == request.auth.uid && isApprovedDriver(request.auth.uid));
 
       allow create: if signedIn()
         && request.resource.data.keys().hasAll([
