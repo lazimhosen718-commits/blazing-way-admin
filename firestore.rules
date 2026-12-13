@@ -214,6 +214,7 @@ service cloud.firestore {
 
     match /rideBookings/{bookingId} {
       allow read: if isRideAdmin()
+        || (isSupportAdmin() && hasSupportMarketScope(resource.data))
         || (signedIn() && resource.data.passengerId == request.auth.uid)
         || (signedIn() && resource.data.driverId == request.auth.uid && isApprovedDriver(request.auth.uid));
 
@@ -734,6 +735,7 @@ service cloud.firestore {
     // until the production order schema and server-side fee transaction exist.
     match /foodOrders/{orderId} {
       allow read: if (isFoodAdmin() || isFoodRiderAdmin())
+        || (isSupportAdmin() && hasSupportMarketScope(resource.data))
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.merchantId == request.auth.uid && isApprovedMerchant(request.auth.uid))
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedFoodRider(request.auth.uid))
