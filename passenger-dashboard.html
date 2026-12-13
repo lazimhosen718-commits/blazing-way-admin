@@ -695,9 +695,9 @@ async function submitParcelBooking(){
  const b=document.getElementById("parcelBookBtn");b.disabled=true;
  try{
   const gps=await getFreshRequiredGps();
-  const profile=(await getDoc(doc(db,"passengerProfiles",user.uid))).data()||{};
-  const ref=await addDoc(collection(db,"parcelOrders"),{customerId:user.uid,customerName:profile.fullName||user.displayName||"Customer",customerPhone:profile.phone||"",pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
-  parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+ref.id,true);
+  const call=httpsCallable(functions,"placeParcelOrder");
+  const result=await call({pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description});
+  parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+result.data.orderId,true);
   ["parcelPickup","parcelDrop","parcelReceiver","parcelReceiverPhone","parcelDescription"].forEach(id=>document.getElementById(id).value="");
  }catch(e){parcelMsg("parcelMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
 }
@@ -708,8 +708,9 @@ async function submitBusinessBooking(){
  const b=document.getElementById("businessBookBtn");b.disabled=true;
  try{
   const gps=await getFreshRequiredGps();
-  const ref=await addDoc(collection(db,"businessDeliveryOrders"),{customerId:user.uid,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,productDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
-  parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+ref.id,true);
+  const call=httpsCallable(functions,"placeBusinessDeliveryOrder");
+  const result=await call({businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,productDescription:description});
+  parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+result.data.orderId,true);
  }catch(e){parcelMsg("businessMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
 }
 document.getElementById("parcelBookBtn").addEventListener("click",submitParcelBooking);
