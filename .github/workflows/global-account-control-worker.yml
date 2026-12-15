@@ -1,0 +1,32 @@
+name: Global Account Control Worker Validation
+
+on:
+  push:
+    branches:
+      - feature/global-account-control-worker
+    paths:
+      - "workers/global-account-control/**"
+      - ".github/workflows/global-account-control-worker.yml"
+  pull_request:
+    paths:
+      - "workers/global-account-control/**"
+      - ".github/workflows/global-account-control-worker.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  worker-validation:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/global-account-control
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Worker syntax
+        run: node --check src/index.js
+      - name: Run Worker security tests
+        run: node --test test/*.test.js
