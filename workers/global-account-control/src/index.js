@@ -415,9 +415,19 @@ async function handle(request, env) {
       const target = await findAuthUserByUid(env.FIREBASE_PROJECT_ID, token, uid);
       if (!target) throw new Error("Account not found");
       const record = safeUser(target);
+      const now = new Date().toISOString();
+      // Revoke existing Firestore access before archiving or deleting Auth.
+      // If a later operation fails, the account remains blocked by Firestore Rules.
+      await writeFirestore(env, token, "accountControlStates", uid, {
+        uid: firestoreString(uid),
+        status: firestoreString("suspended"),
+        disabled: firestoreBoolean(true),
+        updatedBy: firestoreString(caller.localId),
+        updatedAt: firestoreTimestamp(now)
+      });
       await writeFirestore(env, token, "accountControlArchives", uid, {
         ...Object.fromEntries(Object.entries(record).map(([key, value]) => [key, firestoreString(value ?? "")])),
-        archivedAt: firestoreTimestamp(new Date().toISOString()),
+        archivedAt: firestoreTimestamp(now),
         archivedBy: firestoreString(caller.localId),
         retentionNote: firestoreString("Auth account removed; business/order/payment/SOS records are not cascade-deleted.")
       });
