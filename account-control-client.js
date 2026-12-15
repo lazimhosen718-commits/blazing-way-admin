@@ -1,13 +1,24 @@
 // Shared BLAZING-WAY login-history client.
 // Set this once the Cloudflare Worker has been deployed. Keep empty until then:
 // https://<your-worker-subdomain>.workers.dev
-export const ACCOUNT_CONTROL_WORKER_URL = "";
+function getWorkerUrl() {
+  try {
+    return String(
+      window.BLAZING_WAY_ACCOUNT_CONTROL_WORKER_URL
+      || localStorage.getItem("blazingWayGlobalAccountControlApi")
+      || ""
+    ).trim().replace(/\\/$/, "");
+  } catch {
+    return "";
+  }
+}
 
 export async function recordLoginEvent(user, appKey) {
-  if (!user || !ACCOUNT_CONTROL_WORKER_URL) return false;
+  const endpoint = getWorkerUrl();
+  if (!user || !endpoint) return false;
   try {
     const idToken = await user.getIdToken();
-    const response = await fetch(ACCOUNT_CONTROL_WORKER_URL, {
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "content-type": "application/json",
