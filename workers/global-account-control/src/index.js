@@ -263,7 +263,7 @@ async function handle(request, env) {
       if (!allowedApps.has(appKey)) throw new Error("Unsupported login app");
       const token = await googleAccessToken(env);
       const collectionUrl = FIRESTORE_BASE + "/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
-        + "/databases/(default)/documents/loginEvents/" + encodeURIComponent(user.localId) + "/events";
+        + "/databases/(default)/documents/loginEvents/" + encodeURIComponent(user.localId) + "/loginHistory";
       const eventResponse = await fetch(collectionUrl, {
         method: "POST",
         headers: { authorization: "Bearer " + token, "content-type": "application/json" },
@@ -292,7 +292,7 @@ async function handle(request, env) {
           headers: { authorization: "Bearer " + token, "content-type": "application/json" },
           body: JSON.stringify({
             structuredQuery: {
-              from: [{ collectionId: "events", allDescendants: true }],
+              from: [{ collectionId: "loginHistory", allDescendants: true }],
               orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }],
               limit
             }
@@ -302,7 +302,7 @@ async function handle(request, env) {
       const historyRows = await historyResponse.json().catch(() => ({}));
       if (!historyResponse.ok) throw new Error(historyRows.error?.message || "Login history query failed");
       const events = (Array.isArray(historyRows) ? historyRows : [])
-        .filter(row => row.document?.name?.includes("/loginEvents/"))
+        .filter(row => row.document?.name?.includes("/loginEvents/") && row.document?.name?.includes("/loginHistory/"))
         .map(row => {
           const fields = row.document.fields || {};
           const parts = row.document.name.split("/");
