@@ -1,0 +1,31 @@
+# BLAZING-WAY Global Account Control Worker
+
+This Worker is an external privileged API for Firebase Spark projects. It does not use Firebase Cloud Functions and does not change the Firebase billing plan.
+
+## Current API
+
+All requests are POST JSON and require `Authorization: Bearer <Firebase ID token>`.
+
+- `{"action":"list","limit":100,"pageToken":""}`: paginated Firebase Auth users. Returns UID, email, phone, custom-claim role (or `unassigned`), disabled state, creation time, last login time and email verification state.
+- `{"action":"setStatus","uid":"...","status":"hold"}`: disables sign-in for `hold` and `suspended`; `active` re-enables sign-in. The fixed Super Admin UID cannot be changed.
+- `{"action":"remove","uid":"..."}`: writes an archive and audit entry, then deletes only the Firebase Auth identity. It does not cascade-delete Firestore order, payment, SOS, wallet or support records.
+
+The endpoint accepts requests only from `ADMIN_ORIGIN` when configured and independently verifies the Firebase ID token against Firebase Auth. The caller must match the fixed Super Admin UID in source. The Worker service account key is never stored in Git.
+
+## Cloudflare Worker configuration
+
+1. Create a Cloudflare Worker named `blazing-way-global-account-control`.
+2. Set `FIREBASE_PROJECT_ID=blazing-way` and `ADMIN_ORIGIN` to the exact HTTPS origin hosting the Super Admin dashboard.
+3. Set `FIREBASE_WEB_API_KEY` as a Worker secret/variable from the existing Firebase web app configuration.
+4. Add the Firebase service account JSON as secret `FIREBASE_SERVICE_ACCOUNT_JSON`. The service account must have only the minimum required Firebase Authentication user-management and Firestore document permissions. Never commit or paste the private key into chat.
+5. Deploy with Wrangler from this directory after installing Wrangler and authenticating the Cloudflare account.
+6. Verify the Worker URL, CORS origin, Super Admin-only denial, user listing, hold/restore, archive-before-delete, and audit log in a test Firebase project before connecting production UI.
+
+## Important limitations / follow-up
+
+- `lastLoginAt` is Firebase's latest sign-in timestamp, not a full historical login-event feed. Full login history requires a separate trusted login-event collector.
+- Role display is read from Firebase Auth custom claims. Existing role assignments stored only in Firestore will show `unassigned` until the role projection is implemented and verified.
+- Hold and suspended both disable Firebase Auth sign-in; the distinct status is recorded in the audit log. A separate Firestore account-status policy is still needed to block already-issued sessions and app-level actions.
+- Phone OTP password recovery and email delivery are not implemented by this API.
+- No production deployment is performed by this repository change. Do not use until secrets, IAM permissions, tests and the Admin UI integration are completed.
+- Do not delete Firestore business records when deleting an Auth identity. Retention, legal deletion requests and backup policy must be handled separately.
