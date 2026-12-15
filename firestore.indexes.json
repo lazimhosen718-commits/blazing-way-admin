@@ -55,7 +55,7 @@
       ]
     },
     {
-      "collectionGroup": "events",
+      "collectionGroup": "loginHistory",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
         {
