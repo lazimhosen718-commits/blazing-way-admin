@@ -279,6 +279,15 @@ async function handle(request, env) {
       return json({ success: true, eventId: eventData.name?.split("/").pop() || null }, 201, allowedOrigin);
     }
 
+    if (action === "health") {
+      return json({
+        ok: true,
+        service: "blazing-way-global-account-control",
+        projectConfigured: Boolean(env.FIREBASE_PROJECT_ID),
+        adminOriginConfigured: Boolean(env.ADMIN_ORIGIN)
+      }, 200, allowedOrigin);
+    }
+
     const caller = await verifySuperAdmin(request, env);
 
     if (action === "loginHistory") {
@@ -320,7 +329,8 @@ async function handle(request, env) {
     if (action === "list") {
       const token = await googleAccessToken(env);
       const pageToken = typeof body.pageToken === "string" ? body.pageToken : "";
-      const limit = Math.max(1, Math.min(Number(body.limit) || 100, 1000));
+      // Seven profile documents are fetched per Auth user; keep batches safely below Firestore batchGet limits.
+      const limit = Math.max(1, Math.min(Number(body.limit) || 100, 100));
       const query = new URLSearchParams({ maxResults: String(limit) });
       if (pageToken) query.set("nextPageToken", pageToken);
       const result = await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
