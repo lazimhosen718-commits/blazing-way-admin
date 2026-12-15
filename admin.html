@@ -718,6 +718,19 @@ function renderGlobalAccountUsers(users,append=false){
    };
    actions.appendChild(button);
   };
+  if(user.email){
+   const reset=document.createElement("button");reset.type="button";reset.textContent="Send Password Reset Email";
+   reset.onclick=async()=>{
+    if(!confirm("এই account-এর registered email-এ password reset link পাঠাবেন?"))return;
+    reset.disabled=true;
+    try{
+     await callGlobalAccountControl("sendPasswordReset",{uid:user.uid,email:user.email});
+     $("globalAccountControlStatus").textContent="Password reset email request পাঠানো হয়েছে।";
+    }catch(error){$("globalAccountControlStatus").textContent=error.message||"Password reset email পাঠানো যায়নি।";}
+    finally{reset.disabled=false;}
+   };
+   actions.appendChild(reset);
+  }
   addAction("Restore","active","approveBtn");
   addAction("Hold","hold","");
   addAction("Suspend","suspended","rejectBtn");
