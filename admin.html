@@ -97,6 +97,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
 </div>
 
+<div class="card" id="publicSosInboxCard" style="display:none">
+ <h2>🆘 Public SOS — Support Team</h2>
+ <p class="small">শুধু সক্রিয় Support Admin এবং Super Admin এই Inbox দেখতে পারবেন। SOS গ্রহণ করলে Customer Status আপডেট হবে।</p>
+ <div id="publicSosInbox">SOS লোড হচ্ছে...</div>
+</div>
+
 <div class="card" id="customerSupportInboxCard" style="display:none">
  <h2>📩 Customer Support Inbox</h2>
  <div id="adminCustomerMessages">বার্তা লোড হচ্ছে...</div>
@@ -390,6 +396,8 @@ let stopCommissionSettings=null;
 let stopRideOperationsSettings=null;
 let currentAdminRoles=[];
 let currentIsSuperAdmin=false;
+let currentSupportSectorKeys=[];
+let supportRideStop=null, supportFoodStop=null;
 
 let availableDrivers=[];
 let latestBookingDocs=[];
@@ -592,7 +600,7 @@ function loadAdminAccounts(){
    const d=item.data();const card=foodCard(d.displayName||d.email||item.id,[
     ["Email",d.email||"—"],["Role",d.role||"—"],["UID",item.id],["Status",d.status||"active"]
    ]);
-   if(currentIsSuperAdmin && d.status!=="disabled"){
+   if(currentIsSuperAdmin && d.status!=="disabled" && d.role!=="support"){
     const scopeInfo=document.createElement("p");
     scopeInfo.className="small";
     const roleServices={ride:"Bike + Car Ride",food:"Food",food_rider:"Food Delivery",parcel:"Parcel + Business Delivery + Emergency Delivery",support:"Customer Support",system:"System Diagnostics"};
@@ -610,6 +618,48 @@ function loadAdminAccounts(){
      finally{scopeButton.disabled=false;}
     };
     card.appendChild(scopeButton);
+   }
+   if(currentIsSuperAdmin && d.role==="support" && d.status!=="disabled"){
+    const sectorButton=document.createElement("button");
+    sectorButton.textContent="Support Sector Access নির্ধারণ";
+    sectorButton.onclick=async()=>{
+     const groups={
+       RIDE:["bike_ride","car_ride"],
+       FOOD:["food","food_delivery"],
+       SOS:["customer_support"],
+       PARCEL:["parcel"],
+       BUSINESS_DELIVERY:["business_delivery"],
+       EMERGENCY:["emergency_medicine","emergency_grocery","emergency_products"]
+      };
+      const choices=[...new Set(Object.values(groups).flat())];
+      const current=(d.supportSectorScope?.serviceKeys||[]).join(",");
+      const answer=prompt("সব দেশের জন্য Sector দিন।\nগ্রুপ: RIDE, FOOD, SOS, PARCEL, BUSINESS_DELIVERY, EMERGENCY, ALL\nRIDE = Bike + Car; FOOD = Food + Food Delivery; SOS = SOS Support।\nএকাধিক দিতে কমা ব্যবহার করুন।",current||"RIDE,FOOD,SOS");
+      if(answer===null)return;
+      const tokens=answer.split(",").map(x=>x.trim().toUpperCase()).filter(Boolean);
+      const keys=[...new Set(tokens.flatMap(token=>token==="ALL"?choices:(groups[token]||[token.toLowerCase()])))];
+      if(!keys.length||keys.some(key=>!choices.includes(key))){
+       alert("ভুল Sector দেওয়া হয়েছে। RIDE, FOOD, SOS, PARCEL, BUSINESS_DELIVERY, EMERGENCY অথবা ALL লিখুন।");
+       return;
+      }
+     sectorButton.disabled=true;
+     try{
+      const adminRef=doc(db,"adminAccounts",item.id);
+      const auditRef=doc(collection(db,"adminAuditLogs"));
+      await runTransaction(db,async tx=>{
+       tx.update(adminRef,{
+        supportSectorScope:{scopeType:"global_support_sectors",countryCodes:["*"],serviceKeys:keys,serviceAreas:{"*":["*"]},assignedBy:auth.currentUser.uid,assignedAt:serverTimestamp()},
+        scopeUpdatedBy:auth.currentUser.uid,scopeUpdatedAt:serverTimestamp()
+       });
+       tx.set(auditRef,{actorUid:auth.currentUser.uid,targetUid:item.id,action:"support_sector_scope_assigned",countryPolicy:"all_countries",serviceKeys:keys,createdAt:serverTimestamp()});
+      });
+      alert("Support Admin-এর Global Sector Access সংরক্ষিত হয়েছে: "+keys.join(", "));
+     }catch(e){alert("Sector Permission পরিবর্তন হয়নি: "+(e.message||e.code));}
+     finally{sectorButton.disabled=false;}
+    };
+    card.appendChild(sectorButton);
+    const assigned=document.createElement("p");assigned.className="small";
+    assigned.textContent="অনুমোদিত Sector (সব দেশ): "+((d.supportSectorScope?.serviceKeys||[]).join(", ")||"এখনো নির্ধারণ হয়নি");
+    card.appendChild(assigned);
    }
    if(d.status!=="disabled"){
     const roleSelect=document.createElement("select");
@@ -652,7 +702,12 @@ function applyAdminRoleVisibility(){
  const rideFinance=currentIsSuperAdmin||currentAdminRoles.includes("ride");
  const foodFinance=currentIsSuperAdmin||currentAdminRoles.includes("food");
 
- ["driverApplicationsSummary","passengerManagementSummary","rideMonitoringSummary","onlineDriversCard","driverApplicationsCard","rideBookingsCard"].forEach(id=>setCardVisible(id,ride));
+ const support=currentAdminRoles.includes("support");
+ const supportRide=support&&currentSupportSectorKeys.some(k=>["bike_ride","car_ride"].includes(k));
+ const supportFood=support&&currentSupportSectorKeys.some(k=>["food","food_delivery"].includes(k));
+ const supportSos=support&&currentSupportSectorKeys.includes("customer_support");
+ ["driverApplicationsSummary","passengerManagementSummary","rideMonitoringSummary","onlineDriversCard","driverApplicationsCard"].forEach(id=>setCardVisible(id,ride));
+ setCardVisible("rideBookingsCard",ride||supportRide);
  ["commissionSettings","rideOperationsSettings","adminAccountManagement","riderServiceSettings"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
  setCardVisible("driverPaymentManagement",rideFinance);
  setCardVisible("passengerDepositApproval",rideFinance);
@@ -660,14 +715,15 @@ function applyAdminRoleVisibility(){
  setCardVisible("foodCustomerSummary",food);
  setCardVisible("merchantSummary",food);
  setCardVisible("foodRiderSummary",foodRider);
- setCardVisible("foodOrderSummary",food||foodRider);
+ setCardVisible("foodOrderSummary",food||foodRider||supportFood);
  setCardVisible("foodCustomerManagement",food);
  setCardVisible("merchantManagement",food);
  setCardVisible("foodRiderManagement",foodRider);
- setCardVisible("foodOrderMonitoring",food||foodRider);
+ setCardVisible("foodOrderMonitoring",food||foodRider||supportFood);
  setCardVisible("foodWalletReport",foodFinance);
  setCardVisible("parcelRiderManagement",parcel);
- setCardVisible("customerSupportInboxCard",currentIsSuperAdmin||currentAdminRoles.includes("support"));
+ setCardVisible("customerSupportInboxCard",currentIsSuperAdmin);
+ setCardVisible("publicSosInboxCard",currentIsSuperAdmin||supportSos);
  setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
  const welcome=document.querySelector("#dashboard > .card h2");
@@ -677,6 +733,11 @@ function applyAdminRoleVisibility(){
 // AUTH CHECK
 onAuthStateChanged(auth,async user=>{
 
+ if(stopPublicSosRequests){stopPublicSosRequests();stopPublicSosRequests=null;}
+ if(supportRideStop){supportRideStop();supportRideStop=null;}
+ if(supportFoodStop){supportFoodStop();supportFoodStop=null;}
+ currentSupportSectorKeys=[];
+ if(stopCustomerMessages){stopCustomerMessages();stopCustomerMessages=null;}
  if(stopApplications)stopApplications();
  if(stopPresence)stopPresence();
  if(stopBookings)stopBookings();
@@ -717,6 +778,7 @@ onAuthStateChanged(auth,async user=>{
  try{
   currentIsSuperAdmin=user.uid===SUPER_ADMIN_UID;
   currentAdminRoles=[];
+  currentSupportSectorKeys=[];
   if(!currentIsSuperAdmin){
    const adminSnap=await getDoc(doc(db,"adminAccounts",user.uid));
    if(adminSnap.exists()){
@@ -725,6 +787,7 @@ onAuthStateChanged(auth,async user=>{
      // This panel assigns exactly one primary role per Service Admin.
      // Prefer the canonical role field so stale/extra roles cannot widen access.
      currentAdminRoles=adminData.role?[adminData.role]:(Array.isArray(adminData.roles)?adminData.roles:[]);
+     if(adminData.role==="support" && adminData.supportSectorScope?.scopeType==="global_support_sectors" && Array.isArray(adminData.supportSectorScope.serviceKeys)) currentSupportSectorKeys=adminData.supportSectorScope.serviceKeys.filter(k=>["bike_ride","car_ride","food","food_delivery","customer_support"].includes(k));
     }
    }
   }
@@ -735,6 +798,8 @@ onAuthStateChanged(auth,async user=>{
 
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
     loadApplications();loadOnlineDrivers();loadRideBookings();
+   }else if(currentAdminRoles.includes("support") && currentSupportSectorKeys.some(k=>["bike_ride","car_ride"].includes(k))){
+    loadSupportSectorRecords("rideBookings",currentSupportSectorKeys.filter(k=>["bike_ride","car_ride"].includes(k)),"rideBookings","Ride");
    }
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
     loadPayments();loadDepositRequests();loadFinanceRideData();loadRideCommissionSettings();
@@ -746,6 +811,8 @@ onAuthStateChanged(auth,async user=>{
      foodRider:currentIsSuperAdmin||currentAdminRoles.includes("food_rider"),
      finance:currentIsSuperAdmin||currentAdminRoles.includes("food")
     });
+   }else if(currentAdminRoles.includes("support") && currentSupportSectorKeys.some(k=>["food","food_delivery"].includes(k))){
+    loadSupportSectorRecords("foodOrders",currentSupportSectorKeys.filter(k=>["food","food_delivery"].includes(k)),"foodOrders","Food");
    }
    if(currentIsSuperAdmin){
     loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();
@@ -753,9 +820,10 @@ onAuthStateChanged(auth,async user=>{
     $("customerCommunicationAdmin").style.display="block";
     loadCustomerCommunicationAdmin();
     loadCustomerSupportInbox();
+    loadPublicSosInbox(false);
    }else{
     $("customerCommunicationAdmin").style.display="none";
-    if(currentAdminRoles.includes("support")) loadCustomerSupportInbox();
+    if(currentAdminRoles.includes("support")&&currentSupportSectorKeys.includes("customer_support"))loadPublicSosInbox(true);
    }
   }else{
    await signOut(auth);
@@ -851,6 +919,7 @@ function loadParcelRiderApplications(){
 
 let stopAdminOffers=null;
 let stopCustomerMessages=null;
+let stopPublicSosRequests=null;
 function loadCustomerCommunicationAdmin(){
  if(stopAdminOffers)stopAdminOffers();
  if(stopCustomerMessages)stopCustomerMessages();
@@ -867,6 +936,61 @@ function loadCustomerCommunicationAdmin(){
    row.append(title,detail,state,toggle);box.appendChild(row);
   });
  },e=>{$("adminOffersList").textContent="Offers Rules পরীক্ষা করুন: "+e.code;});
+}
+function loadSupportSectorRecords(collectionName,serviceKeys,targetId,label){
+ const oldStop=collectionName==="rideBookings"?supportRideStop:supportFoodStop;if(oldStop)oldStop();
+ const target=$(targetId);if(!target)return;target.textContent=label+" records লোড হচ্ছে...";
+ // Firestore Rules must be able to prove each equality query independently.
+ // Never replace this with an unscoped collection read or weaken the Rules.
+ const snapshots=new Map(),unsubscribers=[];
+ let failed=false;
+ const render=()=>{
+  if(failed)return;
+  const records=new Map();
+  snapshots.forEach(docs=>docs.forEach(d=>records.set(d.id,d)));
+  const docs=[...records.values()].sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
+  target.replaceChildren();
+  const heading=document.createElement("p");heading.textContent=label+" • Assigned Sector • মোট "+docs.length+"টি (শুধু দেখা যাবে)";target.append(heading);
+  if(!docs.length){target.append("এখনো trusted metadata-যুক্ত "+label+" record নেই।");return;}
+  docs.forEach(d=>{const x=d.data(),card=document.createElement("div");card.className="application";const title=document.createElement("strong");title.textContent=label+" • "+(x.serviceKey||"");const detail=document.createElement("p");detail.textContent="ID: "+d.id+" | Country: "+(x.countryCode||"—")+" | Area: "+(x.serviceAreaId||"—")+" | Status: "+(x.status||"—");const owner=document.createElement("p");owner.textContent="Customer: "+(x.customerName||x.customerId||x.passengerId||"—");card.append(title,detail,owner);target.append(card);});
+ };
+ const uniqueKeys=[...new Set(serviceKeys)].filter(k=>typeof k==="string"&&k.length>0);
+ if(!uniqueKeys.length){target.textContent=label+" Sector অনুমোদিত নয়।";return;}
+ uniqueKeys.forEach(serviceKey=>{
+  const scopedQuery=query(collection(db,collectionName),where("marketMetadataVersion","==",1),where("marketMetadataSource","==","server_registry"),where("serviceKey","==",serviceKey));
+  unsubscribers.push(onSnapshot(scopedQuery,snap=>{snapshots.set(serviceKey,snap.docs);render();},e=>{failed=true;unsubscribers.forEach(stop=>stop());target.textContent=label+" records load হয়নি: "+(e.code||e.message);}));
+ });
+ const stop=()=>unsubscribers.forEach(unsubscribe=>unsubscribe());
+ if(collectionName==="rideBookings")supportRideStop=stop;else supportFoodStop=stop;
+}
+
+function loadPublicSosInbox(isScopedSupport=false){
+ if(stopPublicSosRequests)stopPublicSosRequests();
+ const box=$("publicSosInbox");
+ const sosQuery=isScopedSupport?query(collection(db,"publicSosRequests"),where("marketMetadataVersion","==",1),where("marketMetadataSource","==","server_registry"),where("serviceKey","==","customer_support")):collection(db,"publicSosRequests");
+ stopPublicSosRequests=onSnapshot(sosQuery,snap=>{
+  box.replaceChildren();
+  const docs=snap.docs.slice().sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
+  if(!docs.length){box.textContent="এখনো কোনো Public SOS আসেনি।";return;}
+  docs.forEach(d=>{
+   const x=d.data(),row=document.createElement("div");row.className="application";
+   const title=document.createElement("strong");title.textContent="🆘 "+(x.status||"open").toUpperCase()+" • "+d.id;row.append(title);
+   const who=document.createElement("p");who.textContent="Customer UID: "+x.customerId+" | ফোন: "+x.customerPhone;row.append(who);
+   const gps=document.createElement("a");gps.href="https://www.google.com/maps?q="+encodeURIComponent(x.pickupLat+","+x.pickupLng);gps.target="_blank";gps.rel="noopener noreferrer";gps.textContent="📍 Customer GPS Map খুলুন";row.append(gps);
+   const time=document.createElement("p");time.className="small";time.textContent=x.createdAt?.toDate?x.createdAt.toDate().toLocaleString("bn-BD"):"";row.append(time);
+   const state=document.createElement("p");state.textContent=({open:"নতুন — গ্রহণের অপেক্ষায়",acknowledged:"Support সহায়তা চলছে",resolved:"সহায়তা সম্পন্ন",cancelled:"Customer বাতিল করেছেন"})[x.status]||x.status;row.append(state);
+   if(x.status==="open"){
+    const accept=document.createElement("button");accept.className="approveBtn";accept.textContent="SOS গ্রহণ করুন";
+    accept.onclick=async()=>{accept.disabled=true;try{await updateDoc(doc(db,"publicSosRequests",d.id),{status:"acknowledged",handledBy:auth.currentUser.uid,handledAt:serverTimestamp(),updatedAt:serverTimestamp()});}catch(e){accept.disabled=false;alert("SOS গ্রহণ হয়নি: "+(e.code||e.message));}};
+    row.append(accept);
+   }else if(x.status==="acknowledged"&&x.handledBy===auth.currentUser.uid){
+    const done=document.createElement("button");done.className="approveBtn";done.textContent="সহায়তা সম্পন্ন করুন";
+    done.onclick=async()=>{done.disabled=true;try{await updateDoc(doc(db,"publicSosRequests",d.id),{status:"resolved",resolvedBy:auth.currentUser.uid,resolvedAt:serverTimestamp(),updatedAt:serverTimestamp()});}catch(e){done.disabled=false;alert("Status update হয়নি: "+(e.code||e.message));}};
+    row.append(done);
+   }
+   box.append(row);
+  });
+ },e=>{box.textContent="Public SOS Inbox load হয়নি: "+(e.code||e.message);});
 }
 function loadCustomerSupportInbox(){
  if(stopCustomerMessages)stopCustomerMessages();

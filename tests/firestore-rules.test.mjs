@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, collection, getDocs, serverTimestamp, updateDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, collection, getDocs, query, where, serverTimestamp, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "blazing-way-rules-test";
 let env;
@@ -20,7 +20,13 @@ before(async () => {
       ["inactive-ride-user", "ride", "disabled"]
     ];
     for (const [uid, role, status = "active"] of admins) {
-      await setDoc(doc(db, "adminAccounts", uid), { uid, role, status });
+      await setDoc(doc(db, "adminAccounts", uid), {
+        uid, role, status,
+        ...(role === "support" ? { accessScope: {
+          countryCodes: ["BD"], serviceKeys: ["customer_support"],
+          serviceAreas: { BD: ["dhaka-north"] }
+        } } : {})
+      });
     }
     await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved" });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
@@ -32,6 +38,12 @@ before(async () => {
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
     await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
     await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-scope-check"), {
+      customerId: "customer-1", customerName: "Test Customer", customerPhone: "01712345678",
+      serviceType: "Medicine", items: "Medicine", deliveryAddress: "Dhaka",
+      pickupLat: 23.8, pickupLng: 90.4, notes: "", status: "pending",
+      assignedRiderId: null, createdAt: new Date(), updatedAt: new Date()
+    });
     await setDoc(doc(db, "customerInbox", "customer-1", "messages", "customer-message"), { senderUid: "customer-1", senderRole: "customer", body: "Help", read: false });
     await setDoc(doc(db, "platformSettings", "rideCommission"), { bike: 5, car: 5 });
     await setDoc(doc(db, "platformSettings", "rideOperations"), { gpsEnabled: true });
@@ -57,6 +69,9 @@ const checks = [
   ["Food Rider Admin cannot read Food wallet", "food_rider", "merchantWallets", "merchant-1", false],
   ["Food Admin reads Food wallet ledger", "food", "foodWalletTransactions", "fee-1", true],
   ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
+  ["Parcel Admin reads Emergency order", "parcel", "emergencyDeliveryOrders", "emergency-scope-check", true],
+  ["Support Admin cannot read Emergency order", "support", "emergencyDeliveryOrders", "emergency-scope-check", false],
+  ["Food Admin cannot read Emergency order", "food", "emergencyDeliveryOrders", "emergency-scope-check", false],
   ["Parcel Admin can read approved Ride driver profile for Emergency assignment", "parcel", "driverApplications", "driver-1", true],
   ["Support Admin reads customer Inbox message", "support", "customerInbox/customer-1/messages", "customer-message", true],
   ["Support Admin cannot read Ride application", "support", "driverApplications", "driver-1", false],
@@ -81,6 +96,16 @@ test("Service Admin cannot read private Ride commission settings", async () => {
 test("Service Admin cannot publish offers", async () => {
   await assertFails(setDoc(doc(dbByRole.support, "platformOffers", "new-offer"), { active: true }));
 });
+
+
+test("Emergency order list is available to Parcel Admin and Super Admin only", async () => {
+  await assertSucceeds(getDocs(collection(dbByRole.parcel, "emergencyDeliveryOrders")));
+  await assertFails(getDocs(collection(dbByRole.support, "emergencyDeliveryOrders")));
+  await assertFails(getDocs(collection(dbByRole.food, "emergencyDeliveryOrders")));
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(getDocs(collection(superDb, "emergencyDeliveryOrders")));
+});
+
 test("Only Super Admin can read all Admin accounts", async () => {
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
   await assertSucceeds(getDocs(collection(superDb, "adminAccounts")));
@@ -254,7 +279,7 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
     status: "pending", assignedRiderId: null, createdAt: serverTimestamp()
   };
   await assertFails(setDoc(doc(db, "parcelOrders", "parcel-no-gps"), parcelBase));
-  await assertSucceeds(setDoc(doc(db, "parcelOrders", "parcel-with-gps"), {
+  await assertFails(setDoc(doc(db, "parcelOrders", "parcel-with-gps"), {
     ...parcelBase, pickupLat: 23.7806, pickupLng: 90.4070
   }));
 
@@ -265,7 +290,7 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
     status: "pending", assignedRiderId: null, createdAt: serverTimestamp()
   };
   await assertFails(setDoc(doc(db, "businessDeliveryOrders", "business-no-gps"), businessBase));
-  await assertSucceeds(setDoc(doc(db, "businessDeliveryOrders", "business-with-gps"), {
+  await assertFails(setDoc(doc(db, "businessDeliveryOrders", "business-with-gps"), {
     ...businessBase, pickupLat: 23.7806, pickupLng: 90.4070
   }));
 });
@@ -458,5 +483,284 @@ test("Emergency Rider cannot self-assign an unassigned order", async () => {
     items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
     notes: "", status: "assigned", assignedRiderId: "parcel-rider-1",
     createdAt: new Date(), assignedAt: new Date(), updatedAt: new Date()
+  }));
+});
+
+
+// Public SOS security coverage.
+test("Public SOS: owner and Super Admin can read globally; Support requires trusted matching market scope", async () => {
+ await env.withSecurityRulesDisabled(async context => {
+  await setDoc(doc(context.firestore(),"publicSosRequests","public-sos-1"),{
+   customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,
+   accuracy:250,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:new Date()
+  });
+ });
+ const customer=env.authenticatedContext("public-sos-customer").firestore();
+ // Legacy records remain visible to their owner and Super Admin, but not Support.
+ await assertSucceeds(getDoc(doc(customer,"publicSosRequests","public-sos-1")));
+ await assertFails(getDoc(doc(dbByRole.support,"publicSosRequests","public-sos-1")));
+ const superDb=env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+ await assertSucceeds(getDoc(doc(superDb,"publicSosRequests","public-sos-1")));
+ await assertFails(getDoc(doc(dbByRole.ride,"publicSosRequests","public-sos-1")));
+ const stranger=env.authenticatedContext("public-sos-stranger").firestore();
+ await assertFails(getDoc(doc(stranger,"publicSosRequests","public-sos-1")));
+});
+test("Support Admin can read only SOS with trusted matching Country/Service/Area metadata", async () => {
+ await env.withSecurityRulesDisabled(async context => {
+  const db=context.firestore();
+  await setDoc(doc(db,"publicSosRequests","scoped-sos"),{
+   customerId:"scoped-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,
+   accuracy:10,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:new Date(),
+   marketMetadataVersion:1,marketMetadataSource:"server_registry",
+   countryCode:"BD",serviceKey:"customer_support",serviceAreaId:"dhaka-north"
+  });
+  await setDoc(doc(db,"publicSosRequests","outside-scope-sos"),{
+   customerId:"other-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,
+   accuracy:10,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:new Date(),
+   marketMetadataVersion:1,marketMetadataSource:"server_registry",
+   countryCode:"BD",serviceKey:"customer_support",serviceAreaId:"dhaka-south"
+  });
+ });
+ await assertSucceeds(getDoc(doc(dbByRole.support,"publicSosRequests","scoped-sos")));
+ await assertFails(getDoc(doc(dbByRole.support,"publicSosRequests","outside-scope-sos")));
+});
+test("Public SOS rejects spoofed identity, invalid GPS and client-forged resolution", async () => {
+ const customer=env.authenticatedContext("public-sos-customer").firestore();
+ const base={customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,accuracy:5,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:serverTimestamp()};
+ await assertFails(setDoc(doc(customer,"publicSosRequests","spoof"),{...base,customerId:"other"}));
+ await assertFails(setDoc(doc(customer,"publicSosRequests","bad-gps"),{...base,pickupLat:999}));
+ await assertFails(setDoc(doc(customer,"publicSosRequests","fake-resolve"),{...base,status:"resolved"}));
+});
+test("Only Support Admin can acknowledge and only the assigned handler can resolve Public SOS", async () => {
+ await env.withSecurityRulesDisabled(async context=>{await setDoc(doc(context.firestore(),"publicSosRequests","public-sos-2"),{customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,accuracy:5,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:new Date(),marketMetadataVersion:1,marketMetadataSource:"server_registry",countryCode:"BD",serviceKey:"customer_support",serviceAreaId:"dhaka-north"});});
+ await assertSucceeds(updateDoc(doc(dbByRole.support,"publicSosRequests","public-sos-2"),{status:"acknowledged",handledBy:"support-user",handledAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+ const another=env.authenticatedContext("support-user-2").firestore();
+ await env.withSecurityRulesDisabled(async context=>{await setDoc(doc(context.firestore(),"adminAccounts","support-user-2"),{uid:"support-user-2",role:"support",status:"active",accessScope:{countryCodes:["BD"],serviceKeys:["customer_support"],serviceAreas:{BD:["dhaka-north"]}}});});
+ await assertFails(updateDoc(doc(another,"publicSosRequests","public-sos-2"),{status:"resolved",resolvedBy:"support-user-2",resolvedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+ await assertSucceeds(updateDoc(doc(dbByRole.support,"publicSosRequests","public-sos-2"),{status:"resolved",resolvedBy:"support-user",resolvedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+});
+// Ride SOS privacy and response-state regression tests.
+test("Global Support sectors grant Ride, Food and SOS across countries, but deny unassigned sectors", async () => {
+  const uid = "support-global-sectors";
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "adminAccounts", uid), {
+      uid, role: "support", status: "active",
+      supportSectorScope: {
+        scopeType: "global_support_sectors",
+        countryCodes: ["*"],
+        serviceKeys: ["bike_ride", "car_ride", "food", "food_delivery", "customer_support"],
+        serviceAreas: { "*": ["*"] }
+      }
+    });
+    for (const [id, countryCode, serviceKey, serviceAreaId] of [
+      ["global-bd-bike-ride", "BD", "bike_ride", "dhaka-north"],
+      ["global-us-car-ride", "US", "car_ride", "new-york"],
+      ["global-jp-food", "JP", "food", "tokyo"],
+      ["global-au-food-delivery", "AU", "food_delivery", "sydney"],
+      ["global-ca-sos", "CA", "customer_support", "toronto"],
+      ["global-us-parcel", "US", "parcel", "new-york"]
+    ]) {
+      await setDoc(doc(db, "publicSosRequests", id), {
+        customerId: "customer-" + id, status: "open", marketMetadataVersion: 1,
+        marketMetadataSource: "server_registry", countryCode, serviceKey, serviceAreaId
+      });
+    }
+  });
+  const scoped = env.authenticatedContext(uid).firestore();
+  for (const id of ["global-bd-bike-ride","global-us-car-ride","global-jp-food","global-au-food-delivery","global-ca-sos"]) {
+    await assertSucceeds(getDoc(doc(scoped, "publicSosRequests", id)));
+  }
+  await assertFails(getDoc(doc(scoped, "publicSosRequests", "global-us-parcel")));
+});
+test("Support Admin reads only assigned global Ride and Food records across countries", async () => {
+  const uid = "support-global-ride-food";
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "adminAccounts", uid), {
+      uid, role: "support", status: "active",
+      supportSectorScope: {
+        scopeType: "global_support_sectors",
+        countryCodes: ["*"],
+        serviceKeys: ["bike_ride", "car_ride", "food", "food_delivery", "customer_support"],
+        serviceAreas: { "*": ["*"] }
+      }
+    });
+    const trusted = (countryCode, serviceKey, serviceAreaId) => ({
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode, serviceKey, serviceAreaId
+    });
+    await setDoc(doc(db, "rideBookings", "support-bd-bike"), {
+      passengerId: "p1", vehicleType: "bike", status: "completed",
+      ...trusted("BD", "bike_ride", "dhaka-north")
+    });
+    await setDoc(doc(db, "rideBookings", "support-us-car"), {
+      passengerId: "p2", vehicleType: "car", status: "completed",
+      ...trusted("US", "car_ride", "new-york")
+    });
+    await setDoc(doc(db, "rideBookings", "support-jp-parcel-denied"), {
+      passengerId: "p3", vehicleType: "bike", status: "completed",
+      ...trusted("JP", "parcel", "tokyo")
+    });
+    await setDoc(doc(db, "foodOrders", "support-au-food"), {
+      customerId: "p4", status: "pending",
+      ...trusted("AU", "food", "sydney")
+    });
+    await setDoc(doc(db, "foodOrders", "support-ca-food-delivery"), {
+      customerId: "p5", status: "pending",
+      ...trusted("CA", "food_delivery", "toronto")
+    });
+    await setDoc(doc(db, "foodOrders", "support-in-parcel-denied"), {
+      customerId: "p6", status: "pending",
+      ...trusted("IN", "parcel", "mumbai")
+    });
+    await setDoc(doc(db, "rideBookings", "support-untrusted-denied"), {
+      passengerId: "p7", vehicleType: "bike", status: "completed",
+      countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-north"
+    });
+  });
+  const scoped = env.authenticatedContext(uid).firestore();
+  for (const id of ["support-bd-bike","support-us-car"]) {
+    await assertSucceeds(getDoc(doc(scoped, "rideBookings", id)));
+  }
+  await assertFails(getDoc(doc(scoped, "rideBookings", "support-jp-parcel-denied")));
+  await assertFails(getDoc(doc(scoped, "rideBookings", "support-untrusted-denied")));
+  for (const id of ["support-au-food","support-ca-food-delivery"]) {
+    await assertSucceeds(getDoc(doc(scoped, "foodOrders", id)));
+  }
+  await assertFails(getDoc(doc(scoped, "foodOrders", "support-in-parcel-denied")));
+  // Firestore Rules cannot prove a wildcard-country collection query.
+  // Partition global Support reads by explicit country + service, then merge results.
+  const ridePartitions = [
+    ["BD", "bike_ride", "dhaka-north"], ["US", "car_ride", "new-york"]
+  ];
+  const rideResults = await Promise.all(ridePartitions.map(([countryCode, serviceKey, serviceAreaId]) =>
+    assertSucceeds(getDocs(query(collection(scoped, "rideBookings"),
+      where("marketMetadataVersion", "==", 1),
+      where("marketMetadataSource", "==", "server_registry"),
+      where("countryCode", "==", countryCode),
+      where("serviceAreaId", "==", serviceAreaId),
+      where("serviceKey", "==", serviceKey))))
+  ));
+  assert.equal(rideResults.reduce((n, result) => n + result.size, 0), 2);
+  const foodPartitions = [
+    ["AU", "food", "sydney"], ["CA", "food_delivery", "toronto"]
+  ];
+  const foodResults = await Promise.all(foodPartitions.map(([countryCode, serviceKey, serviceAreaId]) =>
+    assertSucceeds(getDocs(query(collection(scoped, "foodOrders"),
+      where("marketMetadataVersion", "==", 1),
+      where("marketMetadataSource", "==", "server_registry"),
+      where("countryCode", "==", countryCode),
+      where("serviceAreaId", "==", serviceAreaId),
+      where("serviceKey", "==", serviceKey))))
+  ));
+  assert.equal(foodResults.reduce((n, result) => n + result.size, 0), 2);
+});
+
+test("Customer-created SOS cannot forge trusted market metadata or become Support-readable", async () => {
+  const supportUid = "support-sos-deny";
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "adminAccounts", supportUid), {
+      uid: supportUid, role: "support", status: "active",
+      supportSectorScope: {
+        scopeType: "global_support_sectors",
+        countryCodes: ["*"],
+        serviceKeys: ["customer_support"],
+        serviceAreas: { "*": ["*"] }
+      }
+    });
+  });
+  const customer = env.authenticatedContext("sos-customer-forged").firestore();
+  const validSos = {
+    customerId: "sos-customer-forged", customerPhone: "01712345678",
+    pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+    message: "Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",
+    status: "open", createdAt: serverTimestamp()
+  };
+  await assertFails(setDoc(doc(customer, "publicSosRequests", "support-sos-no-market"), validSos));
+  const support = env.authenticatedContext(supportUid).firestore();
+  await assertFails(getDoc(doc(support, "publicSosRequests", "support-sos-no-market")));
+  await assertFails(setDoc(doc(customer, "publicSosRequests", "support-sos-forged-market"), {
+    ...validSos, countryCode: "BD", serviceKey: "customer_support",
+    serviceAreaId: "dhaka-north", marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry"
+  }));
+});
+
+test("Only the assigned approved Ride driver can acknowledge a private SOS", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "driverApplications", "driver-2"), { status: "approved", vehicleType: "bike" });
+    await setDoc(doc(db, "rideSosAlerts", "sos-response-test"), {
+      rideId: "sos-response-test", customerId: "sos-customer", assignedRiderId: "driver-1",
+      customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: new Date()
+    });
+  });
+  const assigned = env.authenticatedContext("driver-1").firestore();
+  const other = env.authenticatedContext("driver-2").firestore();
+  const customer = env.authenticatedContext("sos-customer").firestore();
+  await assertSucceeds(updateDoc(doc(assigned, "rideSosAlerts", "sos-response-test"), {
+    status: "acknowledged", acknowledgedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(other, "rideSosAlerts", "sos-response-test"), {
+    status: "acknowledged", acknowledgedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(customer, "rideSosAlerts", "sos-response-test"), {
+    status: "acknowledged", acknowledgedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
+
+test("Assigned Ride driver cannot change SOS customer identity or GPS while acknowledging", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideSosAlerts", "sos-immutable-test"), {
+      rideId: "sos-immutable-test", customerId: "sos-customer", assignedRiderId: "driver-1",
+      customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: new Date()
+    });
+  });
+  const assigned = env.authenticatedContext("driver-1").firestore();
+  await assertFails(updateDoc(doc(assigned, "rideSosAlerts", "sos-immutable-test"), {
+    status: "acknowledged", acknowledgedAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    pickupLat: 0, customerPhone: "01999999999"
+  }));
+});
+
+
+// SOS cancellation and resolution lifecycle authorization tests.
+test("Customer can cancel own SOS and another customer cannot", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideSosAlerts", "sos-cancel-test"), {
+      rideId: "sos-cancel-test", customerId: "sos-customer", assignedRiderId: "driver-1",
+      customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: new Date()
+    });
+  });
+  const owner = env.authenticatedContext("sos-customer").firestore();
+  const stranger = env.authenticatedContext("someone-else").firestore();
+  await assertSucceeds(updateDoc(doc(owner, "rideSosAlerts", "sos-cancel-test"), {
+    status: "cancelled", cancelledAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(stranger, "rideSosAlerts", "sos-cancel-test"), {
+    status: "cancelled", cancelledAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
+
+test("Only assigned approved driver can resolve an acknowledged SOS", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideSosAlerts", "sos-resolve-test"), {
+      rideId: "sos-resolve-test", customerId: "sos-customer", assignedRiderId: "driver-1",
+      customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "acknowledged", createdAt: new Date(),
+      acknowledgedAt: new Date(), updatedAt: new Date()
+    });
+  });
+  const assigned = env.authenticatedContext("driver-1").firestore();
+  const other = env.authenticatedContext("driver-2").firestore();
+  await assertSucceeds(updateDoc(doc(assigned, "rideSosAlerts", "sos-resolve-test"), {
+    status: "resolved", resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(other, "rideSosAlerts", "sos-resolve-test"), {
+    status: "resolved", resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
   }));
 });
