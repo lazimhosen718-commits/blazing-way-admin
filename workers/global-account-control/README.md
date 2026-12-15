@@ -6,7 +6,7 @@ This Worker is an external privileged API for Firebase Spark projects. It does n
 
 All requests are POST JSON and require `Authorization: Bearer <Firebase ID token>`.
 
-- `{"action":"recordLogin","appKey":"customer"}`: any authenticated account may append a successful sign-in event for its own verified UID. Allowed app keys: `customer`, `ride_rider`, `food_rider`, `parcel_rider`, `food_customer`, and `admin`. The endpoint ignores any client-supplied UID and writes a server-timestamped event under `loginEvents/{verifiedUid}/events`.
+- `{"action":"recordLogin","appKey":"customer"}`: any authenticated account may append a successful sign-in event for its own verified UID. Allowed app keys: `customer`, `ride_rider`, `food_rider`, `parcel_rider`, `food_customer`, and `admin`. The endpoint ignores any client-supplied UID and writes a server-timestamped event under `loginEvents/{verifiedUid}/loginHistory`.
 - `{"action":"loginHistory","limit":250}`: Super Admin-only collection-group query returning the newest login events. Firestore client rules deny direct access; reads go through the Worker.
 - `{"action":"list","limit":100,"pageToken":""}`: paginated Firebase Auth users. Returns UID, email, phone, roles projected from the allowlisted Firestore profile collections (falling back to custom claims), disabled state, creation time, last login time and email verification state.
 - `{"action":"sendPasswordReset","uid":"...","email":"user@example.com"}`: Super Admin-only Firebase password-reset email request, recorded in the account-control audit log.
