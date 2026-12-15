@@ -2,7 +2,7 @@ name: Firestore Rules Security Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/support-sector-query-proof-v2]
     paths:
       - "firestore.rules"
       - "firestore.indexes.json"
