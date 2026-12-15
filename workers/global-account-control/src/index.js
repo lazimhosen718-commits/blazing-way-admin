@@ -341,8 +341,13 @@ async function handle(request, env) {
     if (action === "sendPasswordReset") {
       const uid = String(body.uid || "");
       const email = String(body.email || "").trim().toLowerCase();
-      if (!uid || uid === SUPER_ADMIN_UID || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      if (!uid || uid === SUPER_ADMIN_UID || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         throw new Error("Target account email is invalid or protected");
+      }
+      const token = await googleAccessToken(env);
+      const target = await findAuthUserByUid(env.FIREBASE_PROJECT_ID, token, uid);
+      if (!target || String(target.email || "").trim().toLowerCase() !== email) {
+        throw new Error("Target account UID and email do not match");
       }
       const response = await fetch(AUTH_BASE + "/accounts:sendOobCode?key="
         + encodeURIComponent(env.FIREBASE_WEB_API_KEY), {
@@ -352,7 +357,6 @@ async function handle(request, env) {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error?.message || "Password reset email could not be sent");
-      const token = await googleAccessToken(env);
       await audit(env, token, caller.localId, "password_reset_email_requested", uid, {
         emailDomain: email.split("@")[1] || ""
       });
