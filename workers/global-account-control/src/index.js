@@ -168,7 +168,8 @@ function safeUser(user) {
 async function handle(request, env) {
   const origin = request.headers.get("origin") || "";
   const allowedOrigin = env.ADMIN_ORIGIN || "";
-  if (allowedOrigin && origin !== allowedOrigin) return json({ error: "Origin not allowed" }, 403, allowedOrigin);
+  if (!allowedOrigin) return json({ error: "Worker origin is not configured" }, 503, "*");
+  if (!origin || origin !== allowedOrigin) return json({ error: "Origin not allowed" }, 403, allowedOrigin);
   if (request.method === "OPTIONS") return new Response(null, {
     status: 204,
     headers: {
