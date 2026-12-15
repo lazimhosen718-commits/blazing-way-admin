@@ -279,19 +279,28 @@ async function handle(request, env) {
       if (!["active", "hold", "suspended"].includes(status)) throw new Error("Invalid account status");
       const token = await googleAccessToken(env);
       const disabled = status !== "active";
-      const updated = await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
-        + "/accounts:update", token, {
-          method: "POST",
-          body: JSON.stringify({ localId: uid, disableUser: disabled })
-        });
       const now = new Date().toISOString();
-      await writeFirestore(env, token, "accountControlStates", uid, {
+      const stateFields = {
         uid: firestoreString(uid),
         status: firestoreString(status),
         disabled: firestoreBoolean(disabled),
         updatedBy: firestoreString(caller.localId),
         updatedAt: firestoreTimestamp(now)
-      });
+      };
+      // For Hold/Suspend, revoke existing Firestore sessions first. If the
+      // Auth update later fails, the account remains safely blocked by Rules.
+      // For Restore, enable Auth first; a failed state write leaves Rules closed.
+      if (disabled) {
+        await writeFirestore(env, token, "accountControlStates", uid, stateFields);
+      }
+      const updated = await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+        + "/accounts:update", token, {
+          method: "POST",
+          body: JSON.stringify({ localId: uid, disableUser: disabled })
+        });
+      if (!disabled) {
+        await writeFirestore(env, token, "accountControlStates", uid, stateFields);
+      }
       await audit(env, token, caller.localId, "account_status_changed", uid, { status, disabled });
       return json({ success: true, user: safeUser(updated) }, 200, allowedOrigin || "*");
     }
