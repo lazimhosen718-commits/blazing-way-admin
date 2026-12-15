@@ -696,7 +696,7 @@ function renderGlobalAccountUsers(users,append=false){
    "UID: "+user.uid,
    "Email: "+(user.email||"—"),
    "Phone: "+(user.phoneNumber||"—"),
-   "Status: "+(user.disabled?"Disabled":"Active"),
+   "Status: "+(user.status|| (user.disabled?"suspended":"active")),
    "Created: "+formatAccountDate(user.createdAt),
    "Last Login: "+formatAccountDate(user.lastLoginAt)
   ].join(" | ");
