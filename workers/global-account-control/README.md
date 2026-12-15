@@ -4,11 +4,11 @@ This Worker is an external privileged API for Firebase Spark projects. It does n
 
 ## Current API
 
-All requests are POST JSON and require `Authorization: Bearer <Firebase ID token>`.
+All requests are POST JSON from the exact configured dashboard origin. Except for the non-sensitive `health` check, requests require `Authorization: Bearer <Firebase ID token>`.
 
-- `{"action":"recordLogin","appKey":"customer"}`: any authenticated account may append a successful sign-in event for its own verified UID. Allowed app keys: `customer`, `ride_rider`, `food_rider`, `parcel_rider`, `food_customer`, and `admin`. The endpoint ignores any client-supplied UID and writes a server-timestamped event under `loginEvents/{verifiedUid}/loginHistory`.
+- `{"action":"health"}`: unauthenticated deployment smoke check; reports only whether the project ID and dashboard origin are configured. It does not validate secrets or Firebase permissions.\n- `{"action":"recordLogin","appKey":"customer"}`: any authenticated account may append a successful sign-in event for its own verified UID. Allowed app keys: `customer`, `ride_rider`, `food_rider`, `parcel_rider`, `food_customer`, and `admin`. The endpoint ignores any client-supplied UID and writes a server-timestamped event under `loginEvents/{verifiedUid}/loginHistory`.
 - `{"action":"loginHistory","limit":250}`: Super Admin-only collection-group query returning the newest login events. Firestore client rules deny direct access; reads go through the Worker.
-- `{"action":"list","limit":100,"pageToken":""}`: paginated Firebase Auth users. Returns UID, email, phone, roles projected from the allowlisted Firestore profile collections (falling back to custom claims), disabled state, creation time, last login time and email verification state.
+- `{"action":"list","limit":100,"pageToken":""}`: paginated Firebase Auth users (maximum 100 per request so role projection stays within Firestore batchGet limits). Returns UID, email, phone, roles projected from the allowlisted Firestore profile collections (falling back to custom claims), disabled state, creation time, last login time and email verification state.
 - `{"action":"sendPasswordReset","uid":"...","email":"user@example.com"}`: Super Admin-only Firebase password-reset email request, recorded in the account-control audit log.
 - `{"action":"setStatus","uid":"...","status":"hold"}`: disables sign-in for `hold` and `suspended`; `active` re-enables sign-in. The fixed Super Admin UID cannot be changed.
 - `{"action":"remove","uid":"..."}`: writes an archive and audit entry, then deletes only the Firebase Auth identity. It does not cascade-delete Firestore order, payment, SOS, wallet or support records.
