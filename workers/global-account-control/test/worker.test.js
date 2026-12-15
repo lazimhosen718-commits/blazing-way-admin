@@ -4,6 +4,20 @@ import worker from "../src/index.js";
 
 const env = { ADMIN_ORIGIN: "https://admin.example.com" };
 
+test("projects only allowlisted roles from known account profile collections", async () => {
+  const { resolveAccountRoles } = await import("../src/role-projection.js");
+  assert.deepEqual(resolveAccountRoles([
+    { collection: "adminAccounts", fields: { role: "support" } },
+    { collection: "driverApplications", fields: { status: "approved" } },
+    { collection: "foodRiderProfiles", fields: { role: "food_rider" } },
+    { collection: "parcelRiderProfiles", fields: { role: "parcel_rider" } },
+    { collection: "merchantProfiles", fields: { role: "merchant" } },
+    { collection: "passengerProfiles", fields: { role: "passenger" } },
+    { collection: "foodCustomerProfiles", fields: { role: "food_customer" } },
+    { collection: "adminAccounts", fields: { role: "unexpected_role" } }
+  ]), ["customer", "food_customer", "food_rider", "merchant", "parcel_rider", "ride_rider", "support_admin"]);
+});
+
 test("preflight allows only the configured dashboard origin", async () => {
   const response = await worker.fetch(new Request("https://worker.example.com", {
     method: "OPTIONS",
