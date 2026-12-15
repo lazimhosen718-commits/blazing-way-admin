@@ -94,6 +94,26 @@ test("rejects authenticated callers other than the fixed Super Admin", async () 
   }
 });
 
+test("login event endpoint authenticates ordinary users before validating the app key", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ users: [{ localId: "ordinary-user" }] });
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer ordinary-user-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "recordLogin", appKey: "untrusted-app", uid: "someone-else" })
+    }), { ...env, FIREBASE_WEB_API_KEY: "test-api-key" });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /Unsupported login app/);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("protects the Super Admin account from self-removal", async () => {
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({
