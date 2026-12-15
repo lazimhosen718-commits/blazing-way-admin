@@ -5,7 +5,8 @@ function getWorkerUrl() {
   try {
     return String(
       window.BLAZING_WAY_ACCOUNT_CONTROL_WORKER_URL
-      || localStorage.getItem("blazingWayGlobalAccountControlApi")
+      || localStorage.getItem("blazingWayGlobalAccountControlApi") || ""
+    ).trim().replace(/\/$/, "");
       || ""
     ).trim().replace(/\\/$/, "");
   } catch {
