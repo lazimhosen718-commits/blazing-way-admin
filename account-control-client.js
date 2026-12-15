@@ -1,14 +1,12 @@
 // Shared BLAZING-WAY login-history client.
-// Set this once the Cloudflare Worker has been deployed. Keep empty until then:
-// https://<your-worker-subdomain>.workers.dev
+// The Super Admin dashboard saves the Worker URL in same-origin local storage.
 function getWorkerUrl() {
   try {
     return String(
       window.BLAZING_WAY_ACCOUNT_CONTROL_WORKER_URL
-      || localStorage.getItem("blazingWayGlobalAccountControlApi") || ""
-    ).trim().replace(/\/$/, "");
+      || localStorage.getItem("blazingWayGlobalAccountControlApi")
       || ""
-    ).trim().replace(/\\/$/, "");
+    ).trim().replace(/\/$/, "");
   } catch {
     return "";
   }
