@@ -73,7 +73,7 @@ async function googleAccessToken(env) {
   return result.access_token;
 }
 
-async function verifySuperAdmin(request, env) {
+async function verifyFirebaseUser(request, env) {
   const header = request.headers.get("authorization") || "";
   const idToken = header.startsWith("Bearer ") ? header.slice(7) : "";
   if (!idToken) throw new Error("Authentication required");
@@ -87,9 +87,13 @@ async function verifySuperAdmin(request, env) {
   );
   const result = await response.json();
   const user = result.users?.[0];
-  if (!response.ok || !user || user.localId !== SUPER_ADMIN_UID) {
-    throw new Error("Super Admin access denied");
-  }
+  if (!response.ok || !user?.localId) throw new Error("Firebase authentication failed");
+  return user;
+}
+
+async function verifySuperAdmin(request, env) {
+  const user = await verifyFirebaseUser(request, env);
+  if (user.localId !== SUPER_ADMIN_UID) throw new Error("Super Admin access denied");
   return user;
 }
 
@@ -247,9 +251,35 @@ async function handle(request, env) {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, allowedOrigin || "*");
 
   try {
-    const caller = await verifySuperAdmin(request, env);
     const body = await request.json();
     const action = body.action;
+
+    // Any authenticated account may append only its own successful sign-in event.
+    // The UID is taken from the verified Firebase token, never from the request body.
+    if (action === "recordLogin") {
+      const user = await verifyFirebaseUser(request, env);
+      const appKey = String(body.appKey || "");
+      const allowedApps = new Set(["customer", "ride_rider", "food_rider", "parcel_rider", "food_customer", "admin"]);
+      if (!allowedApps.has(appKey)) throw new Error("Unsupported login app");
+      const token = await googleAccessToken(env);
+      const collectionUrl = FIRESTORE_BASE + "/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+        + "/databases/(default)/documents/loginEvents/" + encodeURIComponent(user.localId) + "/events";
+      const eventResponse = await fetch(collectionUrl, {
+        method: "POST",
+        headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+        body: JSON.stringify({ fields: {
+          uid: firestoreString(user.localId),
+          appKey: firestoreString(appKey),
+          eventType: firestoreString("sign_in"),
+          createdAt: firestoreTimestamp(new Date().toISOString())
+        } })
+      });
+      const eventData = await eventResponse.json().catch(() => ({}));
+      if (!eventResponse.ok) throw new Error(eventData.error?.message || "Login history write failed");
+      return json({ success: true, eventId: eventData.name?.split("/").pop() || null }, 201, allowedOrigin);
+    }
+
+    const caller = await verifySuperAdmin(request, env);
 
     if (action === "list") {
       const token = await googleAccessToken(env);
