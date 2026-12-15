@@ -291,6 +291,9 @@ service cloud.firestore {
         && request.resource.data.message == 'Customer জরুরি সাহায্য চেয়েছেন।'
         && request.resource.data.status == 'open'
         && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId))
+        && get(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId)).data.status == 'approved'
+        && get(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId)).data.vehicleType in ['bike','car']
         && exists(/databases/$(database)/documents/rideBookings/$(rideId))
         && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.passengerId == request.auth.uid
         && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.driverId == request.resource.data.assignedRiderId
@@ -666,20 +669,7 @@ service cloud.firestore {
     }
 
     match /parcelOrders/{orderId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.pickupLat is number && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.customerName is string && request.resource.data.customerName.size() >= 2
-        && request.resource.data.pickupAddress is string && request.resource.data.pickupAddress.size() >= 4
-        && request.resource.data.deliveryAddress is string && request.resource.data.deliveryAddress.size() >= 4
-        && request.resource.data.receiverName is string && request.resource.data.receiverName.size() >= 2
-        && request.resource.data.receiverPhone is string && request.resource.data.receiverPhone.matches('^01[3-9][0-9]{8}$')
-        && request.resource.data.parcelDescription is string && request.resource.data.parcelDescription.size() >= 2
-        && request.resource.data.status == 'pending' && request.resource.data.assignedRiderId == null
-        && request.resource.data.createdAt == request.time;
+      allow create: if false; // Creation is server-authoritative via callable.
       allow read: if isSuperAdmin() || isParcelAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
@@ -709,20 +699,7 @@ service cloud.firestore {
     }
 
     match /businessDeliveryOrders/{orderId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','productDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','productDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.pickupLat is number && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.businessName is string && request.resource.data.businessName.size() >= 2
-        && request.resource.data.contactName is string && request.resource.data.contactName.size() >= 2
-        && request.resource.data.contactPhone is string && request.resource.data.contactPhone.matches('^01[3-9][0-9]{8}$')
-        && request.resource.data.pickupAddress is string && request.resource.data.pickupAddress.size() >= 4
-        && request.resource.data.deliveryAddress is string && request.resource.data.deliveryAddress.size() >= 4
-        && request.resource.data.productDescription is string && request.resource.data.productDescription.size() >= 2
-        && request.resource.data.status == 'pending' && request.resource.data.assignedRiderId == null
-        && request.resource.data.createdAt == request.time;
+      allow create: if false; // Creation is server-authoritative via callable.
       allow read: if isSuperAdmin() || isParcelAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
