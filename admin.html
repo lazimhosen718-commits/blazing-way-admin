@@ -692,7 +692,7 @@ function renderGlobalAccountUsers(users,append=false){
   const heading=document.createElement("h3");heading.textContent=user.email||user.phoneNumber||user.uid;card.appendChild(heading);
   const details=document.createElement("p");details.className="small";
   details.textContent=[
-   "Role: "+(user.role||"unassigned"),
+   "Role: "+((user.roles&&user.roles.length)?user.roles.join(", "):(user.role||"unassigned")),
    "UID: "+user.uid,
    "Email: "+(user.email||"—"),
    "Phone: "+(user.phoneNumber||"—"),
