@@ -637,3 +637,34 @@ test("Customer cannot create Public SOS or forge server market metadata", async 
     updatedAt: serverTimestamp()
   }));
 });
+
+
+test("Global Account Control hold and suspend revoke existing Firestore sessions; active restores access", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    for (const [uid, status] of [
+      ["gac-held-user", "hold"],
+      ["gac-suspended-user", "suspended"],
+      ["gac-active-user", "active"],
+      ["gac-super-admin", "suspended"]
+    ]) {
+      await setDoc(doc(db, "accountControlStates", uid), { uid, status, disabled: status !== "active" });
+      await setDoc(doc(db, "adminAccounts", uid), { uid, role: "support", status: "active" });
+    }
+    await setDoc(doc(db, "adminAccounts", "gac-legacy-user"), {
+      uid: "gac-legacy-user", role: "support", status: "active"
+    });
+  });
+
+  const held = env.authenticatedContext("gac-held-user").firestore();
+  const suspended = env.authenticatedContext("gac-suspended-user").firestore();
+  const active = env.authenticatedContext("gac-active-user").firestore();
+  const legacy = env.authenticatedContext("gac-legacy-user").firestore();
+  const superAdmin = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+
+  await assertFails(getDoc(doc(held, "adminAccounts", "gac-held-user")));
+  await assertFails(getDoc(doc(suspended, "adminAccounts", "gac-suspended-user")));
+  await assertSucceeds(getDoc(doc(active, "adminAccounts", "gac-active-user")));
+  await assertSucceeds(getDoc(doc(legacy, "adminAccounts", "gac-legacy-user")));
+  await assertSucceeds(getDoc(doc(superAdmin, "adminAccounts", "gac-held-user")));
+});
