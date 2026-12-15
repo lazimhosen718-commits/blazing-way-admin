@@ -1017,7 +1017,7 @@ service cloud.firestore {
 
     // Login history is private and server-written/read only through the
     // authenticated Global Account Control Worker (Admin SDK bypasses rules).
-    match /loginEvents/{userId}/events/{eventId} {
+    match /loginEvents/{userId}/loginHistory/{eventId} {
       allow read, write: if false;
     }
 
