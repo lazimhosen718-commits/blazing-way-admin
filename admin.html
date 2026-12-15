@@ -668,7 +668,7 @@ let globalAccountPageLoading=false;
 const globalAccountApiKey="blazingWayGlobalAccountControlApi";
 
 function getGlobalAccountApiUrl(){
- return String(localStorage.getItem(globalAccountApiKey)||$("globalAccountControlApiUrl").value||"").trim().replace(/\\/$/,"");
+ return String(localStorage.getItem(globalAccountApiKey)||$("globalAccountControlApiUrl").value||"").trim().replace(/\/$/,"");
 }
 function formatAccountDate(value){
  if(!value)return "—";
@@ -779,8 +779,8 @@ async function loadGlobalAccountUsers(append=false){
  }
 }
 $("saveGlobalAccountControlApi").onclick=()=>{
- const value=$("globalAccountControlApiUrl").value.trim().replace(/\\/$/,"");
- if(!/^https:\\/\\//i.test(value)){$("globalAccountControlStatus").textContent="সঠিক HTTPS Worker URL দিন।";return;}
+ const value=$("globalAccountControlApiUrl").value.trim().replace(/\/$/,"");
+ if(!/^https:\/\//i.test(value)){$("globalAccountControlStatus").textContent="সঠিক HTTPS Worker URL দিন।";return;}
  localStorage.setItem(globalAccountApiKey,value);
  $("globalAccountControlApiUrl").value=value;
  $("globalAccountControlStatus").textContent="Worker API URL এই browser-এ সংরক্ষিত হয়েছে।";
