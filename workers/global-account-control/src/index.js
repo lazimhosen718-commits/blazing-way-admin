@@ -1,0 +1,234 @@
+/**
+ * BLAZING-WAY Global Account Control API
+ * Cloudflare Workers runtime; Firebase Spark-compatible (no Firebase Functions).
+ *
+ * Required Worker secrets/vars:
+ * FIREBASE_SERVICE_ACCOUNT_JSON (secret), FIREBASE_WEB_API_KEY (secret or var),
+ * FIREBASE_PROJECT_ID (var), ADMIN_ORIGIN (var).
+ */
+const SUPER_ADMIN_UID = "fINwRzYnqVUy6to1ZBvHzvACyqm1";
+const AUTH_SCOPE = "https://www.googleapis.com/auth/identitytoolkit https://www.googleapis.com/auth/datastore";
+const AUTH_BASE = "https://identitytoolkit.googleapis.com/v1";
+const FIRESTORE_BASE = "https://firestore.googleapis.com/v1";
+
+function json(data, status = 200, origin = "*") {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "access-control-allow-origin": origin,
+      "access-control-allow-methods": "POST, OPTIONS",
+      "access-control-allow-headers": "authorization, content-type",
+      "vary": "Origin"
+    }
+  });
+}
+function b64url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+function pemBytes(pem) {
+  const raw = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const binary = atob(raw);
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+function firestoreString(value) { return { stringValue: String(value ?? "") }; }
+function firestoreNumber(value) { return { integerValue: String(value) }; }
+function firestoreTimestamp(value) { return { timestampValue: value }; }
+
+async function googleAccessToken(env) {
+  const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  if (!account.client_email || !account.private_key) throw new Error("Service account secret is incomplete");
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+  const claim = b64url(new TextEncoder().encode(JSON.stringify({
+    iss: account.client_email,
+    scope: AUTH_SCOPE,
+    aud: account.token_uri || "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3300
+  })));
+  const unsigned = header + "." + claim;
+  const key = await crypto.subtle.importKey(
+    "pkcs8", pemBytes(account.private_key),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]
+  );
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  const assertion = unsigned + "." + b64url(new Uint8Array(signature));
+  const response = await fetch(account.token_uri || "https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion
+    })
+  });
+  const result = await response.json();
+  if (!response.ok || !result.access_token) throw new Error("Google service authorization failed");
+  return result.access_token;
+}
+
+async function verifySuperAdmin(request, env) {
+  const header = request.headers.get("authorization") || "";
+  const idToken = header.startsWith("Bearer ") ? header.slice(7) : "";
+  if (!idToken) throw new Error("Authentication required");
+  const response = await fetch(
+    AUTH_BASE + "/accounts:lookup?key=" + encodeURIComponent(env.FIREBASE_WEB_API_KEY),
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken })
+    }
+  );
+  const result = await response.json();
+  const user = result.users?.[0];
+  if (!response.ok || !user || user.localId !== SUPER_ADMIN_UID) {
+    throw new Error("Super Admin access denied");
+  }
+  return user;
+}
+
+async function adminFetch(path, accessToken, init = {}) {
+  const response = await fetch(AUTH_BASE + path, {
+    ...init,
+    headers: {
+      authorization: "Bearer " + accessToken,
+      "content-type": "application/json",
+      ...(init.headers || {})
+    }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error?.message || "Firebase Auth operation failed");
+  return data;
+}
+
+async function writeFirestore(env, accessToken, collection, documentId, fields, method = "PATCH") {
+  const url = FIRESTORE_BASE + "/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+    + "/databases/(default)/documents/" + collection + "/" + encodeURIComponent(documentId);
+  const response = await fetch(url, {
+    method,
+    headers: { authorization: "Bearer " + accessToken, "content-type": "application/json" },
+    body: JSON.stringify({ fields })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error?.message || "Audit/archive write failed");
+  return data;
+}
+
+async function audit(env, token, actor, action, targetUid, details = {}) {
+  const fields = {
+    actorUid: firestoreString(actor),
+    action: firestoreString(action),
+    targetUid: firestoreString(targetUid),
+    detailsJson: firestoreString(JSON.stringify(details)),
+    createdAt: firestoreTimestamp(new Date().toISOString())
+  };
+  const url = FIRESTORE_BASE + "/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+    + "/databases/(default)/documents/accountControlAuditLogs";
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ fields })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error?.message || "Audit log write failed");
+}
+
+function safeUser(user) {
+  let claims = {};
+  try { claims = JSON.parse(user.customAttributes || "{}"); } catch {}
+  return {
+    uid: user.localId,
+    email: user.email || null,
+    phoneNumber: user.phoneNumber || null,
+    role: claims.role || claims.accountRole || "unassigned",
+    disabled: Boolean(user.disabled),
+    createdAt: user.createdAt || null,
+    lastLoginAt: user.lastLoginAt || null,
+    emailVerified: Boolean(user.emailVerified)
+  };
+}
+
+async function handle(request, env) {
+  const origin = request.headers.get("origin") || "";
+  const allowedOrigin = env.ADMIN_ORIGIN || "";
+  if (allowedOrigin && origin !== allowedOrigin) return json({ error: "Origin not allowed" }, 403, allowedOrigin);
+  if (request.method === "OPTIONS") return new Response(null, {
+    status: 204,
+    headers: {
+      "access-control-allow-origin": allowedOrigin || origin,
+      "access-control-allow-methods": "POST, OPTIONS",
+      "access-control-allow-headers": "authorization, content-type",
+      "vary": "Origin"
+    }
+  });
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, allowedOrigin || "*");
+
+  try {
+    const caller = await verifySuperAdmin(request, env);
+    const body = await request.json();
+    const token = await googleAccessToken(env);
+    const action = body.action;
+
+    if (action === "list") {
+      const pageToken = typeof body.pageToken === "string" ? body.pageToken : "";
+      const limit = Math.max(1, Math.min(Number(body.limit) || 100, 1000));
+      const query = new URLSearchParams({ maxResults: String(limit) });
+      if (pageToken) query.set("nextPageToken", pageToken);
+      const result = await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+        + "/accounts:batchGet?" + query.toString(), token);
+      return json({
+        users: (result.users || []).map(safeUser),
+        nextPageToken: result.nextPageToken || null
+      }, 200, allowedOrigin || "*");
+    }
+
+    if (action === "setStatus") {
+      const uid = String(body.uid || "");
+      const status = String(body.status || "");
+      if (!uid || uid === SUPER_ADMIN_UID) throw new Error("Target UID is invalid or protected");
+      if (!["active", "hold", "suspended"].includes(status)) throw new Error("Invalid account status");
+      const disabled = status !== "active";
+      const updated = await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+        + "/accounts:update", token, {
+          method: "POST",
+          body: JSON.stringify({ localId: uid, disableUser: disabled })
+        });
+      await audit(env, token, caller.localId, "account_status_changed", uid, { status, disabled });
+      return json({ success: true, user: safeUser(updated) }, 200, allowedOrigin || "*");
+    }
+
+    if (action === "remove") {
+      const uid = String(body.uid || "");
+      if (!uid || uid === SUPER_ADMIN_UID) throw new Error("Target UID is invalid or protected");
+      const fetched = await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+        + "/accounts:batchGet?maxResults=1&localId=" + encodeURIComponent(uid), token);
+      const target = (fetched.users || []).find(user => user.localId === uid);
+      if (!target) throw new Error("Account not found");
+      const record = safeUser(target);
+      await writeFirestore(env, token, "accountControlArchives", uid, {
+        ...Object.fromEntries(Object.entries(record).map(([key, value]) => [key, firestoreString(value ?? "")])),
+        archivedAt: firestoreTimestamp(new Date().toISOString()),
+        archivedBy: firestoreString(caller.localId),
+        retentionNote: firestoreString("Auth account removed; business/order/payment/SOS records are not cascade-deleted.")
+      });
+      await audit(env, token, caller.localId, "auth_account_removed_archived", uid, { preservedRecords: true });
+      await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+        + "/accounts:delete", token, {
+          method: "POST",
+          body: JSON.stringify({ localId: uid })
+        });
+      return json({ success: true, archived: true }, 200, allowedOrigin || "*");
+    }
+
+    return json({ error: "Unsupported action" }, 400, allowedOrigin || "*");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Request failed";
+    const status = message === "Authentication required" || message === "Super Admin access denied" ? 403 : 400;
+    return json({ error: message }, status, allowedOrigin || "*");
+  }
+}
+
+export default { fetch: handle };
