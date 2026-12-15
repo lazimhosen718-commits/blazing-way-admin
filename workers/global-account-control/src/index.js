@@ -6,6 +6,8 @@
  * FIREBASE_SERVICE_ACCOUNT_JSON (secret), FIREBASE_WEB_API_KEY (secret or var),
  * FIREBASE_PROJECT_ID (var), ADMIN_ORIGIN (var).
  */
+import { resolveAccountRoles } from "./role-projection.js";
+
 const SUPER_ADMIN_UID = "fINwRzYnqVUy6to1ZBvHzvACyqm1";
 const AUTH_SCOPE = "https://www.googleapis.com/auth/identitytoolkit https://www.googleapis.com/auth/datastore";
 const AUTH_BASE = "https://identitytoolkit.googleapis.com/v1";
@@ -174,6 +176,45 @@ async function listAccountControlStates(env, token) {
   return states;
 }
 
+async function getAccountProfileRoles(env, token, users) {
+  const collections = [
+    "adminAccounts", "passengerProfiles", "driverApplications",
+    "foodRiderProfiles", "parcelRiderProfiles", "merchantProfiles", "foodCustomerProfiles"
+  ];
+  const documents = users.flatMap(user =>
+    collections.map(collection => ({
+      collection,
+      name: "projects/" + env.FIREBASE_PROJECT_ID + "/databases/(default)/documents/" + collection + "/" + user.localId
+    }))
+  );
+  if (!documents.length) return new Map();
+  if (documents.length > 1000) throw new Error("Account page is too large for safe role lookup");
+  const response = await fetch(FIRESTORE_BASE + "/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+    + "/databases/(default)/documents:batchGet", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ documents: documents.map(item => item.name) })
+  });
+  const data = await response.json().catch(() => []);
+  if (!response.ok || !Array.isArray(data)) throw new Error("Account role lookup failed");
+  const collectionByName = new Map(documents.map(item => [item.name, item.collection]));
+  const byUid = new Map();
+  for (const item of data) {
+    if (!item.found?.name) continue;
+    const parts = item.found.name.split("/");
+    const uid = parts[parts.length - 1];
+    const collection = collectionByName.get(item.found.name);
+    if (!collection) continue;
+    const fields = {};
+    for (const [key, value] of Object.entries(item.found.fields || {})) {
+      if (value.stringValue !== undefined) fields[key] = value.stringValue;
+    }
+    if (!byUid.has(uid)) byUid.set(uid, []);
+    byUid.get(uid).push({ collection, fields });
+  }
+  return new Map(users.map(user => [user.localId, resolveAccountRoles(byUid.get(user.localId) || [])]));
+}
+
 function safeUser(user) {
   let claims = {};
   try { claims = JSON.parse(user.customAttributes || "{}"); } catch {}
@@ -219,9 +260,12 @@ async function handle(request, env) {
       const result = await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
         + "/accounts:batchGet?" + query.toString(), token);
       const statuses = await listAccountControlStates(env, token);
+      const profileRoles = await getAccountProfileRoles(env, token, result.users || []);
       return json({
         users: (result.users || []).map(user => ({
           ...safeUser(user),
+          roles: profileRoles.get(user.localId) || [],
+          role: (profileRoles.get(user.localId) || [])[0] || safeUser(user).role,
           status: statuses.get(user.localId) || (user.disabled ? "suspended" : "active")
         })),
         nextPageToken: result.nextPageToken || null
