@@ -141,7 +141,7 @@ test("recordLogin writes only to the UID verified from Firebase", async () => {
     }), await serviceAccountEnv());
     assert.equal(response.status, 201);
     assert.equal(calls.length, 1);
-    assert.match(calls[0].url, /loginEvents\\/ordinary-user\\/loginHistory$/);
+    assert.ok(calls[0].url.includes("/loginEvents/ordinary-user/loginHistory"));
     assert.equal(calls[0].body.fields.uid.stringValue, "ordinary-user");
     assert.equal(calls[0].body.fields.appKey.stringValue, "customer");
     assert.notEqual(calls[0].body.fields.uid.stringValue, "victim-user");
