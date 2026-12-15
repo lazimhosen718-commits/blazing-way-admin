@@ -38,6 +38,44 @@ test("rejects malformed Super Admin password reset targets", async () => {
   }
 });
 
+test("password reset requires the requested UID and email to identify the same account", async () => {
+  const previousFetch = globalThis.fetch;
+  let resetRequested = false;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("accounts:lookup")) return Response.json({ users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1" }] });
+    if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "test-access-token" });
+    if (url.includes("accounts:batchGet")) return Response.json({
+      users: [{ localId: "target-user", email: "actual@example.test" }]
+    });
+    if (url.includes("accounts:sendOobCode")) {
+      resetRequested = true;
+      return Response.json({ email: "other@example.test" });
+    }
+    throw new Error("Unexpected test fetch: " + url);
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer super-admin-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        action: "sendPasswordReset",
+        uid: "target-user",
+        email: "other@example.test"
+      })
+    }), await serviceAccountEnv());
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /UID and email do not match/);
+    assert.equal(resetRequested, false);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("preflight allows only the configured dashboard origin", async () => {
   const response = await worker.fetch(new Request("https://worker.example.com", {
     method: "OPTIONS",
