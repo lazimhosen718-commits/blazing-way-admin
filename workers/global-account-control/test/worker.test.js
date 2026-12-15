@@ -114,6 +114,26 @@ test("login event endpoint authenticates ordinary users before validating the ap
   }
 });
 
+test("denies login history reads to authenticated non-Super-Admin accounts", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ users: [{ localId: "ordinary-user" }] });
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer ordinary-user-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "loginHistory", limit: 100 })
+    }), { ...env, FIREBASE_WEB_API_KEY: "test-api-key" });
+    assert.equal(response.status, 403);
+    assert.match((await response.json()).error, /Super Admin access denied/);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("protects the Super Admin account from self-removal", async () => {
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({
