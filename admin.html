@@ -93,6 +93,11 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <p id="globalAccountControlStatus" class="small">Worker API configure করা হয়নি।</p>
  <div id="globalAccountUsersList"></div>
  <button id="loadMoreGlobalAccountUsers" type="button" style="display:none">আরও Account দেখুন</button>
+ <hr>
+ <h3>🔐 Login History (Super Admin only)</h3>
+ <p class="small">সর্বশেষ ২৫০টি সফল Login Event; এটি Worker API চালু ও অ্যাপের Login History সংযোগ সক্রিয় হলে দেখা যাবে।</p>
+ <button id="loadGlobalLoginHistory" type="button">Login History দেখুন</button>
+ <div id="globalLoginHistoryList"></div>
 </div>
 
 <div class="card" id="customerCommunicationAdmin" style="display:none">
@@ -782,6 +787,24 @@ $("saveGlobalAccountControlApi").onclick=()=>{
 };
 $("loadGlobalAccountUsers").onclick=()=>{globalAccountNextPageToken=null;loadGlobalAccountUsers(false);};
 $("loadMoreGlobalAccountUsers").onclick=()=>loadGlobalAccountUsers(true);
+$("loadGlobalLoginHistory").onclick=async()=>{
+ const button=$("loadGlobalLoginHistory"),area=$("globalLoginHistoryList");
+ button.disabled=true;area.textContent="Login History লোড হচ্ছে...";
+ try{
+  const result=await callGlobalAccountControl("loginHistory",{limit:250});
+  area.replaceChildren();
+  if(!(result.events||[]).length){area.textContent="এখনো কোনো Login Event পাওয়া যায়নি।";return;}
+  for(const event of result.events){
+   const card=document.createElement("div");card.className="accountControlCard";
+   const heading=document.createElement("strong");heading.textContent=event.appKey+" • "+event.eventType;
+   const details=document.createElement("p");details.className="small";
+   details.textContent="UID: "+event.uid+" | সময়: "+formatAccountDate(event.createdAt)+" | Event: "+event.eventId;
+   card.append(heading,details);area.appendChild(card);
+  }
+  $("globalAccountControlStatus").textContent=(result.events||[]).length+"টি Login Event দেখানো হয়েছে।";
+ }catch(error){area.textContent=error.message||"Login History লোড হয়নি।";}
+ finally{button.disabled=false;}
+};
 
 function setCardVisible(id,visible){
  const node=$(id);if(node)node.style.display=visible?"":"none";
