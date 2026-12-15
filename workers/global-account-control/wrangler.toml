@@ -1,0 +1,8 @@
+name = "blazing-way-global-account-control"
+main = "src/index.js"
+compatibility_date = "2026-12-15"
+
+[vars]
+FIREBASE_PROJECT_ID = "blazing-way"
+# Set ADMIN_ORIGIN to the exact dashboard origin before deployment.
+ADMIN_ORIGIN = ""
