@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "workers/global-account-control/**"
+      - "admin.html"
       - ".github/workflows/global-account-control-worker.yml"
 
 permissions:
