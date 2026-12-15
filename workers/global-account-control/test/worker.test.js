@@ -18,6 +18,26 @@ test("projects only allowlisted roles from known account profile collections", a
   ]), ["customer", "food_customer", "food_rider", "merchant", "parcel_rider", "ride_rider", "support_admin"]);
 });
 
+test("rejects malformed Super Admin password reset targets", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1" }] });
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer test-firebase-id-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "sendPasswordReset", uid: "ordinary-user", email: "not-an-email" })
+    }), { ...env, FIREBASE_WEB_API_KEY: "test-api-key" });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /email is invalid/);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("preflight allows only the configured dashboard origin", async () => {
   const response = await worker.fetch(new Request("https://worker.example.com", {
     method: "OPTIONS",
