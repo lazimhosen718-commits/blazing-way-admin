@@ -34,6 +34,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .balance{font-weight:bold;color:#087443}
 .negative{font-weight:bold;color:#b42318}
 .small{font-size:13px;color:#64748b}
+.accountControlCard{border:1px solid #cbd5e1;padding:14px;margin:10px 0;border-radius:10px}
+.accountControlActions{display:flex;flex-wrap:wrap;gap:6px}
 </style>
 </head>
 
@@ -80,6 +82,18 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <h3>তৈরি করা Admin Account</h3><div id="adminAccountList">লোড হচ্ছে...</div>
 </div>
 
+
+<div class="card" id="globalAccountControl" style="display:none">
+ <h2>🌐 Global Account Control</h2>
+ <p class="small">সব দেশের Customer, Ride Rider, Food Rider, Parcel Rider, Merchant ও Admin account দেখুন। Hold, Suspend, Restore এবং Archive করে Auth account remove করুন। এই সুবিধার জন্য Cloudflare Worker deploy ও configure করা থাকতে হবে।</p>
+ <label>Global Account Control API URL</label>
+ <input id="globalAccountControlApiUrl" type="url" placeholder="https://your-worker.workers.dev">
+ <button id="saveGlobalAccountControlApi" type="button">API URL সংরক্ষণ</button>
+ <button id="loadGlobalAccountUsers" type="button" class="approveBtn">Account List দেখুন</button>
+ <p id="globalAccountControlStatus" class="small">Worker API configure করা হয়নি।</p>
+ <div id="globalAccountUsersList"></div>
+ <button id="loadMoreGlobalAccountUsers" type="button" style="display:none">আরও Account দেখুন</button>
+</div>
 
 <div class="card" id="customerCommunicationAdmin" style="display:none">
  <h2>🎁 Customer Offers & Inbox Management</h2>
@@ -641,6 +655,118 @@ function loadAdminAccounts(){
  },error=>{$("adminAccountList").textContent="Admin list load হয়নি: "+error.code;});
 }
 
+let globalAccountNextPageToken=null;
+let globalAccountPageLoading=false;
+const globalAccountApiKey="blazingWayGlobalAccountControlApi";
+
+function getGlobalAccountApiUrl(){
+ return String(localStorage.getItem(globalAccountApiKey)||$("globalAccountControlApiUrl").value||"").trim().replace(/\\/$/,"");
+}
+function formatAccountDate(value){
+ if(!value)return "—";
+ const n=Number(value);
+ const date=Number.isFinite(n)&&n>0?new Date(n):new Date(value);
+ return Number.isNaN(date.getTime())?"—":date.toLocaleString();
+}
+async function callGlobalAccountControl(action,payload={}){
+ const endpoint=getGlobalAccountApiUrl();
+ if(!endpoint)throw new Error("আগে Worker API URL সংরক্ষণ করুন।");
+ const user=auth.currentUser;
+ if(!user)throw new Error("Admin login প্রয়োজন।");
+ const idToken=await user.getIdToken();
+ const response=await fetch(endpoint,{
+  method:"POST",
+  headers:{"content-type":"application/json","authorization":"Bearer "+idToken},
+  body:JSON.stringify({action,...payload})
+ });
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||"Global Account Control request ব্যর্থ হয়েছে।");
+ return data;
+}
+function renderGlobalAccountUsers(users,append=false){
+ const area=$("globalAccountUsersList");
+ if(!append)area.replaceChildren();
+ if(!users.length&&!append){area.textContent="কোনো account পাওয়া যায়নি।";return;}
+ users.forEach(user=>{
+  const card=document.createElement("div");card.className="accountControlCard";
+  const heading=document.createElement("h3");heading.textContent=user.email||user.phoneNumber||user.uid;card.appendChild(heading);
+  const details=document.createElement("p");details.className="small";
+  details.textContent=[
+   "Role: "+(user.role||"unassigned"),
+   "UID: "+user.uid,
+   "Email: "+(user.email||"—"),
+   "Phone: "+(user.phoneNumber||"—"),
+   "Status: "+(user.disabled?"Disabled":"Active"),
+   "Created: "+formatAccountDate(user.createdAt),
+   "Last Login: "+formatAccountDate(user.lastLoginAt)
+  ].join(" | ");
+  card.appendChild(details);
+  const actions=document.createElement("div");actions.className="accountControlActions";
+  const addAction=(label,status,variant)=>{
+   const button=document.createElement("button");button.type="button";button.textContent=label;
+   if(variant)button.className=variant;
+   button.disabled=user.uid===SUPER_ADMIN_UID;
+   button.onclick=async()=>{
+    if(!confirm("এই account-এর status "+status+" করবেন?"))return;
+    button.disabled=true;
+    try{
+     await callGlobalAccountControl("setStatus",{uid:user.uid,status});
+     $("globalAccountControlStatus").textContent="Account status update হয়েছে।";
+     await loadGlobalAccountUsers(false);
+    }catch(error){$("globalAccountControlStatus").textContent=error.message||"Update ব্যর্থ হয়েছে।";}
+    finally{button.disabled=false;}
+   };
+   actions.appendChild(button);
+  };
+  addAction("Restore","active","approveBtn");
+  addAction("Hold","hold","");
+  addAction("Suspend","suspended","rejectBtn");
+  const remove=document.createElement("button");remove.type="button";remove.textContent="Archive + Remove";
+  remove.className="rejectBtn";remove.disabled=user.uid===SUPER_ADMIN_UID;
+  remove.onclick=async()=>{
+   if(!confirm("প্রথমে account archive করে Firebase Auth identity remove হবে। Business, Order, Payment ও SOS records cascade-delete হবে না। চালাবেন?"))return;
+   remove.disabled=true;
+   try{
+    await callGlobalAccountControl("remove",{uid:user.uid});
+    $("globalAccountControlStatus").textContent="Account archive করে Auth identity remove হয়েছে।";
+    await loadGlobalAccountUsers(false);
+   }catch(error){$("globalAccountControlStatus").textContent=error.message||"Remove ব্যর্থ হয়েছে।";}
+   finally{remove.disabled=false;}
+  };
+  actions.appendChild(remove);card.appendChild(actions);area.appendChild(card);
+ });
+}
+async function loadGlobalAccountUsers(append=false){
+ if(globalAccountPageLoading)return;
+ globalAccountPageLoading=true;
+ const button=$("loadGlobalAccountUsers");
+ if(button)button.disabled=true;
+ $("globalAccountControlStatus").textContent="Account list লোড হচ্ছে...";
+ try{
+  const result=await callGlobalAccountControl("list",{
+   limit:100,pageToken:append?(globalAccountNextPageToken||""):""
+  });
+  globalAccountNextPageToken=result.nextPageToken||null;
+  renderGlobalAccountUsers(result.users||[],append);
+  $("loadMoreGlobalAccountUsers").style.display=globalAccountNextPageToken?"inline-block":"none";
+  $("globalAccountControlStatus").textContent=(result.users||[]).length+"টি account দেখানো হয়েছে। Role custom claims থেকে পড়া হচ্ছে; claim না থাকলে unassigned দেখাবে।";
+ }catch(error){
+  $("globalAccountControlStatus").textContent=error.message||"Account list লোড হয়নি।";
+ }finally{
+  globalAccountPageLoading=false;
+  if(button)button.disabled=false;
+ }
+}
+$("saveGlobalAccountControlApi").onclick=()=>{
+ const value=$("globalAccountControlApiUrl").value.trim().replace(/\\/$/,"");
+ if(!/^https:\\/\\//i.test(value)){$("globalAccountControlStatus").textContent="সঠিক HTTPS Worker URL দিন।";return;}
+ localStorage.setItem(globalAccountApiKey,value);
+ $("globalAccountControlApiUrl").value=value;
+ $("globalAccountControlStatus").textContent="Worker API URL এই browser-এ সংরক্ষিত হয়েছে।";
+};
+$("loadGlobalAccountUsers").onclick=()=>{globalAccountNextPageToken=null;loadGlobalAccountUsers(false);};
+$("loadMoreGlobalAccountUsers").onclick=()=>loadGlobalAccountUsers(true);
+
 function setCardVisible(id,visible){
  const node=$(id);if(node)node.style.display=visible?"":"none";
 }
@@ -654,6 +780,7 @@ function applyAdminRoleVisibility(){
 
  ["driverApplicationsSummary","passengerManagementSummary","rideMonitoringSummary","onlineDriversCard","driverApplicationsCard","rideBookingsCard"].forEach(id=>setCardVisible(id,ride));
  ["commissionSettings","rideOperationsSettings","adminAccountManagement","riderServiceSettings"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
+ setCardVisible("globalAccountControl",currentIsSuperAdmin);
  setCardVisible("driverPaymentManagement",rideFinance);
  setCardVisible("passengerDepositApproval",rideFinance);
  setCardVisible("foodDeliverySummary",currentIsSuperAdmin||food||foodRider);
