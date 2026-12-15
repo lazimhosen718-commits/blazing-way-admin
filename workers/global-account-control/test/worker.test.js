@@ -84,3 +84,13 @@ test("protects the Super Admin account from self-removal", async () => {
     globalThis.fetch = previousFetch;
   }
 });
+
+test("fails closed until an exact dashboard origin is configured", async () => {
+  const response = await worker.fetch(new Request("https://worker.example.com", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "list" })
+  }), {});
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /origin is not configured/);
+});
