@@ -37,6 +37,7 @@ function pemBytes(pem) {
 function firestoreString(value) { return { stringValue: String(value ?? "") }; }
 function firestoreNumber(value) { return { integerValue: String(value) }; }
 function firestoreTimestamp(value) { return { timestampValue: value }; }
+function firestoreBoolean(value) { return { booleanValue: Boolean(value) }; }
 
 async function googleAccessToken(env) {
   const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
@@ -212,6 +213,14 @@ async function handle(request, env) {
           method: "POST",
           body: JSON.stringify({ localId: uid, disableUser: disabled })
         });
+      const now = new Date().toISOString();
+      await writeFirestore(env, token, "accountControlStates", uid, {
+        uid: firestoreString(uid),
+        status: firestoreString(status),
+        disabled: firestoreBoolean(disabled),
+        updatedBy: firestoreString(caller.localId),
+        updatedAt: firestoreTimestamp(now)
+      });
       await audit(env, token, caller.localId, "account_status_changed", uid, { status, disabled });
       return json({ success: true, user: safeUser(updated) }, 200, allowedOrigin || "*");
     }
