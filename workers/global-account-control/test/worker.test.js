@@ -381,3 +381,86 @@ test("account removal revokes Firestore access before archive, audit, and Auth d
     globalThis.fetch = previousFetch;
   }
 });
+
+
+test("Hold blocks Firestore sessions before disabling Firebase Auth", async () => {
+  const previousFetch = globalThis.fetch;
+  const operations = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("accounts:lookup")) return Response.json({ users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1" }] });
+    if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "test-access-token" });
+    if (url.includes("/documents/accountControlStates/target-user")) {
+      operations.push("firestore-block");
+      assert.equal(JSON.parse(init.body).fields.status.stringValue, "hold");
+      assert.equal(JSON.parse(init.body).fields.disabled.booleanValue, true);
+      return Response.json({ name: "accountControlStates/target-user" });
+    }
+    if (url.includes("accounts:update")) {
+      operations.push("auth-disable");
+      assert.equal(JSON.parse(init.body).disableUser, true);
+      return Response.json({ localId: "target-user", disabled: true });
+    }
+    if (url.includes("/documents/accountControlAuditLogs")) {
+      operations.push("audit");
+      return Response.json({ name: "accountControlAuditLogs/audit-1" });
+    }
+    throw new Error("Unexpected test fetch: " + url);
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer super-admin-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "setStatus", uid: "target-user", status: "hold" })
+    }), await serviceAccountEnv());
+    assert.equal(response.status, 200);
+    assert.deepEqual(operations, ["firestore-block", "auth-disable", "audit"]);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("Restore enables Auth before opening Firestore access", async () => {
+  const previousFetch = globalThis.fetch;
+  const operations = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("accounts:lookup")) return Response.json({ users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1" }] });
+    if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "test-access-token" });
+    if (url.includes("accounts:update")) {
+      operations.push("auth-enable");
+      assert.equal(JSON.parse(init.body).disableUser, false);
+      return Response.json({ localId: "target-user", disabled: false });
+    }
+    if (url.includes("/documents/accountControlStates/target-user")) {
+      operations.push("firestore-restore");
+      assert.equal(JSON.parse(init.body).fields.status.stringValue, "active");
+      assert.equal(JSON.parse(init.body).fields.disabled.booleanValue, false);
+      return Response.json({ name: "accountControlStates/target-user" });
+    }
+    if (url.includes("/documents/accountControlAuditLogs")) {
+      operations.push("audit");
+      return Response.json({ name: "accountControlAuditLogs/audit-1" });
+    }
+    throw new Error("Unexpected test fetch: " + url);
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer super-admin-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "setStatus", uid: "target-user", status: "active" })
+    }), await serviceAccountEnv());
+    assert.equal(response.status, 200);
+    assert.deepEqual(operations, ["auth-enable", "firestore-restore", "audit"]);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
