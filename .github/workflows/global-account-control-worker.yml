@@ -21,6 +21,15 @@ on:
     paths:
       - "workers/global-account-control/**"
       - "admin.html"
+      - "account-control-client.js"
+      - "passenger-login.html"
+      - "customer-app.html"
+      - "food-customer.html"
+      - "driver-login.html"
+      - "driver-dashboard.html"
+      - "food-rider-login.html"
+      - "parcel-rider.html"
+      - "scripts/check-login-modules.mjs"
       - ".github/workflows/global-account-control-worker.yml"
 
 permissions:
