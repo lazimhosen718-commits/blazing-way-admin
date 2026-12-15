@@ -94,6 +94,107 @@ test("rejects authenticated callers other than the fixed Super Admin", async () 
   }
 });
 
+async function serviceAccountEnv() {
+  const pair = await globalThis.crypto.subtle.generateKey({
+    name: "RSASSA-PKCS1-v1_5",
+    modulusLength: 2048,
+    publicExponent: Uint8Array.of(1, 0, 1),
+    hash: "SHA-256"
+  }, true, ["sign", "verify"]);
+  const der = await globalThis.crypto.subtle.exportKey("pkcs8", pair.privateKey);
+  const encoded = Buffer.from(der).toString("base64").match(/.{1,64}/g).join("\n");
+  const privateKey = "-----BEGIN PRIVATE KEY-----\n" + encoded + "\n-----END PRIVATE KEY-----";
+  return {
+    ...env,
+    FIREBASE_WEB_API_KEY: "test-api-key",
+    FIREBASE_PROJECT_ID: "blazing-way-test",
+    FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
+      client_email: "worker-test@blazing-way-test.iam.gserviceaccount.com",
+      private_key: privateKey,
+      token_uri: "https://oauth2.googleapis.com/token"
+    })
+  };
+}
+
+test("recordLogin writes only to the UID verified from Firebase", async () => {
+  const previousFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("accounts:lookup")) return Response.json({ users: [{ localId: "ordinary-user" }] });
+    if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "test-access-token" });
+    if (url.includes("/documents/loginEvents/")) {
+      calls.push({ url, body: JSON.parse(init.body) });
+      return Response.json({ name: "projects/blazing-way-test/databases/(default)/documents/loginEvents/ordinary-user/events/event-1" });
+    }
+    throw new Error("Unexpected test fetch: " + url);
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer ordinary-user-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "recordLogin", appKey: "customer", uid: "victim-user" })
+    }), await serviceAccountEnv());
+    assert.equal(response.status, 201);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /loginEvents\/ordinary-user\/events$/);
+    assert.equal(calls[0].body.fields.uid.stringValue, "ordinary-user");
+    assert.equal(calls[0].body.fields.appKey.stringValue, "customer");
+    assert.notEqual(calls[0].body.fields.uid.stringValue, "victim-user");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("Super Admin loginHistory returns collection-group events", async () => {
+  const previousFetch = globalThis.fetch;
+  let queryBody = null;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("accounts:lookup")) return Response.json({ users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1" }] });
+    if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "test-access-token" });
+    if (url.includes("/documents:runQuery")) {
+      queryBody = JSON.parse(init.body);
+      return Response.json([{
+        document: {
+          name: "projects/blazing-way-test/databases/(default)/documents/loginEvents/customer-1/events/login-1",
+          fields: {
+            uid: { stringValue: "customer-1" },
+            appKey: { stringValue: "customer" },
+            eventType: { stringValue: "sign_in" },
+            createdAt: { timestampValue: "2026-12-15T12:00:00.000Z" }
+          }
+        }
+      }]);
+    }
+    throw new Error("Unexpected test fetch: " + url);
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer super-admin-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "loginHistory", limit: 50 })
+    }), await serviceAccountEnv());
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.events.length, 1);
+    assert.equal(data.events[0].uid, "customer-1");
+    assert.equal(data.events[0].appKey, "customer");
+    assert.equal(queryBody.structuredQuery.from[0].allDescendants, true);
+    assert.equal(queryBody.structuredQuery.limit, 50);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("login event endpoint authenticates ordinary users before validating the app key", async () => {
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ users: [{ localId: "ordinary-user" }] });
