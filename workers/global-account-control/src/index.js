@@ -151,6 +151,29 @@ async function findAuthUserByUid(projectId, token, uid) {
   return null;
 }
 
+async function listAccountControlStates(env, token) {
+  const states = new Map();
+  let pageToken = "";
+  do {
+    const query = new URLSearchParams({ pageSize: "1000" });
+    if (pageToken) query.set("pageToken", pageToken);
+    const url = FIRESTORE_BASE + "/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+      + "/databases/(default)/documents/accountControlStates?" + query.toString();
+    const response = await fetch(url, { headers: { authorization: "Bearer " + token } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 404) return states;
+      throw new Error(data.error?.message || "Account status list failed");
+    }
+    for (const document of data.documents || []) {
+      const uid = document.name.split("/").pop();
+      states.set(uid, document.fields?.status?.stringValue || "");
+    }
+    pageToken = data.nextPageToken || "";
+  } while (pageToken);
+  return states;
+}
+
 function safeUser(user) {
   let claims = {};
   try { claims = JSON.parse(user.customAttributes || "{}"); } catch {}
@@ -195,8 +218,12 @@ async function handle(request, env) {
       if (pageToken) query.set("nextPageToken", pageToken);
       const result = await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
         + "/accounts:batchGet?" + query.toString(), token);
+      const statuses = await listAccountControlStates(env, token);
       return json({
-        users: (result.users || []).map(safeUser),
+        users: (result.users || []).map(user => ({
+          ...safeUser(user),
+          status: statuses.get(user.localId) || (user.disabled ? "suspended" : "active")
+        })),
         nextPageToken: result.nextPageToken || null
       }, 200, allowedOrigin || "*");
     }
