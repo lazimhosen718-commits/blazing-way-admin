@@ -136,6 +136,20 @@ async function audit(env, token, actor, action, targetUid, details = {}) {
   if (!response.ok) throw new Error(data.error?.message || "Audit log write failed");
 }
 
+async function findAuthUserByUid(projectId, token, uid) {
+  let pageToken = "";
+  do {
+    const query = new URLSearchParams({ maxResults: "1000" });
+    if (pageToken) query.set("nextPageToken", pageToken);
+    const result = await adminFetch("/projects/" + encodeURIComponent(projectId)
+      + "/accounts:batchGet?" + query.toString(), token);
+    const found = (result.users || []).find(user => user.localId === uid);
+    if (found) return found;
+    pageToken = result.nextPageToken || "";
+  } while (pageToken);
+  return null;
+}
+
 function safeUser(user) {
   let claims = {};
   try { claims = JSON.parse(user.customAttributes || "{}"); } catch {}
@@ -203,9 +217,7 @@ async function handle(request, env) {
     if (action === "remove") {
       const uid = String(body.uid || "");
       if (!uid || uid === SUPER_ADMIN_UID) throw new Error("Target UID is invalid or protected");
-      const fetched = await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
-        + "/accounts:batchGet?maxResults=1&localId=" + encodeURIComponent(uid), token);
-      const target = (fetched.users || []).find(user => user.localId === uid);
+      const target = await findAuthUserByUid(env.FIREBASE_PROJECT_ID, token, uid);
       if (!target) throw new Error("Account not found");
       const record = safeUser(target);
       await writeFirestore(env, token, "accountControlArchives", uid, {
