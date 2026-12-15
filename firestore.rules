@@ -7,7 +7,15 @@ service cloud.firestore {
     // SHARED ROLE HELPERS
     // ---------------------------------------------------------
     function signedIn() {
-      return request.auth != null;
+      // Global Account Control must revoke Firestore access for already-issued ID tokens.
+      // Legacy accounts without a control document remain enabled; unknown/non-active
+      // states fail closed. The fixed Super Admin is protected from self-lockout.
+      return request.auth != null
+        && (
+          request.auth.uid == 'fINwRzYnqVUy6to1ZBvHzvACyqm1'
+          || !exists(/databases/$(database)/documents/accountControlStates/$(request.auth.uid))
+          || get(/databases/$(database)/documents/accountControlStates/$(request.auth.uid)).data.status == 'active'
+        );
     }
 
     // Super Admin bootstrap: this UID belongs to lazimhosen01731@gmail.com.
