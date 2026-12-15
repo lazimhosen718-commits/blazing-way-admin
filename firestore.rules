@@ -1015,6 +1015,12 @@ service cloud.firestore {
       allow delete: if signedIn() && request.auth.uid == userId;
     }
 
+    // Login history is private and server-written/read only through the
+    // authenticated Global Account Control Worker (Admin SDK bypasses rules).
+    match /loginEvents/{userId}/events/{eventId} {
+      allow read, write: if false;
+    }
+
     // DEFAULT DENY — all unspecified collections and operations.
     // ---------------------------------------------------------
     match /{document=**} {
