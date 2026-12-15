@@ -281,6 +281,42 @@ async function handle(request, env) {
 
     const caller = await verifySuperAdmin(request, env);
 
+    if (action === "loginHistory") {
+      const token = await googleAccessToken(env);
+      const limit = Math.max(1, Math.min(Number(body.limit) || 100, 250));
+      const historyResponse = await fetch(
+        FIRESTORE_BASE + "/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+          + "/databases/(default)/documents:runQuery",
+        {
+          method: "POST",
+          headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: "events", allDescendants: true }],
+              orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }],
+              limit
+            }
+          })
+        }
+      );
+      const historyRows = await historyResponse.json().catch(() => ({}));
+      if (!historyResponse.ok) throw new Error(historyRows.error?.message || "Login history query failed");
+      const events = (Array.isArray(historyRows) ? historyRows : [])
+        .filter(row => row.document?.name?.includes("/loginEvents/"))
+        .map(row => {
+          const fields = row.document.fields || {};
+          const parts = row.document.name.split("/");
+          return {
+            eventId: parts[parts.length - 1],
+            uid: fields.uid?.stringValue || parts[parts.indexOf("loginEvents") + 1] || "",
+            appKey: fields.appKey?.stringValue || "unknown",
+            eventType: fields.eventType?.stringValue || "sign_in",
+            createdAt: fields.createdAt?.timestampValue || null
+          };
+        });
+      return json({ events }, 200, allowedOrigin);
+    }
+
     if (action === "list") {
       const token = await googleAccessToken(env);
       const pageToken = typeof body.pageToken === "string" ? body.pageToken : "";
