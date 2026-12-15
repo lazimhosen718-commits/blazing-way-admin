@@ -6,7 +6,7 @@ This Worker is an external privileged API for Firebase Spark projects. It does n
 
 All requests are POST JSON and require `Authorization: Bearer <Firebase ID token>`.
 
-- `{"action":"list","limit":100,"pageToken":""}`: paginated Firebase Auth users. Returns UID, email, phone, custom-claim role (or `unassigned`), disabled state, creation time, last login time and email verification state.
+- `{"action":"list","limit":100,"pageToken":""}`: paginated Firebase Auth users. Returns UID, email, phone, roles projected from the allowlisted Firestore profile collections (falling back to custom claims), disabled state, creation time, last login time and email verification state.
 - `{"action":"setStatus","uid":"...","status":"hold"}`: disables sign-in for `hold` and `suspended`; `active` re-enables sign-in. The fixed Super Admin UID cannot be changed.
 - `{"action":"remove","uid":"..."}`: writes an archive and audit entry, then deletes only the Firebase Auth identity. It does not cascade-delete Firestore order, payment, SOS, wallet or support records.
 
@@ -24,8 +24,8 @@ The endpoint accepts requests only from `ADMIN_ORIGIN` when configured and indep
 ## Important limitations / follow-up
 
 - `lastLoginAt` is Firebase's latest sign-in timestamp, not a full historical login-event feed. Full login history requires a separate trusted login-event collector.
-- Role display is read from Firebase Auth custom claims. Existing role assignments stored only in Firestore will show `unassigned` until the role projection is implemented and verified.
-- Hold and suspended both disable Firebase Auth sign-in; the distinct status is recorded in the audit log. A separate Firestore account-status policy is still needed to block already-issued sessions and app-level actions.
+- Role display is projected from the known `adminAccounts`, `passengerProfiles`, `driverApplications`, `foodRiderProfiles`, `parcelRiderProfiles`, `merchantProfiles`, and `foodCustomerProfiles` documents. Unknown role values are ignored. Verify these profile collections and the service account's Firestore read permissions in a test project before production use.
+- Hold and suspended both disable Firebase Auth sign-in and write `accountControlStates` first so Firestore Rules revoke already-issued sessions. Restore enables Auth before setting the Firestore state to active, so a failed state write remains fail-closed.
 - Phone OTP password recovery and email delivery are not implemented by this API.
 - No production deployment is performed by this repository change. Do not use until secrets, IAM permissions, tests and the Admin UI integration are completed.
 - Do not delete Firestore business records when deleting an Auth identity. Retention, legal deletion requests and backup policy must be handled separately.
