@@ -633,24 +633,26 @@ test("Support Admin reads only assigned global Ride and Food records across coun
   // still needs each country partition constrained explicitly; otherwise a
   // broad collection query cannot prove that every possible country is assigned.
   const rideQueries = [
-    ["BD", "bike_ride"], ["US", "car_ride"]
+    ["BD", "bike_ride", "dhaka-north"], ["US", "car_ride", "new-york"]
   ];
-  const rideResults = await Promise.all(rideQueries.map(([countryCode, serviceKey]) =>
+  const rideResults = await Promise.all(rideQueries.map(([countryCode, serviceKey, serviceAreaId]) =>
     assertSucceeds(getDocs(query(collection(scoped, "rideBookings"),
       where("marketMetadataVersion", "==", 1),
       where("marketMetadataSource", "==", "server_registry"),
       where("countryCode", "==", countryCode),
+      where("serviceAreaId", "==", serviceAreaId),
       where("serviceKey", "==", serviceKey))))
   ));
   assert.deepEqual(rideResults.map(result => result.size), [1, 1]);
   const foodQueries = [
-    ["AU", "food"], ["CA", "food_delivery"]
+    ["AU", "food", "sydney"], ["CA", "food_delivery", "toronto"]
   ];
-  const foodResults = await Promise.all(foodQueries.map(([countryCode, serviceKey]) =>
+  const foodResults = await Promise.all(foodQueries.map(([countryCode, serviceKey, serviceAreaId]) =>
     assertSucceeds(getDocs(query(collection(scoped, "foodOrders"),
       where("marketMetadataVersion", "==", 1),
       where("marketMetadataSource", "==", "server_registry"),
       where("countryCode", "==", countryCode),
+      where("serviceAreaId", "==", serviceAreaId),
       where("serviceKey", "==", serviceKey))))
   ));
   assert.deepEqual(foodResults.map(result => result.size), [1, 1]);
