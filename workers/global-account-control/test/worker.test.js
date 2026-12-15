@@ -9,6 +9,8 @@ test("projects only allowlisted roles from known account profile collections", a
   assert.deepEqual(resolveAccountRoles([
     { collection: "adminAccounts", fields: { role: "support" } },
     { collection: "driverApplications", fields: { status: "approved" } },
+    { collection: "driverApplications", fields: { status: "pending" } },
+    { collection: "driverApplications", fields: { status: "rejected" } },
     { collection: "foodRiderProfiles", fields: { role: "food_rider" } },
     { collection: "parcelRiderProfiles", fields: { role: "parcel_rider" } },
     { collection: "merchantProfiles", fields: { role: "merchant" } },
