@@ -49,6 +49,7 @@ before(async () => {
     await setDoc(doc(db, "platformSettings", "rideOperations"), { gpsEnabled: true });
     await setDoc(doc(db, "platformOffers", "offer-1"), { active: true, title: "Offer" });
     await setDoc(doc(db, "adminAuditLogs", "log-1"), { actorUid: "super-admin" });
+    await setDoc(doc(db, "loginEvents", "customer-1", "events", "login-1"), { uid: "customer-1", appKey: "customer", eventType: "sign_in", createdAt: new Date() });
   });
   for (const [role, uid] of [
     ["ride", "ride-user"], ["food", "food-user"], ["food_rider", "food-rider-user"],
@@ -136,6 +137,20 @@ test("A user cannot grant themselves an Admin role", async () => {
   await assertFails(setDoc(doc(db, "adminAccounts", "ordinary-user"), {
     uid: "ordinary-user", role: "ride", status: "active"
   }));
+});
+
+test("Customer cannot directly read or write private login history", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  const ref = doc(db, "loginEvents", "customer-1", "events", "login-1");
+  await assertFails(getDoc(ref));
+  await assertFails(setDoc(doc(db, "loginEvents", "customer-1", "events", "forged"), {
+    uid: "customer-1", appKey: "customer", eventType: "sign_in", createdAt: serverTimestamp()
+  }));
+});
+
+test("Super Admin reads login history only through the Worker, not direct Firestore", async () => {
+  const db = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertFails(getDoc(doc(db, "loginEvents", "customer-1", "events", "login-1")));
 });
 
 test("Customer can read own Inbox message", async () => {
