@@ -95,7 +95,9 @@ test("health endpoint reports safe deployment configuration without authenticati
     ok: true,
     service: "blazing-way-global-account-control",
     projectConfigured: true,
-    adminOriginConfigured: true
+    adminOriginConfigured: true,
+    firebaseWebApiKeyConfigured: false,
+    serviceAccountSecretConfigured: false
   });
 });
 
