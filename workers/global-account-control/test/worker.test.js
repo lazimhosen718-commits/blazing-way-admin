@@ -78,6 +78,27 @@ test("password reset requires the requested UID and email to identify the same a
   }
 });
 
+test("health endpoint reports safe deployment configuration without authentication", async () => {
+  const response = await worker.fetch(new Request("https://worker.example.com", {
+    method: "POST",
+    headers: {
+      origin: env.ADMIN_ORIGIN,
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({ action: "health" })
+  }), {
+    ...env,
+    FIREBASE_PROJECT_ID: "blazing-way-test"
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    ok: true,
+    service: "blazing-way-global-account-control",
+    projectConfigured: true,
+    adminOriginConfigured: true
+  });
+});
+
 test("preflight allows only the configured dashboard origin", async () => {
   const response = await worker.fetch(new Request("https://worker.example.com", {
     method: "OPTIONS",
