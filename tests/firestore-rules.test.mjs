@@ -780,3 +780,44 @@ test("Only assigned approved driver can resolve an acknowledged SOS", async () =
     status: "resolved", resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
   }));
 });
+
+// Global Account Control regression: Firestore must deny held/suspended users
+// even when their Firebase ID token is still valid.
+test("Global Account Control blocks held and suspended accounts", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "accountControlStates", "held-ride-user"), {
+      status: "hold", updatedAt: new Date()
+    });
+    await setDoc(doc(db, "accountControlStates", "suspended-ride-user"), {
+      status: "suspended", updatedAt: new Date()
+    });
+    await setDoc(doc(db, "accountControlStates", "active-control-user"), {
+      status: "active", updatedAt: new Date()
+    });
+    await setDoc(doc(db, "adminAccounts", "active-control-user"), {
+      uid: "active-control-user", role: "ride", status: "active"
+    });
+  });
+
+  const held = env.authenticatedContext("held-ride-user").firestore();
+  const suspended = env.authenticatedContext("suspended-ride-user").firestore();
+  const active = env.authenticatedContext("active-control-user").firestore();
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+
+  await assertFails(getDoc(doc(held, "driverApplications", "driver-1")));
+  await assertFails(getDoc(doc(suspended, "driverApplications", "driver-1")));
+  await assertSucceeds(getDoc(doc(active, "driverApplications", "driver-1")));
+  // The fixed Super Admin must remain able to administer accounts globally.
+  await assertSucceeds(getDoc(doc(superDb, "driverApplications", "driver-1")));
+});
+
+test("Unknown account-control status fails closed", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "accountControlStates", "unknown-state-user"), {
+      status: "pending_review", updatedAt: new Date()
+    });
+  });
+  const db = env.authenticatedContext("unknown-state-user").firestore();
+  await assertFails(getDoc(doc(db, "driverApplications", "driver-1")));
+});
