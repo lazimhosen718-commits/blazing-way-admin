@@ -39,3 +39,48 @@ test("rejects missing Firebase ID token", async () => {
   assert.equal(response.status, 403);
   assert.match((await response.json()).error, /Authentication required/);
 });
+
+test("rejects authenticated callers other than the fixed Super Admin", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ users: [{ localId: "ordinary-user" }] });
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer test-firebase-id-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "list" })
+    }), { ...env, FIREBASE_WEB_API_KEY: "test-api-key" });
+    assert.equal(response.status, 403);
+    assert.match((await response.json()).error, /Super Admin access denied/);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("protects the Super Admin account from self-removal", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({
+    users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1", email: "superadmin@example.test" }]
+  });
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer test-firebase-id-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({
+        action: "remove",
+        uid: "fINwRzYnqVUy6to1ZBvHzvACyqm1"
+      })
+    }), { ...env, FIREBASE_WEB_API_KEY: "test-api-key" });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /protected/);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
