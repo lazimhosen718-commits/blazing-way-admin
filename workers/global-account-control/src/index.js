@@ -284,7 +284,9 @@ async function handle(request, env) {
         ok: true,
         service: "blazing-way-global-account-control",
         projectConfigured: Boolean(env.FIREBASE_PROJECT_ID),
-        adminOriginConfigured: Boolean(env.ADMIN_ORIGIN)
+        adminOriginConfigured: Boolean(env.ADMIN_ORIGIN),
+        firebaseWebApiKeyConfigured: Boolean(env.FIREBASE_WEB_API_KEY),
+        serviceAccountSecretConfigured: Boolean(env.FIREBASE_SERVICE_ACCOUNT_JSON)
       }, 200, allowedOrigin);
     }
 
