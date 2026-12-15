@@ -793,7 +793,7 @@ $("testGlobalAccountControlApi").onclick=async()=>{
  try{
   const result=await callGlobalAccountControl("health");
   if(!result.ok)throw new Error("Worker health check failed.");
-  $("globalAccountControlStatus").textContent="Worker reachable. Project ID ও Dashboard Origin configured: "+(result.projectConfigured&&result.adminOriginConfigured?"হ্যাঁ":"না")+"। Firebase service permissions আলাদাভাবে পরীক্ষা করতে Account List চালান।";
+  $("globalAccountControlStatus").textContent="Worker reachable. Project ID: "+(result.projectConfigured?"আছে":"নেই")+"; Dashboard Origin: "+(result.adminOriginConfigured?"আছে":"নেই")+"; Firebase Web API Key: "+(result.firebaseWebApiKeyConfigured?"আছে":"নেই")+"; Service Account Secret: "+(result.serviceAccountSecretConfigured?"আছে":"নেই")+"। Secret-এর সঠিকতা ও Firebase permission নিশ্চিত করতে Account List এবং test-project integration পরীক্ষা প্রয়োজন।";
  }catch(error){
   $("globalAccountControlStatus").textContent=error.message||"Worker connection পাওয়া যায়নি। URL, deployment ও CORS origin যাচাই করুন।";
  }finally{button.disabled=false;}
