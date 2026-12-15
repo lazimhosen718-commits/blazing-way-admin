@@ -7,6 +7,7 @@ This Worker is an external privileged API for Firebase Spark projects. It does n
 All requests are POST JSON and require `Authorization: Bearer <Firebase ID token>`.
 
 - `{"action":"list","limit":100,"pageToken":""}`: paginated Firebase Auth users. Returns UID, email, phone, roles projected from the allowlisted Firestore profile collections (falling back to custom claims), disabled state, creation time, last login time and email verification state.
+- `{"action":"sendPasswordReset","uid":"...","email":"user@example.com"}`: Super Admin-only Firebase password-reset email request, recorded in the account-control audit log.
 - `{"action":"setStatus","uid":"...","status":"hold"}`: disables sign-in for `hold` and `suspended`; `active` re-enables sign-in. The fixed Super Admin UID cannot be changed.
 - `{"action":"remove","uid":"..."}`: writes an archive and audit entry, then deletes only the Firebase Auth identity. It does not cascade-delete Firestore order, payment, SOS, wallet or support records.
 
