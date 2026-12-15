@@ -629,17 +629,27 @@ test("Support Admin reads only assigned global Ride and Food records across coun
     await assertSucceeds(getDoc(doc(scoped, "foodOrders", id)));
   }
   await assertFails(getDoc(doc(scoped, "foodOrders", "support-in-parcel-denied")));
-  const rideResults = await Promise.all(["bike_ride", "car_ride"].map(serviceKey =>
+  // Firestore Rules cannot prove a wildcard-country collection query.
+  // Partition global Support reads by explicit country + service, then merge results.
+  const ridePartitions = [
+    ["BD", "bike_ride"], ["US", "car_ride"]
+  ];
+  const rideResults = await Promise.all(ridePartitions.map(([countryCode, serviceKey]) =>
     assertSucceeds(getDocs(query(collection(scoped, "rideBookings"),
       where("marketMetadataVersion", "==", 1),
       where("marketMetadataSource", "==", "server_registry"),
+      where("countryCode", "==", countryCode),
       where("serviceKey", "==", serviceKey))))
   ));
   assert.equal(rideResults.reduce((n, result) => n + result.size, 0), 2);
-  const foodResults = await Promise.all(["food", "food_delivery"].map(serviceKey =>
+  const foodPartitions = [
+    ["AU", "food"], ["CA", "food_delivery"]
+  ];
+  const foodResults = await Promise.all(foodPartitions.map(([countryCode, serviceKey]) =>
     assertSucceeds(getDocs(query(collection(scoped, "foodOrders"),
       where("marketMetadataVersion", "==", 1),
       where("marketMetadataSource", "==", "server_registry"),
+      where("countryCode", "==", countryCode),
       where("serviceKey", "==", serviceKey))))
   ));
   assert.equal(foodResults.reduce((n, result) => n + result.size, 0), 2);
