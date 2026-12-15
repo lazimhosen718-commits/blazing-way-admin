@@ -3,6 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 
+const helper = await readFile(new URL("../account-control-client.js", import.meta.url), "utf8");
+const helperPath = join(tmpdir(), "bw-account-control-client.mjs");
+await writeFile(helperPath, helper, "utf8");
+execFileSync(process.execPath, ["--check", helperPath], { stdio: "inherit" });
+process.stdout.write("PASS account-control-client.js\\n");
+
 const pages = [
   "passenger-login.html",
   "customer-app.html",
