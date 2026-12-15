@@ -125,7 +125,7 @@ test("recordLogin writes only to the UID verified from Firebase", async () => {
     if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "test-access-token" });
     if (url.includes("/documents/loginEvents/")) {
       calls.push({ url, body: JSON.parse(init.body) });
-      return Response.json({ name: "projects/blazing-way-test/databases/(default)/documents/loginEvents/ordinary-user/events/event-1" });
+      return Response.json({ name: "projects/blazing-way-test/databases/(default)/documents/loginEvents/ordinary-user/loginHistory/event-1" });
     }
     throw new Error("Unexpected test fetch: " + url);
   };
@@ -161,7 +161,7 @@ test("Super Admin loginHistory returns collection-group events", async () => {
       queryBody = JSON.parse(init.body);
       return Response.json([{
         document: {
-          name: "projects/blazing-way-test/databases/(default)/documents/loginEvents/customer-1/events/login-1",
+          name: "projects/blazing-way-test/databases/(default)/documents/loginEvents/customer-1/loginHistory/login-1",
           fields: {
             uid: { stringValue: "customer-1" },
             appKey: { stringValue: "customer" },
