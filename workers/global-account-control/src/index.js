@@ -183,10 +183,10 @@ async function handle(request, env) {
   try {
     const caller = await verifySuperAdmin(request, env);
     const body = await request.json();
-    const token = await googleAccessToken(env);
     const action = body.action;
 
     if (action === "list") {
+      const token = await googleAccessToken(env);
       const pageToken = typeof body.pageToken === "string" ? body.pageToken : "";
       const limit = Math.max(1, Math.min(Number(body.limit) || 100, 1000));
       const query = new URLSearchParams({ maxResults: String(limit) });
@@ -204,6 +204,7 @@ async function handle(request, env) {
       const status = String(body.status || "");
       if (!uid || uid === SUPER_ADMIN_UID) throw new Error("Target UID is invalid or protected");
       if (!["active", "hold", "suspended"].includes(status)) throw new Error("Invalid account status");
+      const token = await googleAccessToken(env);
       const disabled = status !== "active";
       const updated = await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
         + "/accounts:update", token, {
@@ -217,6 +218,7 @@ async function handle(request, env) {
     if (action === "remove") {
       const uid = String(body.uid || "");
       if (!uid || uid === SUPER_ADMIN_UID) throw new Error("Target UID is invalid or protected");
+      const token = await googleAccessToken(env);
       const target = await findAuthUserByUid(env.FIREBASE_PROJECT_ID, token, uid);
       if (!target) throw new Error("Account not found");
       const record = safeUser(target);
