@@ -12,7 +12,7 @@ on:
       - 'package-lock.json'
       - '.github/workflows/validate-firestore-rules.yml'
   push:
-    branches: [main]
+    branches: [main, fix/support-sector-query-proof-v2]
     paths:
       - 'firestore.rules'
       - 'firestore.indexes.json'
