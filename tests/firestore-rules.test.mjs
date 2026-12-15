@@ -629,20 +629,31 @@ test("Support Admin reads only assigned global Ride and Food records across coun
     await assertSucceeds(getDoc(doc(scoped, "foodOrders", id)));
   }
   await assertFails(getDoc(doc(scoped, "foodOrders", "support-in-parcel-denied")));
-  const rideResults = await Promise.all(["bike_ride", "car_ride"].map(serviceKey =>
+  // Firestore proves Support scope from query constraints. A global wildcard
+  // still needs each country partition constrained explicitly; otherwise a
+  // broad collection query cannot prove that every possible country is assigned.
+  const rideQueries = [
+    ["BD", "bike_ride"], ["US", "car_ride"]
+  ];
+  const rideResults = await Promise.all(rideQueries.map(([countryCode, serviceKey]) =>
     assertSucceeds(getDocs(query(collection(scoped, "rideBookings"),
       where("marketMetadataVersion", "==", 1),
       where("marketMetadataSource", "==", "server_registry"),
+      where("countryCode", "==", countryCode),
       where("serviceKey", "==", serviceKey))))
   ));
-  assert.equal(rideResults.reduce((n, result) => n + result.size, 0), 2);
-  const foodResults = await Promise.all(["food", "food_delivery"].map(serviceKey =>
+  assert.deepEqual(rideResults.map(result => result.size), [1, 1]);
+  const foodQueries = [
+    ["AU", "food"], ["CA", "food_delivery"]
+  ];
+  const foodResults = await Promise.all(foodQueries.map(([countryCode, serviceKey]) =>
     assertSucceeds(getDocs(query(collection(scoped, "foodOrders"),
       where("marketMetadataVersion", "==", 1),
       where("marketMetadataSource", "==", "server_registry"),
+      where("countryCode", "==", countryCode),
       where("serviceKey", "==", serviceKey))))
   ));
-  assert.equal(foodResults.reduce((n, result) => n + result.size, 0), 2);
+  assert.deepEqual(foodResults.map(result => result.size), [1, 1]);
 });
 
 test("Customer-created SOS cannot forge trusted market metadata or become Support-readable", async () => {
