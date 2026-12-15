@@ -354,6 +354,7 @@ Driver-এর আয় = সম্পন্ন ভাড়া − প্রযোজ
 
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import {getFunctions,httpsCallable} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-functions.js";
+import {recordLoginEvent} from "./account-control-client.js";
 
 import {
  getAuth,onAuthStateChanged,signInWithEmailAndPassword,
@@ -404,6 +405,7 @@ let stopCommissionSettings=null;
 let stopRideOperationsSettings=null;
 let currentAdminRoles=[];
 let currentIsSuperAdmin=false;
+let pendingAdminLoginEvent=false;
 
 let availableDrivers=[];
 let latestBookingDocs=[];
@@ -568,6 +570,7 @@ $("loginBtn").onclick=async()=>{
  $("message").textContent="Firebase-এর সঙ্গে সংযোগ করা হচ্ছে...";
 
  try{
+  pendingAdminLoginEvent=true;
   await signInWithEmailAndPassword(auth,email,password);
   $("message").textContent="Login সফল। Admin অনুমতি যাচাই হচ্ছে...";
  }catch(error){
@@ -869,6 +872,7 @@ onAuthStateChanged(auth,async user=>{
    }
   }
   if(currentIsSuperAdmin || currentAdminRoles.length){
+   if(pendingAdminLoginEvent){pendingAdminLoginEvent=false;await recordLoginEvent(user,"admin");}
    $("login").style.display="none";
    $("dashboard").style.display="block";
    applyAdminRoleVisibility();
@@ -898,6 +902,7 @@ onAuthStateChanged(auth,async user=>{
     if(currentAdminRoles.includes("support")) loadCustomerSupportInbox();
    }
   }else{
+   pendingAdminLoginEvent=false;
    await signOut(auth);
    $("login").style.display="block";
    $("message").textContent="এই অ্যাকাউন্টে Admin অনুমতি নেই।";
