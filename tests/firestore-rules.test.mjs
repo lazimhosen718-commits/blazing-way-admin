@@ -862,3 +862,20 @@ test("Unknown account-control status fails closed", async () => {
   const db = env.authenticatedContext("unknown-state-user").firestore();
   await assertFails(getDoc(doc(db, "driverApplications", "driver-1")));
 });
+
+test("Held user can read only own account status and cannot modify it", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "accountControlStates", "held-own-user"), {
+      uid: "held-own-user", status: "hold", disabled: true
+    });
+    await setDoc(doc(context.firestore(), "accountControlStates", "other-user"), {
+      uid: "other-user", status: "active", disabled: false
+    });
+  });
+  const heldDb = env.authenticatedContext("held-own-user").firestore();
+  await assertSucceeds(getDoc(doc(heldDb, "accountControlStates", "held-own-user")));
+  await assertFails(getDoc(doc(heldDb, "accountControlStates", "other-user")));
+  await assertFails(setDoc(doc(heldDb, "accountControlStates", "held-own-user"), {
+    uid: "held-own-user", status: "active", disabled: false
+  }));
+});
