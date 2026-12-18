@@ -189,6 +189,7 @@ window.location.replace("passenger-dashboard.html");
 
 }catch(error){
 
+if(error.code?.startsWith("account/"))await signOut(auth);
 console.error("Passenger Login Error:",error);
 
 message.style.color="#b42318";
