@@ -163,7 +163,7 @@ service cloud.firestore {
     // status so every app can block held/suspended accounts before opening.
     // Clients cannot create, update, delete, or enumerate account states.
     match /accountControlStates/{userId} {
-      allow get: if signedIn() && request.auth.uid == userId;
+      allow get: if request.auth != null && request.auth.uid == userId;
       allow list, create, update, delete: if false;
     }
 
