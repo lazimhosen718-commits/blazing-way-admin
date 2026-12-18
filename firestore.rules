@@ -53,9 +53,7 @@ service cloud.firestore {
         && record.marketMetadataSource == 'server_registry'
         && record.countryCode is string
         && record.serviceKey is string
-        && record.serviceAreaId is string
-        && record.currencyCode is string
-        && record.marketMetadataResolvedAt is timestamp;
+        && record.serviceAreaId is string;
       // Guard field reads before evaluating scope expressions. Firestore may
       // evaluate list queries against legacy documents that lack market fields.
       let globalSectorScope = metadataValid && account.keys().hasAll(['supportSectorScope'])
