@@ -53,7 +53,9 @@ service cloud.firestore {
         && record.marketMetadataSource == 'server_registry'
         && record.countryCode is string
         && record.serviceKey is string
-        && record.serviceAreaId is string;
+        && record.serviceAreaId is string
+        && record.currencyCode is string
+        && record.marketMetadataResolvedAt is timestamp;
       // Guard field reads before evaluating scope expressions. Firestore may
       // evaluate list queries against legacy documents that lack market fields.
       let globalSectorScope = metadataValid && account.keys().hasAll(['supportSectorScope'])
@@ -70,6 +72,9 @@ service cloud.firestore {
             || (record.serviceKey == 'food_delivery' && 'food_delivery' in account.supportSectorScope.serviceKeys)
             || (record.serviceKey == 'parcel' && 'parcel' in account.supportSectorScope.serviceKeys)
             || (record.serviceKey == 'business_delivery' && 'business_delivery' in account.supportSectorScope.serviceKeys)
+            || (record.serviceKey == 'emergency_medicine' && 'emergency_medicine' in account.supportSectorScope.serviceKeys)
+            || (record.serviceKey == 'emergency_grocery' && 'emergency_grocery' in account.supportSectorScope.serviceKeys)
+            || (record.serviceKey == 'emergency_products' && 'emergency_products' in account.supportSectorScope.serviceKeys)
             || (record.serviceKey == 'emergency_delivery' && 'emergency_delivery' in account.supportSectorScope.serviceKeys)
             || (record.serviceKey == 'customer_support' && 'customer_support' in account.supportSectorScope.serviceKeys)
           )
@@ -800,7 +805,8 @@ service cloud.firestore {
       allow create: if false; // Creation is server-authoritative via callable.
       allow read: if isSuperAdmin() || isParcelAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
-        || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
+        || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid))
+        || hasSupportMarketScope(resource.data);
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
       allow update: if resource != null && (
@@ -830,7 +836,8 @@ service cloud.firestore {
       allow create: if false; // Creation is server-authoritative via callable.
       allow read: if isSuperAdmin() || isParcelAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
-        || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
+        || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid))
+        || hasSupportMarketScope(resource.data);
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
       allow update: if resource != null && (
@@ -874,37 +881,12 @@ service cloud.firestore {
     }
 
     match /emergencyDeliveryOrders/{orderId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','notes','status','assignedRiderId','createdAt','updatedAt'])
-        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','serviceType','items','deliveryAddress','pickupLat','pickupLng','notes','status','assignedRiderId','createdAt','updatedAt'])
-        && request.resource.data.customerId == request.auth.uid
-        && exists(/databases/$(database)/documents/passengerProfiles/$(request.auth.uid))
-        && get(/databases/$(database)/documents/passengerProfiles/$(request.auth.uid)).data.role == 'passenger'
-        && request.resource.data.customerName is string
-        && request.resource.data.customerName.size() >= 2
-        && request.resource.data.customerPhone is string
-        && request.resource.data.customerPhone.matches('^01[3-9][0-9]{8}$')
-        && request.resource.data.serviceType in ['Medicine','Grocery','Emergency Essentials']
-        && request.resource.data.items is string
-        && request.resource.data.items.size() >= 2
-        && request.resource.data.items.size() <= 2000
-        && request.resource.data.deliveryAddress is string
-        && request.resource.data.deliveryAddress.size() >= 4
-        && request.resource.data.deliveryAddress.size() <= 500
-        && request.resource.data.pickupLat is number
-        && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number
-        && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.notes is string
-        && request.resource.data.notes.size() <= 500
-        && request.resource.data.status == 'pending'
-        && request.resource.data.assignedRiderId == null
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
+      allow create: if false; // Server-authoritative Callable Function only.
       allow read: if isSuperAdmin() || isParcelAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid
-            && isApprovedEmergencyRider(request.auth.uid));
+            && isApprovedEmergencyRider(request.auth.uid))
+        || hasSupportMarketScope(resource.data);
       // Admin-only assignment for Spark-compatible Emergency Delivery.
       allow update: if (
           (isSuperAdmin() || isParcelAdmin())
