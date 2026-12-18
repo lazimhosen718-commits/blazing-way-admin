@@ -259,7 +259,7 @@ async function handle(request, env) {
     if (action === "recordLogin") {
       const user = await verifyFirebaseUser(request, env);
       const appKey = String(body.appKey || "");
-      const allowedApps = new Set(["customer", "ride_rider", "food_rider", "parcel_rider", "food_customer", "admin"]);
+      const allowedApps = new Set(["customer", "ride_rider", "food_rider", "parcel_rider", "food_customer", "merchant", "admin"]);
       if (!allowedApps.has(appKey)) throw new Error("Unsupported login app");
       const token = await googleAccessToken(env);
       const collectionUrl = FIRESTORE_BASE + "/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
