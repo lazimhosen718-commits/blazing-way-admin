@@ -320,6 +320,7 @@ Driver-এর আয় = সম্পন্ন ভাড়া − প্রযোজ
  <p class="small">বর্তমানে এটি দায়িত্ব ও সীমারেখার তথ্যপ্যানেল। Live health-monitoring connector এখনো যুক্ত হয়নি; তাই কোনো live system status এখানে দাবি করা হচ্ছে না।</p>
 </div>
 
+<div class="card" id="supportDeliveryOrdersCard" style="display:none"><h2>📦 Support — Parcel, Business & Emergency Delivery</h2><p class="small">শুধু আপনার নির্ধারিত Country / Service / Area-এর trusted records; এখানে কোনো assignment বা account-control সুবিধা নেই।</p><h3>Parcel Orders</h3><div id="supportParcelOrders">লোড হচ্ছে...</div><h3>Business Delivery Orders</h3><div id="supportBusinessOrders">লোড হচ্ছে...</div><h3>Emergency Delivery Orders</h3><div id="supportEmergencyOrders">লোড হচ্ছে...</div></div>
 <div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div><hr><h3>Parcel & Business Delivery Orders</h3><div id="parcelAdminOrders">লোড হচ্ছে...</div><hr><h3>🆘 Emergency Delivery Orders</h3><p class="small">Pending Emergency Order শুধু Super Admin/Parcel Admin অনুমোদিত Bike, Car, Food বা Parcel Rider-কে বরাদ্দ করতে পারবেন।</p><div id="emergencyAdminOrders">Emergency Order লোড হচ্ছে...</div></div>
 <div class="card" id="foodOrderMonitoring">
  <h2>📦 Food Order Monitoring</h2>
@@ -398,6 +399,7 @@ let currentAdminRoles=[];
 let currentIsSuperAdmin=false;
 let currentSupportSectorKeys=[];
 let supportRideStop=null, supportFoodStop=null;
+let supportQueryStops=new Map();
 
 let availableDrivers=[];
 let latestBookingDocs=[];
@@ -706,6 +708,7 @@ function applyAdminRoleVisibility(){
  const supportRide=support&&currentSupportSectorKeys.some(k=>["bike_ride","car_ride"].includes(k));
  const supportFood=support&&currentSupportSectorKeys.some(k=>["food","food_delivery"].includes(k));
  const supportSos=support&&currentSupportSectorKeys.includes("customer_support");
+ const supportDelivery=support&&currentSupportSectorKeys.some(k=>["parcel","business_delivery","emergency_medicine","emergency_grocery","emergency_products"].includes(k));
  ["driverApplicationsSummary","passengerManagementSummary","rideMonitoringSummary","onlineDriversCard","driverApplicationsCard"].forEach(id=>setCardVisible(id,ride));
  setCardVisible("rideBookingsCard",ride||supportRide);
  ["commissionSettings","rideOperationsSettings","adminAccountManagement","riderServiceSettings"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
@@ -724,6 +727,7 @@ function applyAdminRoleVisibility(){
  setCardVisible("parcelRiderManagement",parcel);
  setCardVisible("customerSupportInboxCard",currentIsSuperAdmin);
  setCardVisible("publicSosInboxCard",currentIsSuperAdmin||supportSos);
+ setCardVisible("supportDeliveryOrdersCard",supportDelivery);
  setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
  const welcome=document.querySelector("#dashboard > .card h2");
@@ -736,6 +740,7 @@ onAuthStateChanged(auth,async user=>{
  if(stopPublicSosRequests){stopPublicSosRequests();stopPublicSosRequests=null;}
  if(supportRideStop){supportRideStop();supportRideStop=null;}
  if(supportFoodStop){supportFoodStop();supportFoodStop=null;}
+ for(const stop of supportQueryStops.values())stop();supportQueryStops.clear();
  currentSupportSectorKeys=[];
  if(stopCustomerMessages){stopCustomerMessages();stopCustomerMessages=null;}
  if(stopApplications)stopApplications();
@@ -787,7 +792,7 @@ onAuthStateChanged(auth,async user=>{
      // This panel assigns exactly one primary role per Service Admin.
      // Prefer the canonical role field so stale/extra roles cannot widen access.
      currentAdminRoles=adminData.role?[adminData.role]:(Array.isArray(adminData.roles)?adminData.roles:[]);
-     if(adminData.role==="support" && adminData.supportSectorScope?.scopeType==="global_support_sectors" && Array.isArray(adminData.supportSectorScope.serviceKeys)) currentSupportSectorKeys=adminData.supportSectorScope.serviceKeys.filter(k=>["bike_ride","car_ride","food","food_delivery","customer_support"].includes(k));
+     if(adminData.role==="support" && adminData.supportSectorScope?.scopeType==="global_support_sectors" && Array.isArray(adminData.supportSectorScope.serviceKeys)) currentSupportSectorKeys=adminData.supportSectorScope.serviceKeys.filter(k=>["bike_ride","car_ride","food","food_delivery","parcel","business_delivery","emergency_medicine","emergency_grocery","emergency_products","customer_support"].includes(k));
     }
    }
   }
@@ -813,6 +818,9 @@ onAuthStateChanged(auth,async user=>{
     });
    }else if(currentAdminRoles.includes("support") && currentSupportSectorKeys.some(k=>["food","food_delivery"].includes(k))){
     loadSupportSectorRecords("foodOrders",currentSupportSectorKeys.filter(k=>["food","food_delivery"].includes(k)),"foodOrders","Food");
+   if(currentAdminRoles.includes("support") && currentSupportSectorKeys.includes("parcel"))loadSupportSectorRecords("parcelOrders",["parcel"],"supportParcelOrders","Parcel");
+   if(currentAdminRoles.includes("support") && currentSupportSectorKeys.includes("business_delivery"))loadSupportSectorRecords("businessDeliveryOrders",["business_delivery"],"supportBusinessOrders","Business Delivery");
+   if(currentAdminRoles.includes("support") && currentSupportSectorKeys.some(k=>["emergency_medicine","emergency_grocery","emergency_products"].includes(k)))loadSupportSectorRecords("emergencyDeliveryOrders",currentSupportSectorKeys.filter(k=>["emergency_medicine","emergency_grocery","emergency_products"].includes(k)),"supportEmergencyOrders","Emergency Delivery");
    }
    if(currentIsSuperAdmin){
     loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();
@@ -938,12 +946,12 @@ function loadCustomerCommunicationAdmin(){
  },e=>{$("adminOffersList").textContent="Offers Rules পরীক্ষা করুন: "+e.code;});
 }
 async function loadSupportSectorRecords(collectionName,serviceKeys,targetId,label){
- const oldStop=collectionName==="rideBookings"?supportRideStop:supportFoodStop;if(oldStop)oldStop();
+ const oldStop=supportQueryStops.get(collectionName);if(oldStop)oldStop();
  const target=$(targetId);if(!target)return;target.textContent=label+" records লোড হচ্ছে...";
  const snapshots=new Map(),unsubscribers=[];
  let failed=false;
  const stop=()=>unsubscribers.forEach(unsubscribe=>unsubscribe());
- if(collectionName==="rideBookings")supportRideStop=stop;else supportFoodStop=stop;
+ supportQueryStops.set(collectionName,stop);
  const render=()=>{
   if(failed)return;
   const records=new Map();snapshots.forEach(docs=>docs.forEach(d=>records.set(d.id,d)));
