@@ -97,6 +97,84 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "parcelOrders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "marketMetadataVersion",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "marketMetadataSource",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "countryCode",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceAreaId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceKey",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "businessDeliveryOrders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "marketMetadataVersion",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "marketMetadataSource",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "countryCode",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceAreaId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceKey",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "emergencyDeliveryOrders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "marketMetadataVersion",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "marketMetadataSource",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "countryCode",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceAreaId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceKey",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []
