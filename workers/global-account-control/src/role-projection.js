@@ -15,3 +15,16 @@ export function resolveAccountRoles(profileDocuments) {
   }
   return [...roles].sort();
 }
+
+const LEGACY_ROLE_ALLOWLIST = new Set([
+  "super_admin", "admin",
+  "ride", "food", "food_rider", "parcel", "support", "system",
+  "ride_admin", "food_admin", "food_rider_admin", "parcel_admin", "support_admin", "system_admin",
+  "customer", "passenger", "ride_rider", "food_customer", "parcel_rider", "merchant"
+]);
+
+export function normalizeLegacyRole(value) {
+  return typeof value === "string" && LEGACY_ROLE_ALLOWLIST.has(value)
+    ? value
+    : "unassigned";
+}
