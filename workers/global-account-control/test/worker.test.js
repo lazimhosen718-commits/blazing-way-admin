@@ -253,6 +253,8 @@ test("Super Admin loginHistory returns collection-group events", async () => {
     assert.equal(data.events[0].appKey, "customer");
     assert.equal(queryBody.structuredQuery.from[0].allDescendants, true);
     assert.equal(queryBody.structuredQuery.limit, 50);
+    assert.equal(queryBody.structuredQuery.orderBy[1].field.fieldPath, "__name__");
+    assert.equal(data.nextPageToken, null);
   } finally {
     globalThis.fetch = previousFetch;
   }
@@ -460,6 +462,47 @@ test("Restore enables Auth before opening Firestore access", async () => {
     }), await serviceAccountEnv());
     assert.equal(response.status, 200);
     assert.deepEqual(operations, ["auth-enable", "firestore-restore", "audit"]);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+
+test("loginHistory paginates with a stable timestamp and document cursor", async () => {
+  const previousFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("accounts:lookup")) return Response.json({ users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1" }] });
+    if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "test-access-token" });
+    if (url.includes("/documents:runQuery")) {
+      const query = JSON.parse(init.body).structuredQuery;
+      requests.push(query);
+      if (requests.length === 1) return Response.json([{
+        document: {
+          name: "projects/blazing-way-test/databases/(default)/documents/loginEvents/customer-1/loginHistory/event-2",
+          fields: { uid: { stringValue: "customer-1" }, appKey: { stringValue: "customer" }, createdAt: { timestampValue: "2026-12-18T12:00:00.000Z" } }
+        }
+      }]);
+      return Response.json([]);
+    }
+    throw new Error("Unexpected test fetch: " + url);
+  };
+  try {
+    const makeRequest = pageToken => worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: { origin: env.ADMIN_ORIGIN, authorization: "Bearer super-admin-token", "content-type": "application/json" },
+      body: JSON.stringify({ action: "loginHistory", limit: 1, ...(pageToken ? { pageToken } : {}) })
+    }), await serviceAccountEnv());
+    const first = await (await makeRequest()).json();
+    assert.ok(first.nextPageToken);
+    const secondResponse = await makeRequest(first.nextPageToken);
+    assert.equal(secondResponse.status, 200);
+    assert.deepEqual(requests[1].startAt.values, [
+      { timestampValue: "2026-12-18T12:00:00.000Z" },
+      { referenceValue: "projects/blazing-way-test/databases/(default)/documents/loginEvents/customer-1/loginHistory/event-2" }
+    ]);
+    assert.equal(requests[1].startAt.before, false);
   } finally {
     globalThis.fetch = previousFetch;
   }
