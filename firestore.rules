@@ -162,6 +162,14 @@ service cloud.firestore {
         );
     }
 
+    // ACCOUNT CONTROL STATE: each user may read only their own server-written
+    // status so a held/suspended account can see why access is blocked.
+    // No client may list or mutate these records.
+    match /accountControlStates/{userId} {
+      allow get: if request.auth != null && request.auth.uid == userId;
+      allow list, create, update, delete: if false;
+    }
+
     // ---------------------------------------------------------
     // EXISTING RIDE-SHARING RULES — PRESERVED
     // ---------------------------------------------------------
