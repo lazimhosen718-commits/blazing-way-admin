@@ -40,7 +40,7 @@ export async function recordLoginEvent(user, appKey) {
 }
 
 export async function assertAccountActive(db, user) {
-  if (!db || !user?.uid) throw new Error("ACCOUNT_STATUS_UNAVAILABLE");
+  if (!db || !user?.uid) throw new Error("অ্যাকাউন্টের নিরাপত্তা অবস্থা যাচাই করা যায়নি। পরে আবার চেষ্টা করুন।");
   let snapshot;
   try {
     snapshot = await getDoc(doc(db, "accountControlStates", user.uid));
@@ -52,12 +52,12 @@ export async function assertAccountActive(db, user) {
   if (!snapshot.exists()) return true;
   const state = snapshot.data() || {};
   if (state.status === "hold") {
-    const error = new Error("ACCOUNT_ON_HOLD");
+    const error = new Error("আপনার অ্যাকাউন্ট Super Admin-এর Hold অবস্থায় আছে। Support-এর সঙ্গে যোগাযোগ করুন।");
     error.code = "account/hold";
     throw error;
   }
   if (state.status === "suspended" || state.disabled === true || state.status !== "active") {
-    const error = new Error("ACCOUNT_SUSPENDED");
+    const error = new Error("আপনার অ্যাকাউন্ট Suspend করা হয়েছে। Support-এর সঙ্গে যোগাযোগ করুন।");
     error.code = "account/suspended";
     throw error;
   }
