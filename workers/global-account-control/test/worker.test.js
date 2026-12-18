@@ -5,7 +5,11 @@ import worker from "../src/index.js";
 const env = { ADMIN_ORIGIN: "https://admin.example.com" };
 
 test("projects only allowlisted roles from known account profile collections", async () => {
-  const { resolveAccountRoles } = await import("../src/role-projection.js");
+  const { resolveAccountRoles, normalizeLegacyRole } = await import("../src/role-projection.js");
+  assert.equal(normalizeLegacyRole("support_admin"), "support_admin");
+  assert.equal(normalizeLegacyRole("ride"), "ride");
+  assert.equal(normalizeLegacyRole("old_superuser"), "unassigned");
+  assert.equal(normalizeLegacyRole(""), "unassigned");
   assert.deepEqual(resolveAccountRoles([
     { collection: "adminAccounts", fields: { role: "support" } },
     { collection: "driverApplications", fields: { status: "approved" } },
