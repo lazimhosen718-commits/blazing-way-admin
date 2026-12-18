@@ -356,7 +356,7 @@ async function handle(request, env) {
         ? btoa(JSON.stringify({
             createdAt: lastDocument.fields.createdAt.timestampValue,
             name: lastDocument.name
-          })).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_")
+          })).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_")
         : null;
       return json({ events, nextPageToken }, 200, allowedOrigin);
     }
