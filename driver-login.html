@@ -480,8 +480,6 @@ function loadPaymentHistory(user){
 
 async function checkDriver(user){
 
- await assertAccountActive(db,user);
-
  currentDriver=null;
 
  form.hidden=true;
@@ -495,6 +493,8 @@ async function checkDriver(user){
  showMessage("আবেদনের অবস্থা যাচাই হচ্ছে...");
 
  try{
+
+  await assertAccountActive(db,user);
 
   const applicationRef=doc(
    db,"driverApplications",user.uid
@@ -579,6 +579,7 @@ async function checkDriver(user){
 
  }catch(error){
 
+  if(error.code?.startsWith("account/"))await signOut(auth);
   console.error(error);
 
   currentDriver=null;
