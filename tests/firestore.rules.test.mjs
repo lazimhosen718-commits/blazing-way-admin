@@ -20,7 +20,7 @@ before(async () => {
       ["inactive-ride-user", "ride", "disabled"]
     ];
     for (const [uid, role, status = "active"] of admins) {
-      await setDoc(doc(db, "adminAccounts", uid), { uid, role, status });
+      await setDoc(doc(db, "adminAccounts", uid), { uid, role, status, ...(uid === "support-user" ? { supportSectorScope: { scopeType: "global_support_sectors", countryCodes: ["*"], serviceKeys: ["emergency_medicine", "emergency_grocery", "emergency_products"], serviceAreas: { "*": ["*"] } } } : {}) });
     }
     await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved", vehicleType: "bike" });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
@@ -32,6 +32,13 @@ before(async () => {
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
     await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
     await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    for (const serviceKey of ["emergency_medicine", "emergency_grocery", "emergency_products"]) {
+      await setDoc(doc(db, "emergencyDeliveryOrders", serviceKey), {
+        customerId: "customer-1", assignedRiderId: null, status: "pending",
+        countryCode: "BD", serviceKey, serviceAreaId: "dhaka",
+        marketMetadataVersion: 1, marketMetadataSource: "server_registry"
+      });
+    }
     await setDoc(doc(db, "customerInbox", "customer-1", "messages", "customer-message"), { senderUid: "customer-1", senderRole: "customer", body: "Help", read: false });
     await setDoc(doc(db, "platformSettings", "rideCommission"), { bike: 5, car: 5 });
     await setDoc(doc(db, "platformSettings", "rideOperations"), { gpsEnabled: true });
@@ -71,6 +78,13 @@ for (const [name, role, collectionName, id, allowed] of checks) {
     else await assertFails(getDoc(ref));
   });
 }
+
+test("Support Admin can read only the assigned Emergency Delivery service subtypes", async () => {
+  for (const serviceKey of ["emergency_medicine", "emergency_grocery", "emergency_products"]) {
+    await assertSucceeds(getDoc(doc(dbByRole.support, "emergencyDeliveryOrders", serviceKey)));
+  }
+  await assertFails(getDoc(doc(dbByRole.support, "parcelOrders", "parcel-order-1")));
+});
 
 test("Service Admin cannot create or change another Admin account", async () => {
   await assertFails(setDoc(doc(dbByRole.ride, "adminAccounts", "new-admin"), { role: "food", status: "active" }));
