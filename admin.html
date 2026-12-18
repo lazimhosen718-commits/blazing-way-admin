@@ -818,10 +818,10 @@ onAuthStateChanged(auth,async user=>{
     });
    }else if(currentAdminRoles.includes("support") && currentSupportSectorKeys.some(k=>["food","food_delivery"].includes(k))){
     loadSupportSectorRecords("foodOrders",currentSupportSectorKeys.filter(k=>["food","food_delivery"].includes(k)),"foodOrders","Food");
+   }
    if(currentAdminRoles.includes("support") && currentSupportSectorKeys.includes("parcel"))loadSupportSectorRecords("parcelOrders",["parcel"],"supportParcelOrders","Parcel");
    if(currentAdminRoles.includes("support") && currentSupportSectorKeys.includes("business_delivery"))loadSupportSectorRecords("businessDeliveryOrders",["business_delivery"],"supportBusinessOrders","Business Delivery");
    if(currentAdminRoles.includes("support") && currentSupportSectorKeys.some(k=>["emergency_medicine","emergency_grocery","emergency_products"].includes(k)))loadSupportSectorRecords("emergencyDeliveryOrders",currentSupportSectorKeys.filter(k=>["emergency_medicine","emergency_grocery","emergency_products"].includes(k)),"supportEmergencyOrders","Emergency Delivery");
-   }
    if(currentIsSuperAdmin){
     loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();
   loadRiderServiceSettings();
