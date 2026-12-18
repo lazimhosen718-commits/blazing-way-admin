@@ -20,9 +20,9 @@ before(async () => {
       ["inactive-ride-user", "ride", "disabled"]
     ];
     for (const [uid, role, status = "active"] of admins) {
-      await setDoc(doc(db, "adminAccounts", uid), { uid, role, status });
+      await setDoc(doc(db, "adminAccounts", uid), { uid, role, status, ...(uid === "support-user" ? { supportSectorScope: { scopeType: "global_support_sectors", countryCodes: ["*"], serviceKeys: ["emergency_medicine", "emergency_grocery", "emergency_products"], serviceAreas: { "*": ["*"] } } } : {}) });
     }
-    await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved" });
+    await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved", vehicleType: "bike" });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
     await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
     await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
@@ -32,6 +32,13 @@ before(async () => {
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
     await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
     await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    for (const serviceKey of ["emergency_medicine", "emergency_grocery", "emergency_products"]) {
+      await setDoc(doc(db, "emergencyDeliveryOrders", serviceKey), {
+        customerId: "customer-1", assignedRiderId: null, status: "pending",
+        countryCode: "BD", serviceKey, serviceAreaId: "dhaka",
+        marketMetadataVersion: 1, marketMetadataSource: "server_registry"
+      });
+    }
     await setDoc(doc(db, "customerInbox", "customer-1", "messages", "customer-message"), { senderUid: "customer-1", senderRole: "customer", body: "Help", read: false });
     await setDoc(doc(db, "platformSettings", "rideCommission"), { bike: 5, car: 5 });
     await setDoc(doc(db, "platformSettings", "rideOperations"), { gpsEnabled: true });
@@ -71,6 +78,13 @@ for (const [name, role, collectionName, id, allowed] of checks) {
     else await assertFails(getDoc(ref));
   });
 }
+
+test("Support Admin can read only the assigned Emergency Delivery service subtypes", async () => {
+  for (const serviceKey of ["emergency_medicine", "emergency_grocery", "emergency_products"]) {
+    await assertSucceeds(getDoc(doc(dbByRole.support, "emergencyDeliveryOrders", serviceKey)));
+  }
+  await assertFails(getDoc(doc(dbByRole.support, "parcelOrders", "parcel-order-1")));
+});
 
 test("Service Admin cannot create or change another Admin account", async () => {
   await assertFails(setDoc(doc(dbByRole.ride, "adminAccounts", "new-admin"), { role: "food", status: "active" }));
@@ -254,7 +268,7 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
     status: "pending", assignedRiderId: null, createdAt: serverTimestamp()
   };
   await assertFails(setDoc(doc(db, "parcelOrders", "parcel-no-gps"), parcelBase));
-  await assertSucceeds(setDoc(doc(db, "parcelOrders", "parcel-with-gps"), {
+  await assertFails(setDoc(doc(db, "parcelOrders", "parcel-with-gps"), {
     ...parcelBase, pickupLat: 23.7806, pickupLng: 90.4070
   }));
 
@@ -265,7 +279,7 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
     status: "pending", assignedRiderId: null, createdAt: serverTimestamp()
   };
   await assertFails(setDoc(doc(db, "businessDeliveryOrders", "business-no-gps"), businessBase));
-  await assertSucceeds(setDoc(doc(db, "businessDeliveryOrders", "business-with-gps"), {
+  await assertFails(setDoc(doc(db, "businessDeliveryOrders", "business-with-gps"), {
     ...businessBase, pickupLat: 23.7806, pickupLng: 90.4070
   }));
 });
@@ -273,7 +287,7 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
 
 
 // Emergency Delivery: verify the Spark-compatible direct Firestore create path.
-test("Emergency customer can create a valid pending order with a passenger profile", async () => {
+test("Emergency customer direct Firestore create is denied; Callable Function is required", async () => {
   const uid = "emergency-customer";
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "passengerProfiles", uid), {
@@ -281,7 +295,7 @@ test("Emergency customer can create a valid pending order with a passenger profi
     });
   });
   const db = env.authenticatedContext(uid).firestore();
-  await assertSucceeds(setDoc(doc(db, "emergencyDeliveryOrders", "emergency-valid"), {
+  await assertFails(setDoc(doc(db, "emergencyDeliveryOrders", "emergency-valid"), {
     customerId: uid,
     customerName: "Test Customer",
     customerPhone: "01712345678",
@@ -517,6 +531,37 @@ test("Customer can send SOS only for their active assigned ride", async () => {
   }));
 });
 
+test("Customer SOS rejects an unapproved assigned ride driver", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideBookings", "sos-unapproved-ride"), {
+      passengerId: "sos-customer", driverId: "pending-driver", status: "accepted"
+    });
+    await setDoc(doc(context.firestore(), "driverApplications", "pending-driver"), {
+      status: "pending", vehicleType: "bike"
+    });
+  });
+  const customerDb = env.authenticatedContext("sos-customer").firestore();
+  await assertFails(setDoc(doc(customerDb, "rideSosAlerts", "sos-unapproved-ride"), {
+    rideId: "sos-unapproved-ride", customerId: "sos-customer", assignedRiderId: "pending-driver",
+    customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+    message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
+  }));
+});
+
+test("Customer SOS rejects invalid GPS coordinates", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideBookings", "sos-invalid-gps"), {
+      passengerId: "sos-customer", driverId: "driver-1", status: "accepted"
+    });
+  });
+  const customerDb = env.authenticatedContext("sos-customer").firestore();
+  await assertFails(setDoc(doc(customerDb, "rideSosAlerts", "sos-invalid-gps"), {
+    rideId: "sos-invalid-gps", customerId: "sos-customer", assignedRiderId: "driver-1",
+    customerPhone: "01712345678", pickupLat: 123, pickupLng: 90.4, accuracy: 10,
+    message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
+  }));
+});
+
 test("Only the assigned approved driver can read a customer's SOS alert", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "rideSosAlerts", "sos-private"), {
@@ -542,5 +587,115 @@ test("Customer cannot send SOS for another customer's ride", async () => {
     rideId: "sos-other-ride", customerId: "not-owner", assignedRiderId: "driver-1",
     customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
     message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
+  }));
+});
+
+
+test("Public SOS history is private, retained, and customer can only cancel own request", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "publicSosRequests", "public-sos-own"), {
+      customerId: "public-sos-customer", customerPhone: "01712345678",
+      pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      status: "open", countryCode: "BD", serviceKey: "customer_support",
+      serviceAreaId: "dhaka", marketMetadataVersion: 1,
+      marketMetadataSource: "server_registry",
+      createdAt: new Date(), updatedAt: new Date()
+    });
+    await setDoc(doc(db, "publicSosRequests", "public-sos-other"), {
+      customerId: "another-customer", customerPhone: "01812345678",
+      pickupLat: 23.9, pickupLng: 90.5, accuracy: 10,
+      status: "open", countryCode: "BD", serviceKey: "customer_support",
+      serviceAreaId: "dhaka", marketMetadataVersion: 1,
+      marketMetadataSource: "server_registry",
+      createdAt: new Date(), updatedAt: new Date()
+    });
+  });
+  const ownerDb = env.authenticatedContext("public-sos-customer").firestore();
+  const otherDb = env.authenticatedContext("another-user").firestore();
+  const ownRef = doc(ownerDb, "publicSosRequests", "public-sos-own");
+  await assertSucceeds(getDoc(ownRef));
+  await assertFails(getDoc(doc(otherDb, "publicSosRequests", "public-sos-own")));
+  await assertFails(updateDoc(ownRef, {
+    status: "resolved", resolvedBy: "public-sos-customer",
+    resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(ownRef, {
+    status: "cancelled", cancelledAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(ownerDb, "publicSosRequests", "public-sos-own"), {
+    customerId: "public-sos-customer", status: "open"
+  }));
+  await assertFails(import("firebase/firestore").then(({ deleteDoc }) =>
+    deleteDoc(doc(ownerDb, "publicSosRequests", "public-sos-own"))));
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(getDoc(doc(superDb, "publicSosRequests", "public-sos-other")));
+});
+
+test("Customer cannot create Public SOS or forge server market metadata", async () => {
+  const customerDb = env.authenticatedContext("public-sos-customer").firestore();
+  await assertFails(setDoc(doc(customerDb, "publicSosRequests", "forged-public-sos"), {
+    customerId: "public-sos-customer",
+    customerPhone: "01712345678",
+    pickupLat: 23.8,
+    pickupLng: 90.4,
+    accuracy: 10,
+    message: "Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",
+    status: "open",
+    countryCode: "BD",
+    serviceKey: "customer_support",
+    serviceAreaId: "dhaka",
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }));
+});
+
+
+test("Global Account Control hold and suspend revoke existing Firestore sessions; active restores access", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    for (const [uid, status] of [
+      ["gac-held-user", "hold"],
+      ["gac-suspended-user", "suspended"],
+      ["gac-active-user", "active"],
+      ["gac-super-admin", "suspended"]
+    ]) {
+      await setDoc(doc(db, "accountControlStates", uid), { uid, status, disabled: status !== "active" });
+      await setDoc(doc(db, "adminAccounts", uid), { uid, role: "support", status: "active" });
+    }
+    await setDoc(doc(db, "adminAccounts", "gac-legacy-user"), {
+      uid: "gac-legacy-user", role: "support", status: "active"
+    });
+  });
+
+  const held = env.authenticatedContext("gac-held-user").firestore();
+  const suspended = env.authenticatedContext("gac-suspended-user").firestore();
+  const active = env.authenticatedContext("gac-active-user").firestore();
+  const legacy = env.authenticatedContext("gac-legacy-user").firestore();
+  const superAdmin = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+
+  await assertFails(getDoc(doc(held, "adminAccounts", "gac-held-user")));
+  await assertFails(getDoc(doc(suspended, "adminAccounts", "gac-suspended-user")));
+  await assertSucceeds(getDoc(doc(active, "adminAccounts", "gac-active-user")));
+  await assertSucceeds(getDoc(doc(legacy, "adminAccounts", "gac-legacy-user")));
+  await assertSucceeds(getDoc(doc(superAdmin, "adminAccounts", "gac-held-user")));
+});
+
+test("Held user can read only own account status and cannot modify it", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "accountControlStates", "held-own-user"), {
+      uid: "held-own-user", status: "hold", disabled: true
+    });
+    await setDoc(doc(context.firestore(), "accountControlStates", "other-user"), {
+      uid: "other-user", status: "active", disabled: false
+    });
+  });
+  const heldDb = env.authenticatedContext("held-own-user").firestore();
+  await assertSucceeds(getDoc(doc(heldDb, "accountControlStates", "held-own-user")));
+  await assertFails(getDoc(doc(heldDb, "accountControlStates", "other-user")));
+  await assertFails(setDoc(doc(heldDb, "accountControlStates", "held-own-user"), {
+    uid: "held-own-user", status: "active", disabled: false
   }));
 });
