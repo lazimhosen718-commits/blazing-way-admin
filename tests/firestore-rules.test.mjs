@@ -28,6 +28,8 @@ before(async () => {
         } } : {})
       });
     }
+    await setDoc(doc(db, "accountControlStates", "customer-1"), { uid: "customer-1", status: "hold", disabled: true });
+    await setDoc(doc(db, "accountControlStates", "ride-user"), { uid: "ride-user", status: "suspended", disabled: true });
     await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved" });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
     await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
@@ -820,4 +822,15 @@ test("Unknown account-control status fails closed", async () => {
   });
   const db = env.authenticatedContext("unknown-state-user").firestore();
   await assertFails(getDoc(doc(db, "driverApplications", "driver-1")));
+});
+
+test("Account can read only its own server-managed account control state", async () => {
+  const customerDb = env.authenticatedContext("customer-1").firestore();
+  await assertSucceeds(getDoc(doc(customerDb, "accountControlStates", "customer-1")));
+  await assertFails(getDoc(doc(customerDb, "accountControlStates", "ride-user")));
+  await assertFails(getDocs(collection(customerDb, "accountControlStates")));
+});
+test("Client cannot change or create account control state", async () => {
+  const customerDb = env.authenticatedContext("customer-1").firestore();
+  await assertFails(setDoc(doc(customerDb, "accountControlStates", "customer-1"), { uid: "customer-1", status: "active" }));
 });
