@@ -83,3 +83,35 @@ test("fails closed when GPS matches overlapping active markets", () => {
   overlapping.countries.BD.serviceAreas[0].serviceKeys.push("bike_ride");
   assert.equal(resolveOrderMarketForPoint(overlapping, ["food", "bike_ride"], 23.5, 90.5).reason, "service_market_ambiguous");
 });
+
+
+test("builds only active registry partitions inside assigned global Support sectors", () => {
+  const { buildSupportSectorQueryScopes } = require("./order-market-scope");
+  const support = { status:"active", role:"support", supportSectorScope:{
+    scopeType:"global_support_sectors", countryCodes:["*"], serviceKeys:["food","parcel"], serviceAreas:{"*":["*"]}
+  }};
+  const plan=buildSupportSectorQueryScopes(support,registry);
+  assert.equal(plan.allowed,true);
+  assert.deepEqual(plan.partitions,[
+    {countryCode:"BD",serviceKey:"food",serviceAreaId:"dhaka-north"},
+    {countryCode:"US",serviceKey:"food",serviceAreaId:"new-york"}
+  ]);
+});
+
+test("restricts Support query partitions to explicit country and area assignments", () => {
+  const { buildSupportSectorQueryScopes } = require("./order-market-scope");
+  const support={status:"active",role:"support",supportSectorScope:{
+    scopeType:"global_support_sectors",countryCodes:["BD"],serviceKeys:["food"],serviceAreas:{BD:["dhaka-north"]}
+  }};
+  assert.deepEqual(buildSupportSectorQueryScopes(support,registry).partitions,[
+    {countryCode:"BD",serviceKey:"food",serviceAreaId:"dhaka-north"}
+  ]);
+});
+
+test("denies missing Support scope and inactive Support Admins", () => {
+  const { buildSupportSectorQueryScopes } = require("./order-market-scope");
+  assert.equal(buildSupportSectorQueryScopes({status:"active",role:"support"},registry).reason,"support_sector_scope_invalid");
+  assert.equal(buildSupportSectorQueryScopes({status:"suspended",role:"support",supportSectorScope:{
+    scopeType:"global_support_sectors",countryCodes:["*"],serviceKeys:["food"],serviceAreas:{"*":["*"]}
+  }},registry).reason,"support_admin_inactive_or_invalid");
+});
