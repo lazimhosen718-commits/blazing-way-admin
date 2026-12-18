@@ -114,6 +114,24 @@ test("Support Admin reads only assigned trusted Parcel, Business and Emergency p
   await assertSucceeds(getDoc(doc(dbByRole.support, "businessDeliveryOrders", "business-order-1")));
   await assertSucceeds(getDoc(doc(dbByRole.support, "emergencyDeliveryOrders", "emergency-scope-check")));
 });
+test("Support Admin list queries require exact trusted market partition filters", async () => {
+  const scopedParcel = query(collection(dbByRole.support, "parcelOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "parcel"));
+  await assertSucceeds(getDocs(scopedParcel));
+  await assertFails(getDocs(collection(dbByRole.support, "parcelOrders")));
+  const wrongArea = query(collection(dbByRole.support, "parcelOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-south"),
+    where("serviceKey", "==", "parcel"));
+  await assertFails(getDocs(wrongArea));
+});
+
 test("Support Admin cannot read delivery records outside its area or without trusted metadata", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
