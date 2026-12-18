@@ -937,17 +937,16 @@ function loadCustomerCommunicationAdmin(){
   });
  },e=>{$("adminOffersList").textContent="Offers Rules পরীক্ষা করুন: "+e.code;});
 }
-function loadSupportSectorRecords(collectionName,serviceKeys,targetId,label){
+async function loadSupportSectorRecords(collectionName,serviceKeys,targetId,label){
  const oldStop=collectionName==="rideBookings"?supportRideStop:supportFoodStop;if(oldStop)oldStop();
  const target=$(targetId);if(!target)return;target.textContent=label+" records লোড হচ্ছে...";
- // Firestore Rules must be able to prove each equality query independently.
- // Never replace this with an unscoped collection read or weaken the Rules.
  const snapshots=new Map(),unsubscribers=[];
  let failed=false;
+ const stop=()=>unsubscribers.forEach(unsubscribe=>unsubscribe());
+ if(collectionName==="rideBookings")supportRideStop=stop;else supportFoodStop=stop;
  const render=()=>{
   if(failed)return;
-  const records=new Map();
-  snapshots.forEach(docs=>docs.forEach(d=>records.set(d.id,d)));
+  const records=new Map();snapshots.forEach(docs=>docs.forEach(d=>records.set(d.id,d)));
   const docs=[...records.values()].sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
   target.replaceChildren();
   const heading=document.createElement("p");heading.textContent=label+" • Assigned Sector • মোট "+docs.length+"টি (শুধু দেখা যাবে)";target.append(heading);
@@ -956,23 +955,33 @@ function loadSupportSectorRecords(collectionName,serviceKeys,targetId,label){
  };
  const uniqueKeys=[...new Set(serviceKeys)].filter(k=>typeof k==="string"&&k.length>0);
  if(!uniqueKeys.length){target.textContent=label+" Sector অনুমোদিত নয়।";return;}
- uniqueKeys.forEach(serviceKey=>{
-  const scopedQuery=query(collection(db,collectionName),where("marketMetadataVersion","==",1),where("marketMetadataSource","==","server_registry"),where("serviceKey","==",serviceKey));
-  unsubscribers.push(onSnapshot(scopedQuery,snap=>{snapshots.set(serviceKey,snap.docs);render();},e=>{failed=true;unsubscribers.forEach(stop=>stop());target.textContent=label+" records load হয়নি: "+(e.code||e.message);}));
- });
- const stop=()=>unsubscribers.forEach(unsubscribe=>unsubscribe());
- if(collectionName==="rideBookings")supportRideStop=stop;else supportFoodStop=stop;
+ try{
+  const result=await httpsCallable(functions,"getSupportSectorQueryScopes")({});
+  const partitions=(result.data?.partitions||[]).filter(p=>uniqueKeys.includes(p.serviceKey));
+  if(!partitions.length){target.textContent=label+"-এর কোনো Active Country/Service/Area Registry Partition নেই।";return;}
+  partitions.forEach(partition=>{
+   const partitionId=[partition.countryCode,partition.serviceKey,partition.serviceAreaId].join("|");
+   const scopedQuery=query(collection(db,collectionName),
+    where("marketMetadataVersion","==",1),
+    where("marketMetadataSource","==","server_registry"),
+    where("countryCode","==",partition.countryCode),
+    where("serviceAreaId","==",partition.serviceAreaId),
+    where("serviceKey","==",partition.serviceKey));
+   unsubscribers.push(onSnapshot(scopedQuery,snap=>{snapshots.set(partitionId,snap.docs);render();},e=>{failed=true;stop();target.textContent=label+" records load হয়নি: "+(e.code||e.message);}));
+  });
+ }catch(e){target.textContent=label+" নিরাপদ Scope পাওয়া যায়নি: "+(e.code||e.message);}
 }
 
-function loadPublicSosInbox(isScopedSupport=false){
+async function loadPublicSosInbox(isScopedSupport=false){
  if(stopPublicSosRequests)stopPublicSosRequests();
- const box=$("publicSosInbox");
- const sosQuery=isScopedSupport?query(collection(db,"publicSosRequests"),where("marketMetadataVersion","==",1),where("marketMetadataSource","==","server_registry"),where("serviceKey","==","customer_support")):collection(db,"publicSosRequests");
- stopPublicSosRequests=onSnapshot(sosQuery,snap=>{
+ const box=$("publicSosInbox"),unsubscribers=[];
+ const stop=()=>unsubscribers.forEach(unsubscribe=>unsubscribe());
+ stopPublicSosRequests=stop;
+ const render=(docs)=>{
   box.replaceChildren();
-  const docs=snap.docs.slice().sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
-  if(!docs.length){box.textContent="এখনো কোনো Public SOS আসেনি।";return;}
-  docs.forEach(d=>{
+  const sorted=docs.slice().sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
+  if(!sorted.length){box.textContent="এখনো কোনো Public SOS আসেনি।";return;}
+  sorted.forEach(d=>{
    const x=d.data(),row=document.createElement("div");row.className="application";
    const title=document.createElement("strong");title.textContent="🆘 "+(x.status||"open").toUpperCase()+" • "+d.id;row.append(title);
    const who=document.createElement("p");who.textContent="Customer UID: "+x.customerId+" | ফোন: "+x.customerPhone;row.append(who);
@@ -990,8 +999,33 @@ function loadPublicSosInbox(isScopedSupport=false){
    }
    box.append(row);
   });
- },e=>{box.textContent="Public SOS Inbox load হয়নি: "+(e.code||e.message);});
+ };
+ if(!isScopedSupport){
+  unsubscribers.push(onSnapshot(collection(db,"publicSosRequests"),snap=>render(snap.docs),e=>{box.textContent="Public SOS Inbox load হয়নি: "+(e.code||e.message);}));
+  return;
+ }
+ try{
+  const result=await httpsCallable(functions,"getSupportSectorQueryScopes")({});
+  const partitions=(result.data?.partitions||[]).filter(p=>p.serviceKey==="customer_support");
+  if(!partitions.length){box.textContent="Public SOS-এর কোনো Active Country/Service/Area Registry Partition নেই।";return;}
+  const snapshots=new Map();
+  partitions.forEach(partition=>{
+   const partitionId=[partition.countryCode,partition.serviceKey,partition.serviceAreaId].join("|");
+   const scopedQuery=query(collection(db,"publicSosRequests"),
+    where("marketMetadataVersion","==",1),
+    where("marketMetadataSource","==","server_registry"),
+    where("countryCode","==",partition.countryCode),
+    where("serviceAreaId","==",partition.serviceAreaId),
+    where("serviceKey","==","customer_support"));
+   unsubscribers.push(onSnapshot(scopedQuery,snap=>{
+    snapshots.set(partitionId,snap.docs);
+    const records=new Map();snapshots.forEach(list=>list.forEach(d=>records.set(d.id,d)));
+    render([...records.values()]);
+   },e=>{stop();box.textContent="Public SOS নিরাপদ Scope-এ লোড হয়নি: "+(e.code||e.message);}));
+  });
+ }catch(e){box.textContent="Public SOS নিরাপদ Scope পাওয়া যায়নি: "+(e.code||e.message);}
 }
+
 function loadCustomerSupportInbox(){
  if(stopCustomerMessages)stopCustomerMessages();
  stopCustomerMessages=onSnapshot(query(collectionGroup(db,"messages"),where("senderRole","==","customer")),snap=>{
