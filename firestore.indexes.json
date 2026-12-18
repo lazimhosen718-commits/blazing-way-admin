@@ -11,6 +11,16 @@
       ]
     },
     {
+      "collectionGroup": "loginHistory",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "rideBookings",
       "queryScope": "COLLECTION",
       "fields": [
@@ -24,6 +34,10 @@
         },
         {
           "fieldPath": "countryCode",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceAreaId",
           "order": "ASCENDING"
         },
         {
@@ -49,18 +63,38 @@
           "order": "ASCENDING"
         },
         {
+          "fieldPath": "serviceAreaId",
+          "order": "ASCENDING"
+        },
+        {
           "fieldPath": "serviceKey",
           "order": "ASCENDING"
         }
       ]
     },
     {
-      "collectionGroup": "loginHistory",
-      "queryScope": "COLLECTION_GROUP",
+      "collectionGroup": "publicSosRequests",
+      "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "createdAt",
-          "order": "DESCENDING"
+          "fieldPath": "marketMetadataVersion",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "marketMetadataSource",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "countryCode",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceAreaId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceKey",
+          "order": "ASCENDING"
         }
       ]
     }
