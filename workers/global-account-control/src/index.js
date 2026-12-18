@@ -6,7 +6,7 @@
  * FIREBASE_SERVICE_ACCOUNT_JSON (secret), FIREBASE_WEB_API_KEY (secret or var),
  * FIREBASE_PROJECT_ID (var), ADMIN_ORIGIN (var).
  */
-import { resolveAccountRoles } from "./role-projection.js";
+import { resolveAccountRoles, normalizeLegacyRole } from "./role-projection.js";
 
 const SUPER_ADMIN_UID = "fINwRzYnqVUy6to1ZBvHzvACyqm1";
 const AUTH_SCOPE = "https://www.googleapis.com/auth/identitytoolkit https://www.googleapis.com/auth/datastore";
@@ -226,7 +226,7 @@ function safeUser(user) {
     uid: user.localId,
     email: user.email || null,
     phoneNumber: user.phoneNumber || null,
-    role: claims.role || claims.accountRole || "unassigned",
+    role: normalizeLegacyRole(claims.role || claims.accountRole || ""),
     disabled: Boolean(user.disabled),
     createdAt: user.createdAt || null,
     lastLoginAt: user.lastLoginAt || null,
