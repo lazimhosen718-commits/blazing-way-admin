@@ -183,6 +183,51 @@ async function serviceAccountEnv() {
   };
 }
 
+test("lists a disabled Firebase Auth account as suspended even if its Firestore status says active", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("accounts:lookup")) {
+      return Response.json({ users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1" }] });
+    }
+    if (url.includes("oauth2.googleapis.com/token")) {
+      return Response.json({ access_token: "test-access-token" });
+    }
+    if (url.includes("/accounts:batchGet")) {
+      return Response.json({
+        users: [{ localId: "held-user", email: "held@example.test", disabled: true }]
+      });
+    }
+    if (url.includes("/documents/accountControlStates")) {
+      return Response.json({
+        documents: [{
+          name: "projects/blazing-way-test/databases/(default)/documents/accountControlStates/held-user",
+          fields: { status: { stringValue: "active" } }
+        }]
+      });
+    }
+    if (url.includes("/documents:batchGet")) return Response.json([]);
+    throw new Error("Unexpected test fetch: " + url);
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer super-admin-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "list", limit: 10 })
+    }), await serviceAccountEnv());
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.users[0].disabled, true);
+    assert.equal(result.users[0].status, "suspended");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("recordLogin writes only to the UID verified from Firebase", async () => {
   const previousFetch = globalThis.fetch;
   const calls = [];
