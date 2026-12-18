@@ -9,7 +9,7 @@ const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
-const { resolveOrderMarketForPoint } = require("./order-market-scope");
+const { resolveOrderMarketForPoint, buildSupportSectorQueryScopes } = require("./order-market-scope");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
   hasValidGpsCoordinates,
@@ -1356,6 +1356,22 @@ exports.saveCountryServiceRegistry = onCall(async (request) => {
     previousCountryCodes,
     registryPath: "platformConfig/countryServiceRegistry"
   };
+});
+
+
+/** Return trusted active Country/Service/Area partitions for Support Admin reads. */
+exports.getSupportSectorQueryScopes = onCall(async (request) => {
+  const uid = requireUser(request);
+  const adminSnap = await db.collection("adminAccounts").doc(uid).get();
+  if (!adminSnap.exists) throw new HttpsError("permission-denied", "Support Admin অনুমতি পাওয়া যায়নি।");
+  const admin = adminSnap.data();
+  if (admin.status !== "active" || admin.role !== "support") {
+    throw new HttpsError("permission-denied", "সক্রিয় Support Admin অনুমতি প্রয়োজন।");
+  }
+  const registrySnap = await db.collection("platformConfig").doc("countryServiceRegistry").get();
+  const plan = buildSupportSectorQueryScopes(admin, registrySnap.exists ? registrySnap.data() : null);
+  if (!plan.allowed) throw new HttpsError("failed-precondition", "Support Sector Query Scope তৈরি করা যায়নি: " + plan.reason);
+  return { success: true, partitions: plan.partitions };
 });
 
 exports.createServiceAdmin = onCall(async (request) => {
