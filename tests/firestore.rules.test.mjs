@@ -273,7 +273,7 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
 
 
 // Emergency Delivery: verify the Spark-compatible direct Firestore create path.
-test("Emergency customer can create a valid pending order with a passenger profile", async () => {
+test("Emergency customer direct Firestore create is denied; Callable Function is required", async () => {
   const uid = "emergency-customer";
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "passengerProfiles", uid), {
@@ -281,7 +281,7 @@ test("Emergency customer can create a valid pending order with a passenger profi
     });
   });
   const db = env.authenticatedContext(uid).firestore();
-  await assertSucceeds(setDoc(doc(db, "emergencyDeliveryOrders", "emergency-valid"), {
+  await assertFails(setDoc(doc(db, "emergencyDeliveryOrders", "emergency-valid"), {
     customerId: uid,
     customerName: "Test Customer",
     customerPhone: "01712345678",
