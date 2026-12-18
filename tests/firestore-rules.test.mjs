@@ -22,8 +22,9 @@ before(async () => {
     for (const [uid, role, status = "active"] of admins) {
       await setDoc(doc(db, "adminAccounts", uid), {
         uid, role, status,
-        ...(role === "support" ? { accessScope: {
-          countryCodes: ["BD"], serviceKeys: ["customer_support"],
+        ...(role === "support" ? { supportSectorScope: {
+          scopeType: "global_support_sectors", countryCodes: ["BD"],
+          serviceKeys: ["parcel", "business_delivery", "emergency_medicine"],
           serviceAreas: { BD: ["dhaka-north"] }
         } } : {})
       });
@@ -36,10 +37,10 @@ before(async () => {
     await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
     await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
-    await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
-    await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", serviceAreaId: "dhaka-north", currencyCode: "BDT",  serviceKey: "parcel", customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", serviceAreaId: "dhaka-north", currencyCode: "BDT",  serviceKey: "business_delivery", customerId: "customer-1", assignedRiderId: null, status: "pending" });
     await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-scope-check"), {
-      customerId: "customer-1", customerName: "Test Customer", customerPhone: "01712345678",
+      customerId: "customer-1", marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), countryCode: "BD", serviceAreaId: "dhaka-north", currencyCode: "BDT",  serviceKey: "emergency_medicine", customerName: "Test Customer", customerPhone: "01712345678",
       serviceType: "Medicine", items: "Medicine", deliveryAddress: "Dhaka",
       pickupLat: 23.8, pickupLng: 90.4, notes: "", status: "pending",
       assignedRiderId: null, createdAt: new Date(), updatedAt: new Date()
@@ -105,6 +106,28 @@ test("Emergency order list is available to Parcel Admin and Super Admin only", a
   await assertFails(getDocs(collection(dbByRole.food, "emergencyDeliveryOrders")));
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
   await assertSucceeds(getDocs(collection(superDb, "emergencyDeliveryOrders")));
+});
+
+
+test("Support Admin reads only assigned trusted Parcel, Business and Emergency partitions", async () => {
+  await assertSucceeds(getDoc(doc(dbByRole.support, "parcelOrders", "parcel-order-1")));
+  await assertSucceeds(getDoc(doc(dbByRole.support, "businessDeliveryOrders", "business-order-1")));
+  await assertSucceeds(getDoc(doc(dbByRole.support, "emergencyDeliveryOrders", "emergency-scope-check")));
+});
+test("Support Admin cannot read delivery records outside its area or without trusted metadata", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "parcelOrders", "outside-area"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
+      countryCode: "BD", serviceKey: "parcel", serviceAreaId: "dhaka-south", currencyCode: "BDT",
+      customerId: "customer-1", status: "pending"
+    });
+    await setDoc(doc(db, "businessDeliveryOrders", "legacy-order"), {
+      customerId: "customer-1", status: "pending"
+    });
+  });
+  await assertFails(getDoc(doc(dbByRole.support, "parcelOrders", "outside-area")));
+  await assertFails(getDoc(doc(dbByRole.support, "businessDeliveryOrders", "legacy-order")));
 });
 
 test("Only Super Admin can read all Admin accounts", async () => {
