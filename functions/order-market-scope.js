@@ -67,4 +67,41 @@ function buildAdminOrderQueryScopes(admin) {
   return { allowed: true, serviceKeys: [...services], global: true };
 }
 
-module.exports = { getOrderAdminScopeDecision, buildAdminOrderQueryScopes, resolveOrderMarketForPoint };
+
+/**
+ * Build exact Country/Service/Area partitions for Support Admin queries.
+ * Wildcards are expanded only through the trusted active Country Registry.
+ */
+function buildSupportSectorQueryScopes(admin, registry) {
+  const deny = (reason) => ({ allowed: false, reason, partitions: [] });
+  if (!admin || admin.status !== "active" || admin.role !== "support") return deny("support_admin_inactive_or_invalid");
+  const scope = admin.supportSectorScope;
+  if (!scope || scope.scopeType !== "global_support_sectors" ||
+      !Array.isArray(scope.countryCodes) || !Array.isArray(scope.serviceKeys) ||
+      !scope.serviceAreas || typeof scope.serviceAreas !== "object" || Array.isArray(scope.serviceAreas)) {
+    return deny("support_sector_scope_invalid");
+  }
+  if (!registry || !registry.countries || typeof registry.countries !== "object") return deny("country_registry_unavailable");
+  const partitions = [];
+  for (const [countryCode, country] of Object.entries(registry.countries)) {
+    if (!scope.countryCodes.includes("*") && !scope.countryCodes.includes(countryCode)) continue;
+    if (!country || !Array.isArray(country.serviceAreas)) continue;
+    const countryAreas = scope.serviceAreas[countryCode];
+    const globalAreas = scope.serviceAreas["*"];
+    for (const serviceKey of scope.serviceKeys) {
+      for (const area of country.serviceAreas) {
+        if (!area || typeof area.areaId !== "string") continue;
+        const areaAllowed =
+          (Array.isArray(globalAreas) && (globalAreas.includes("*") || globalAreas.includes(area.areaId))) ||
+          (Array.isArray(countryAreas) && (countryAreas.includes("*") || countryAreas.includes(area.areaId)));
+        if (!areaAllowed) continue;
+        const market = getCountryServiceDecision(registry, countryCode, serviceKey, area.areaId, country.currencyCode);
+        if (market.allowed) partitions.push({ countryCode: market.countryCode, serviceKey: market.serviceKey, serviceAreaId: market.serviceAreaId });
+      }
+    }
+  }
+  const unique = new Map(partitions.map(item => [[item.countryCode,item.serviceKey,item.serviceAreaId].join("|"),item]));
+  return { allowed: true, partitions: [...unique.values()] };
+}
+
+module.exports = { getOrderAdminScopeDecision, buildAdminOrderQueryScopes, resolveOrderMarketForPoint, buildSupportSectorQueryScopes };
