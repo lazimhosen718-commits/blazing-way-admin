@@ -17,6 +17,7 @@ const pages = [
   "driver-dashboard.html",
   "food-rider-login.html",
   "parcel-rider.html",
+  "merchant-login.html",
   "admin.html"
 ];
 
