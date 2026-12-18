@@ -189,7 +189,7 @@ import {
  onSnapshot,
  deleteField
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
-import {recordLoginEvent} from "./account-control-client.js";
+import {recordLoginEvent,assertAccountActive} from "./account-control-client.js";
 
 
 const COMMISSION_RATE=0.01;
@@ -479,6 +479,8 @@ function loadPaymentHistory(user){
 // CHECK DRIVER
 
 async function checkDriver(user){
+
+ await assertAccountActive(db,user);
 
  currentDriver=null;
 
