@@ -22,7 +22,7 @@ before(async () => {
     for (const [uid, role, status = "active"] of admins) {
       await setDoc(doc(db, "adminAccounts", uid), { uid, role, status });
     }
-    await setDoc(doc(db, "accountControlStates", "customer-1"), { uid: "customer-1", status: "hold", disabled: true });
+    await setDoc(doc(db, "accountControlStates", "held-user"), { uid: "held-user", status: "hold", disabled: true });
     await setDoc(doc(db, "accountControlStates", "suspended-user"), { uid: "suspended-user", status: "suspended", disabled: true });
     await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved", vehicleType: "bike" });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
@@ -672,9 +672,9 @@ test("Global Account Control hold and suspend revoke existing Firestore sessions
 });
 
 test("Account control status is readable only by the account owner", async () => {
-  const customerDb = env.authenticatedContext("customer-1").firestore();
-  await assertSucceeds(getDoc(doc(customerDb, "accountControlStates", "customer-1")));
-  await assertFails(getDoc(doc(customerDb, "accountControlStates", "ride-user")));
+  const customerDb = env.authenticatedContext("held-user").firestore();
+  await assertSucceeds(getDoc(doc(customerDb, "accountControlStates", "held-user")));
+  await assertFails(getDoc(doc(customerDb, "accountControlStates", "suspended-user")));
   await assertFails(setDoc(doc(customerDb, "accountControlStates", "customer-1"), { uid: "customer-1", status: "active" }));
 });
 
