@@ -14,6 +14,7 @@ on:
       - "driver-login.html"
       - "driver-dashboard.html"
       - "food-rider-login.html"
+      - "merchant-login.html"
       - "parcel-rider.html"
       - "scripts/check-login-modules.mjs"
       - ".github/workflows/global-account-control-worker.yml"
