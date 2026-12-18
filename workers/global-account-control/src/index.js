@@ -377,7 +377,9 @@ async function handle(request, env) {
           ...safeUser(user),
           roles: profileRoles.get(user.localId) || [],
           role: (profileRoles.get(user.localId) || [])[0] || safeUser(user).role,
-          status: statuses.get(user.localId) || (user.disabled ? "suspended" : "active")
+          status: statuses.get(user.localId) === "active" && user.disabled
+            ? "suspended"
+            : (statuses.get(user.localId) || (user.disabled ? "suspended" : "active"))
         })),
         nextPageToken: result.nextPageToken || null
       }, 200, allowedOrigin || "*");
