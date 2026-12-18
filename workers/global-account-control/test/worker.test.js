@@ -489,7 +489,7 @@ test("loginHistory paginates with a stable timestamp and document cursor", async
     throw new Error("Unexpected test fetch: " + url);
   };
   try {
-    const makeRequest = pageToken => worker.fetch(new Request("https://worker.example.com", {
+    const makeRequest = async pageToken => worker.fetch(new Request("https://worker.example.com", {
       method: "POST",
       headers: { origin: env.ADMIN_ORIGIN, authorization: "Bearer super-admin-token", "content-type": "application/json" },
       body: JSON.stringify({ action: "loginHistory", limit: 1, ...(pageToken ? { pageToken } : {}) })
