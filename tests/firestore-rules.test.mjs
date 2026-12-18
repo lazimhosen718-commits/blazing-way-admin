@@ -24,7 +24,7 @@ before(async () => {
         uid, role, status,
         ...(role === "support" ? { supportSectorScope: {
           scopeType: "global_support_sectors", countryCodes: ["BD"],
-          serviceKeys: ["parcel", "business_delivery", "emergency_medicine"],
+          serviceKeys: ["parcel", "business_delivery", "emergency_medicine", "customer_support"],
           serviceAreas: { BD: ["dhaka-north"] }
         } } : {})
       });
@@ -72,7 +72,7 @@ const checks = [
   ["Food Admin reads Food wallet ledger", "food", "foodWalletTransactions", "fee-1", true],
   ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
   ["Parcel Admin reads Emergency order", "parcel", "emergencyDeliveryOrders", "emergency-scope-check", true],
-  ["Support Admin cannot read Emergency order", "support", "emergencyDeliveryOrders", "emergency-scope-check", false],
+  ["Support Admin reads Emergency order in assigned sector", "support", "emergencyDeliveryOrders", "emergency-scope-check", true],
   ["Food Admin cannot read Emergency order", "food", "emergencyDeliveryOrders", "emergency-scope-check", false],
   ["Parcel Admin can read approved Ride driver profile for Emergency assignment", "parcel", "driverApplications", "driver-1", true],
   ["Support Admin reads customer Inbox message", "support", "customerInbox/customer-1/messages", "customer-message", true],
@@ -354,7 +354,7 @@ test("Customer Parcel and Business Delivery creation require valid pickup GPS", 
 
 
 // Emergency Delivery: verify the Spark-compatible direct Firestore create path.
-test("Emergency customer can create a valid pending order with a passenger profile", async () => {
+test("Emergency customer direct Firestore create is denied; Callable Function is required", async () => {
   const uid = "emergency-customer";
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "passengerProfiles", uid), {
@@ -362,7 +362,7 @@ test("Emergency customer can create a valid pending order with a passenger profi
     });
   });
   const db = env.authenticatedContext(uid).firestore();
-  await assertSucceeds(setDoc(doc(db, "emergencyDeliveryOrders", "emergency-valid"), {
+  await assertFails(setDoc(doc(db, "emergencyDeliveryOrders", "emergency-valid"), {
     customerId: uid,
     customerName: "Test Customer",
     customerPhone: "01712345678",
