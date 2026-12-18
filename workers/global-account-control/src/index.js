@@ -295,37 +295,70 @@ async function handle(request, env) {
     if (action === "loginHistory") {
       const token = await googleAccessToken(env);
       const limit = Math.max(1, Math.min(Number(body.limit) || 100, 250));
+      let cursor = null;
+      if (body.pageToken) {
+        try {
+          const raw = atob(String(body.pageToken).replace(/-/g, "+").replace(/_/g, "/"));
+          cursor = JSON.parse(raw);
+          if (!cursor || typeof cursor.createdAt !== "string" || typeof cursor.name !== "string"
+            || !cursor.name.includes("/loginEvents/") || !cursor.name.includes("/loginHistory/")) {
+            throw new Error("Invalid cursor");
+          }
+        } catch {
+          throw new Error("Login history page token is invalid");
+        }
+      }
+      const structuredQuery = {
+        from: [{ collectionId: "loginHistory", allDescendants: true }],
+        orderBy: [
+          { field: { fieldPath: "createdAt" }, direction: "DESCENDING" },
+          { field: { fieldPath: "__name__" }, direction: "DESCENDING" }
+        ],
+        limit
+      };
+      if (cursor) {
+        structuredQuery.startAt = {
+          values: [
+            { timestampValue: cursor.createdAt },
+            { referenceValue: cursor.name }
+          ],
+          before: false
+        };
+      }
       const historyResponse = await fetch(
         FIRESTORE_BASE + "/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
           + "/databases/(default)/documents:runQuery",
         {
           method: "POST",
           headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-          body: JSON.stringify({
-            structuredQuery: {
-              from: [{ collectionId: "loginHistory", allDescendants: true }],
-              orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }],
-              limit
-            }
-          })
+          body: JSON.stringify({ structuredQuery })
         }
       );
       const historyRows = await historyResponse.json().catch(() => ({}));
       if (!historyResponse.ok) throw new Error(historyRows.error?.message || "Login history query failed");
-      const events = (Array.isArray(historyRows) ? historyRows : [])
-        .filter(row => row.document?.name?.includes("/loginEvents/") && row.document?.name?.includes("/loginHistory/"))
-        .map(row => {
-          const fields = row.document.fields || {};
-          const parts = row.document.name.split("/");
-          return {
-            eventId: parts[parts.length - 1],
-            uid: fields.uid?.stringValue || parts[parts.indexOf("loginEvents") + 1] || "",
-            appKey: fields.appKey?.stringValue || "unknown",
-            eventType: fields.eventType?.stringValue || "sign_in",
-            createdAt: fields.createdAt?.timestampValue || null
-          };
-        });
-      return json({ events }, 200, allowedOrigin);
+      const documents = (Array.isArray(historyRows) ? historyRows : [])
+        .map(row => row.document).filter(document =>
+          document?.name?.includes("/loginEvents/") && document?.name?.includes("/loginHistory/")
+        );
+      const events = documents.map(document => {
+        const fields = document.fields || {};
+        const parts = document.name.split("/");
+        return {
+          eventId: parts[parts.length - 1],
+          uid: fields.uid?.stringValue || parts[parts.indexOf("loginEvents") + 1] || "",
+          appKey: fields.appKey?.stringValue || "unknown",
+          eventType: fields.eventType?.stringValue || "sign_in",
+          createdAt: fields.createdAt?.timestampValue || null
+        };
+      });
+      const lastDocument = documents.length === limit ? documents[documents.length - 1] : null;
+      const nextPageToken = lastDocument?.fields?.createdAt?.timestampValue
+        ? btoa(JSON.stringify({
+            createdAt: lastDocument.fields.createdAt.timestampValue,
+            name: lastDocument.name
+          })).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_")
+        : null;
+      return json({ events, nextPageToken }, 200, allowedOrigin);
     }
 
     if (action === "list") {
