@@ -23,7 +23,7 @@ before(async () => {
       await setDoc(doc(db, "adminAccounts", uid), { uid, role, status });
     }
     await setDoc(doc(db, "accountControlStates", "customer-1"), { uid: "customer-1", status: "hold", disabled: true });
-    await setDoc(doc(db, "accountControlStates", "ride-user"), { uid: "ride-user", status: "suspended", disabled: true });
+    await setDoc(doc(db, "accountControlStates", "suspended-user"), { uid: "suspended-user", status: "suspended", disabled: true });
     await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved", vehicleType: "bike" });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
     await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
@@ -676,4 +676,10 @@ test("Account control status is readable only by the account owner", async () =>
   await assertSucceeds(getDoc(doc(customerDb, "accountControlStates", "customer-1")));
   await assertFails(getDoc(doc(customerDb, "accountControlStates", "ride-user")));
   await assertFails(setDoc(doc(customerDb, "accountControlStates", "customer-1"), { uid: "customer-1", status: "active" }));
+});
+
+test("Suspended user can read own status but cannot read protected data", async () => {
+  const suspendedDb = env.authenticatedContext("suspended-user").firestore();
+  await assertSucceeds(getDoc(doc(suspendedDb, "accountControlStates", "suspended-user")));
+  await assertFails(getDoc(doc(suspendedDb, "driverApplications", "driver-1")));
 });
