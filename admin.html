@@ -631,7 +631,7 @@ function loadAdminAccounts(){
        SOS:["customer_support"],
        PARCEL:["parcel"],
        BUSINESS_DELIVERY:["business_delivery"],
-       EMERGENCY:["emergency_medicine","emergency_grocery","emergency_products"]
+       EMERGENCY:["emergency_delivery"]
       };
       const choices=[...new Set(Object.values(groups).flat())];
       const current=(d.supportSectorScope?.serviceKeys||[]).join(",");
@@ -708,7 +708,7 @@ function applyAdminRoleVisibility(){
  const supportRide=support&&currentSupportSectorKeys.some(k=>["bike_ride","car_ride"].includes(k));
  const supportFood=support&&currentSupportSectorKeys.some(k=>["food","food_delivery"].includes(k));
  const supportSos=support&&currentSupportSectorKeys.includes("customer_support");
- const supportDelivery=support&&currentSupportSectorKeys.some(k=>["parcel","business_delivery","emergency_medicine","emergency_grocery","emergency_products"].includes(k));
+ const supportDelivery=support&&currentSupportSectorKeys.some(k=>["parcel","business_delivery","emergency_delivery"].includes(k));
  ["driverApplicationsSummary","passengerManagementSummary","rideMonitoringSummary","onlineDriversCard","driverApplicationsCard"].forEach(id=>setCardVisible(id,ride));
  setCardVisible("rideBookingsCard",ride||supportRide);
  ["commissionSettings","rideOperationsSettings","adminAccountManagement","riderServiceSettings"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
@@ -792,7 +792,7 @@ onAuthStateChanged(auth,async user=>{
      // This panel assigns exactly one primary role per Service Admin.
      // Prefer the canonical role field so stale/extra roles cannot widen access.
      currentAdminRoles=adminData.role?[adminData.role]:(Array.isArray(adminData.roles)?adminData.roles:[]);
-     if(adminData.role==="support" && adminData.supportSectorScope?.scopeType==="global_support_sectors" && Array.isArray(adminData.supportSectorScope.serviceKeys)) currentSupportSectorKeys=adminData.supportSectorScope.serviceKeys.filter(k=>["bike_ride","car_ride","food","food_delivery","parcel","business_delivery","emergency_medicine","emergency_grocery","emergency_products","customer_support"].includes(k));
+     if(adminData.role==="support" && adminData.supportSectorScope?.scopeType==="global_support_sectors" && Array.isArray(adminData.supportSectorScope.serviceKeys)) currentSupportSectorKeys=adminData.supportSectorScope.serviceKeys.filter(k=>["bike_ride","car_ride","food","food_delivery","parcel","business_delivery","emergency_delivery","customer_support"].includes(k));
     }
    }
   }
@@ -821,7 +821,7 @@ onAuthStateChanged(auth,async user=>{
    }
    if(currentAdminRoles.includes("support") && currentSupportSectorKeys.includes("parcel"))loadSupportSectorRecords("parcelOrders",["parcel"],"supportParcelOrders","Parcel");
    if(currentAdminRoles.includes("support") && currentSupportSectorKeys.includes("business_delivery"))loadSupportSectorRecords("businessDeliveryOrders",["business_delivery"],"supportBusinessOrders","Business Delivery");
-   if(currentAdminRoles.includes("support") && currentSupportSectorKeys.some(k=>["emergency_medicine","emergency_grocery","emergency_products"].includes(k)))loadSupportSectorRecords("emergencyDeliveryOrders",currentSupportSectorKeys.filter(k=>["emergency_medicine","emergency_grocery","emergency_products"].includes(k)),"supportEmergencyOrders","Emergency Delivery");
+   if(currentAdminRoles.includes("support") && currentSupportSectorKeys.some(k=>["emergency_delivery"].includes(k)))loadSupportSectorRecords("emergencyDeliveryOrders",currentSupportSectorKeys.filter(k=>["emergency_delivery"].includes(k)),"supportEmergencyOrders","Emergency Delivery");
    if(currentIsSuperAdmin){
     loadAdminAccounts();loadRideCommissionSettings();loadRideOperationsSettings();
   loadRiderServiceSettings();
