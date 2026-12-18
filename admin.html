@@ -98,6 +98,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <h3>🔐 Login History (Super Admin only)</h3>
  <p class="small">সর্বশেষ ২৫০টি সফল Login Event; এটি Worker API চালু ও অ্যাপের Login History সংযোগ সক্রিয় হলে দেখা যাবে।</p>
  <button id="loadGlobalLoginHistory" type="button">Login History দেখুন</button>
+ <button id="loadMoreGlobalLoginHistory" type="button" style="display:none">আরও Login History দেখুন</button>
  <div id="globalLoginHistoryList"></div>
 </div>
 
@@ -666,6 +667,7 @@ function loadAdminAccounts(){
 
 let globalAccountNextPageToken=null;
 let globalAccountPageLoading=false;
+let globalLoginHistoryNextPageToken=null;
 const globalAccountApiKey="blazingWayGlobalAccountControlApi";
 
 function getGlobalAccountApiUrl(){
@@ -771,7 +773,7 @@ async function loadGlobalAccountUsers(append=false){
   globalAccountNextPageToken=result.nextPageToken||null;
   renderGlobalAccountUsers(result.users||[],append);
   $("loadMoreGlobalAccountUsers").style.display=globalAccountNextPageToken?"inline-block":"none";
-  $("globalAccountControlStatus").textContent=(result.users||[]).length+"টি account দেখানো হয়েছে। Role custom claims থেকে পড়া হচ্ছে; claim না থাকলে unassigned দেখাবে।";
+  $("globalAccountControlStatus").textContent=(result.users||[]).length+"টি account দেখানো হয়েছে। Role পরিচিত Firestore profile থেকে যাচাই করা হচ্ছে; অজানা role unassigned থাকবে।";
  }catch(error){
   $("globalAccountControlStatus").textContent=error.message||"Account list লোড হয়নি।";
  }finally{
@@ -800,24 +802,33 @@ $("testGlobalAccountControlApi").onclick=async()=>{
 };
 $("loadGlobalAccountUsers").onclick=()=>{globalAccountNextPageToken=null;loadGlobalAccountUsers(false);};
 $("loadMoreGlobalAccountUsers").onclick=()=>loadGlobalAccountUsers(true);
-$("loadGlobalLoginHistory").onclick=async()=>{
- const button=$("loadGlobalLoginHistory"),area=$("globalLoginHistoryList");
- button.disabled=true;area.textContent="Login History লোড হচ্ছে...";
+async function loadGlobalLoginHistory(append=false){
+ const button=$("loadGlobalLoginHistory"),area=$("globalLoginHistoryList"),more=$("loadMoreGlobalLoginHistory");
+ button.disabled=true;
+ if(!append)area.textContent="Login History লোড হচ্ছে...";
+ more.disabled=true;
  try{
-  const result=await callGlobalAccountControl("loginHistory",{limit:250});
-  area.replaceChildren();
-  if(!(result.events||[]).length){area.textContent="এখনো কোনো Login Event পাওয়া যায়নি।";return;}
-  for(const event of result.events){
+  const result=await callGlobalAccountControl("loginHistory",{
+   limit:250,pageToken:append?(globalLoginHistoryNextPageToken||""):""
+  });
+  if(!append)area.replaceChildren();
+  const events=result.events||[];
+  if(!events.length&&!append)area.textContent="এখনো কোনো Login Event পাওয়া যায়নি।";
+  for(const event of events){
    const card=document.createElement("div");card.className="accountControlCard";
    const heading=document.createElement("strong");heading.textContent=event.appKey+" • "+event.eventType;
    const details=document.createElement("p");details.className="small";
    details.textContent="UID: "+event.uid+" | সময়: "+formatAccountDate(event.createdAt)+" | Event: "+event.eventId;
    card.append(heading,details);area.appendChild(card);
   }
-  $("globalAccountControlStatus").textContent=(result.events||[]).length+"টি Login Event দেখানো হয়েছে।";
- }catch(error){area.textContent=error.message||"Login History লোড হয়নি।";}
- finally{button.disabled=false;}
-};
+  globalLoginHistoryNextPageToken=result.nextPageToken||null;
+  more.style.display=globalLoginHistoryNextPageToken?"inline-block":"none";
+  $("globalAccountControlStatus").textContent=(events.length)+"টি Login Event এই পৃষ্ঠায় দেখানো হয়েছে।";
+ }catch(error){if(!append)area.textContent=error.message||"Login History লোড হয়নি.";}
+ finally{button.disabled=false;more.disabled=false;}
+}
+$("loadGlobalLoginHistory").onclick=()=>{globalLoginHistoryNextPageToken=null;loadGlobalLoginHistory(false);};
+$("loadMoreGlobalLoginHistory").onclick=()=>loadGlobalLoginHistory(true);
 
 function setCardVisible(id,visible){
  const node=$(id);if(node)node.style.display=visible?"":"none";
