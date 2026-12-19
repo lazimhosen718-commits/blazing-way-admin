@@ -466,12 +466,15 @@ async function handle(request, env) {
         archivedBy: firestoreString(caller.localId),
         retentionNote: firestoreString("Auth account removed; business/order/payment/SOS records are not cascade-deleted.")
       });
-      await audit(env, token, caller.localId, "auth_account_removed_archived", uid, { preservedRecords: true });
+      // Record intent before the destructive Auth operation. Only write the
+      // completed event after Firebase confirms that the Auth identity is gone.
+      await audit(env, token, caller.localId, "auth_account_removal_requested", uid, { preservedRecords: true });
       await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
         + "/accounts:delete", token, {
           method: "POST",
           body: JSON.stringify({ localId: uid })
         });
+      await audit(env, token, caller.localId, "auth_account_removed_archived", uid, { preservedRecords: true });
       return json({ success: true, archived: true }, 200, allowedOrigin || "*");
     }
 
