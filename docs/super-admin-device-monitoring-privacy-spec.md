@@ -46,3 +46,18 @@ If BLAZING-WAY later issues company-owned devices, Android Enterprise device-own
 ## Release gate
 
 Do not enable this feature or merge/deploy it until Android runtime implementation, backend authorization/rules, privacy copy, audit/retention behavior, and all tests pass. Keep the existing PR in Draft.
+
+
+## Binding privacy decision (2026-12-19)
+
+The product owner has explicitly required that no Customer, Rider, Support Admin, or Super Admin browser can view another person's private identity data, including Gmail/email addresses, personal photos, or personal-device GPS. This requirement overrides earlier broad Super Admin monitoring concepts.
+
+- Email/Gmail is owner-only. Super Admin browser clients cannot directly read profile email documents or Admin account documents. Do not return email addresses in dashboard lists, exports, logs, notifications, or analytics. Account control must use UID plus role/status and an email-reset action that sends the reset link without disclosing the address.
+- Personal-device GPS sharing is disabled. The three location-sharing callables reject requests. Normal foreground GPS permission remains only for a user's active service request/ride workflow; it does not grant Super Admin monitoring access.
+- Personal Gallery access is disabled except for an explicit user-selected evidence flow if separately approved and built. No Gallery browsing, scanning, backup, or bulk upload.
+- Profile collections (Customer, Driver, Merchant, Food Rider, Parcel Rider and Admin account profiles) are owner-readable only in browser rules. No universal Super Admin read bypass exists; future/unlisted collections default to deny.
+- Private conversations, security appeals, and emergency intake are not directly readable by Super Admin browser clients. Any future operational dashboard must use purpose-limited, privacy-filtered server summaries and must not expose contact details or message contents.
+- Order and support schemas may still contain personal fields required for fulfilment. This privacy work is not complete until those fields are separated from operational records or redacted through server-side projections, and cross-role tests prove that only the assigned service participants receive the minimum necessary details.
+- Existing Admin account-control features that expose Gmail/email must be revised before release. No release/merge until the complete privacy audit and tests pass.
+
+This decision is stricter than the earlier device-monitoring concept. Do not interpret Super Admin status as consent to inspect personal data.
