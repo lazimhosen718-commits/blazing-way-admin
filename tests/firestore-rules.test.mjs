@@ -697,9 +697,9 @@ test("All Service Admin roles are denied unscoped identity and financial records
         getDoc(doc(dbByRole[role], collectionName, id)),
         `${role} must not read ${collectionName}/${id}`
       );
-      await assertSucceeds(
+      await assertFails(
         getDoc(doc(superDb, collectionName, id)),
-        `Super Admin must retain access to ${collectionName}/${id}`
+        `Super Admin browser must not read personal data in ${collectionName}/${id}`
       );
     }
   }
@@ -761,7 +761,7 @@ test("Wallet and payment records remain readable only by their owner or Super Ad
 
   for (const [ownerDb, collectionName, id] of ownerChecks) {
     await assertSucceeds(getDoc(doc(ownerDb, collectionName, id)), `owner reads ${collectionName}/${id}`);
-    await assertSucceeds(getDoc(doc(superDb, collectionName, id)), `Super Admin reads ${collectionName}/${id}`);
+    await assertFails(getDoc(doc(superDb, collectionName, id)), `Super Admin browser denied personal financial data ${collectionName}/${id}`);
   }
 
   for (const [otherDb, collectionName, id] of [
@@ -957,7 +957,7 @@ test("Emergency intake rejects forged identity, invalid GPS accuracy, stale GPS,
   await assertFails(setDoc(doc(db, "emergencyIntakeRequests", "client-dispatch"), { ...base, assignedRiderId: "rider-1" }));
 });
 
-test("Emergency intake is private to its customer and Super Admin; riders cannot read or mutate it", async () => {
+test("Emergency intake is private to its customer; all other browser clients are denied", async () => {
   const db = env.authenticatedContext("customer-1").firestore();
   await assertSucceeds(setDoc(doc(db, "emergencyIntakeRequests", "private-intake"), {
     customerId: "customer-1", category: "Emergency Essentials",
@@ -971,7 +971,7 @@ test("Emergency intake is private to its customer and Super Admin; riders cannot
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
   await assertFails(getDoc(doc(other, "emergencyIntakeRequests", "private-intake")));
   await assertFails(getDoc(doc(rider, "emergencyIntakeRequests", "private-intake")));
-  await assertSucceeds(getDoc(doc(superDb, "emergencyIntakeRequests", "private-intake")));
+  await assertFails(getDoc(doc(superDb, "emergencyIntakeRequests", "private-intake")));
   await assertFails(updateDoc(doc(db, "emergencyIntakeRequests", "private-intake"), { status: "assigned" }));
 });
 
