@@ -2761,7 +2761,6 @@ exports.publishDeviceLocation = onCall(async (request) => {
   const uid = await requireUser(request);
   const coordinates = validateDeviceLocation(request.data || {});
   const ref = db.collection(LOCATION_SHARE_COLLECTION).doc(uid);
-  const auditRef = db.collection(LOCATION_AUDIT_COLLECTION).doc();
   const nowMs = Date.now();
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -2779,12 +2778,6 @@ exports.publishDeviceLocation = onCall(async (request) => {
       lastUpdateAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
-    tx.create(auditRef, {
-      actorUid: uid,
-      subjectUid: uid,
-      action: "device_location_updated",
-      createdAt: FieldValue.serverTimestamp()
-    });
   });
   return { success: true };
 });
