@@ -18,6 +18,7 @@ const { buildMarketLedgerFields } = require("./market-ledger");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
 const { resolveRoadDistanceKm } = require("./route-distance");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
+const { validateLocationConsent, validateCoordinates, canPublishLocation } = require("./device-location-sharing");
 
 initializeApp();
 const db = getFirestore();
@@ -2711,25 +2712,13 @@ const LOCATION_SHARE_COLLECTION = "deviceLocationShares";
 const LOCATION_AUDIT_COLLECTION = "deviceLocationAudit";
 const LOCATION_MIN_UPDATE_MS = 10000;
 
-function validateDeviceLocation(input) {
-  const lat = Number(input?.latitude);
-  const lng = Number(input?.longitude);
-  if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
-      !Number.isFinite(lng) || lng < -180 || lng > 180) {
-    throw new HttpsError("invalid-argument", "GPS coordinates are invalid.");
-  }
-  return { latitude: lat, longitude: lng };
-}
-
 exports.setDeviceLocationSharingConsent = onCall(async (request) => {
   const uid = await requireUser(request);
   const enabled = request.data?.enabled;
-  if (typeof enabled !== "boolean") {
-    throw new HttpsError("invalid-argument", "Location sharing consent must be true or false.");
-  }
   const purpose = String(request.data?.purpose || "");
-  if (enabled && !["support_case", "active_service_safety"].includes(purpose)) {
-    throw new HttpsError("invalid-argument", "Choose a valid location-sharing purpose.");
+  const consent = validateLocationConsent(enabled, purpose);
+  if (!consent.valid) {
+    throw new HttpsError("invalid-argument", "Location sharing consent or purpose is invalid.");
   }
   const ref = db.collection(LOCATION_SHARE_COLLECTION).doc(uid);
   const auditRef = db.collection(LOCATION_AUDIT_COLLECTION).doc();
@@ -2759,7 +2748,9 @@ exports.setDeviceLocationSharingConsent = onCall(async (request) => {
 
 exports.publishDeviceLocation = onCall(async (request) => {
   const uid = await requireUser(request);
-  const coordinates = validateDeviceLocation(request.data || {});
+  const coordinateResult = validateCoordinates(request.data || {});
+  if (!coordinateResult.valid) throw new HttpsError("invalid-argument", "GPS coordinates or accuracy are invalid.");
+  const coordinates = { latitude: coordinateResult.location.latitude, longitude: coordinateResult.location.longitude };
   const ref = db.collection(LOCATION_SHARE_COLLECTION).doc(uid);
   const nowMs = Date.now();
   await db.runTransaction(async (tx) => {
@@ -2768,7 +2759,7 @@ exports.publishDeviceLocation = onCall(async (request) => {
       throw new HttpsError("failed-precondition", "Location sharing is not enabled by this user.");
     }
     const previousMs = snap.data()?.lastUpdateAt?.toMillis?.() || 0;
-    if (previousMs && nowMs - previousMs < LOCATION_MIN_UPDATE_MS) {
+    if (!canPublishLocation(previousMs, nowMs)) {
       throw new HttpsError("resource-exhausted", "Location updates are arriving too quickly.");
     }
     tx.set(ref, {
