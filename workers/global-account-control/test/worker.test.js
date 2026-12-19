@@ -385,7 +385,7 @@ test("fails closed until an exact dashboard origin is configured", async () => {
 });
 
 
-test("account removal revokes Firestore access before archive, audit, and Auth deletion", async () => {
+test("account removal records intent before and completion after Auth deletion", async () => {
   const previousFetch = globalThis.fetch;
   const operations = [];
   globalThis.fetch = async (input, init = {}) => {
@@ -426,7 +426,7 @@ test("account removal revokes Firestore access before archive, audit, and Auth d
       body: JSON.stringify({ action: "remove", uid: "target-user" })
     }), await serviceAccountEnv());
     assert.equal(response.status, 200);
-    assert.deepEqual(operations, ["revoke", "archive", "audit", "delete-auth"]);
+    assert.deepEqual(operations, ["revoke", "archive", "audit", "delete-auth", "audit"]);
     assert.deepEqual(await response.json(), { success: true, archived: true });
   } finally {
     globalThis.fetch = previousFetch;
