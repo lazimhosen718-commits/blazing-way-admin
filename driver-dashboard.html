@@ -124,7 +124,7 @@ import {
  getDoc as firestoreGetDoc,
  onSnapshot as firestoreOnSnapshot
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
-import {recordLoginEvent} from "./account-control-client.js";
+import {recordLoginEvent,assertAccountActive} from "./account-control-client.js";
 
 const app=initializeApp({
  apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",
@@ -174,6 +174,21 @@ function stopListeners(){
 
 async function checkDriver(user){
  stopListeners();
+
+ try{
+  await assertAccountActive(db,user);
+ }catch(error){
+  if(error.code?.startsWith("account/")){
+   await signOut(auth);
+   currentDriver=null;
+   driverInfo=null;
+   $("loginCard").hidden=false;
+   $("dashboard").hidden=true;
+   showError("loginMessage",error.message||"অ্যাকাউন্টের অবস্থা যাচাই করা যায়নি।");
+   return false;
+  }
+  throw error;
+ }
 
  currentDriver=user;
  $("loginCard").hidden=true;
