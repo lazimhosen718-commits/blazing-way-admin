@@ -234,6 +234,58 @@ function safeUser(user) {
   };
 }
 
+async function readJsonBody(request) {
+  const contentType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    const error = new Error("Content-Type must be application/json");
+    error.status = 415;
+    throw error;
+  }
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  const maxBytes = 16 * 1024;
+  if (declaredLength > maxBytes) {
+    const error = new Error("Request body is too large");
+    error.status = 413;
+    throw error;
+  }
+  if (!request.body) throw new Error("JSON request body is required");
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        const error = new Error("Request body is too large");
+        error.status = 413;
+        throw error;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let body;
+  try {
+    body = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new Error("Request body must contain valid JSON");
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new Error("JSON request body must be an object");
+  }
+  return body;
+}
+
 async function handle(request, env) {
   const origin = request.headers.get("origin") || "";
   const allowedOrigin = env.ADMIN_ORIGIN || "";
@@ -251,7 +303,7 @@ async function handle(request, env) {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, allowedOrigin || "*");
 
   try {
-    const body = await request.json();
+    const body = await readJsonBody(request);
     const action = body.action;
 
     // Any authenticated account may append only its own successful sign-in event.
@@ -481,7 +533,7 @@ async function handle(request, env) {
     return json({ error: "Unsupported action" }, 400, allowedOrigin || "*");
   } catch (error) {
     const message = error instanceof Error ? error.message : "Request failed";
-    const status = message === "Authentication required" || message === "Super Admin access denied" ? 403 : 400;
+    const status = error?.status || (message === "Authentication required" || message === "Super Admin access denied" ? 403 : 400);
     return json({ error: message }, status, allowedOrigin || "*");
   }
 }
