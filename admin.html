@@ -970,10 +970,12 @@ function loadSecurityReviewQueue(){
   });
  };
  if(currentIsSuperAdmin){
-  stopSecurityReviewAdmins=onSnapshot(query(collection(db,"adminAccounts"),where("role","==","support"),where("status","==","active")),snap=>{
-   activeSecuritySupportAdmins=snap.docs.map(d=>({uid:d.id,...d.data()}));
+  activeSecuritySupportAdmins=[];
+  httpsCallable(functions,"listServiceAdminAccounts")({}).then(response=>{
+   const accounts=Array.isArray(response.data?.accounts)?response.data.accounts:[];
+   activeSecuritySupportAdmins=accounts.filter(admin=>admin.role==="support"&&admin.status==="active");
    if(latestSecurityReviewDocs.length)render(latestSecurityReviewDocs);
-  },err=>{console.warn("Support roster unavailable",err.code);});
+  }).catch(err=>{console.warn("Support roster unavailable",err.code||err.message);});
   stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Appeal Queue পড়া যায়নি: "+(err.code||err.message);});
  }else{
   stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("assignedSupportUid","==",auth.currentUser.uid),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Assigned Appeal পড়া যায়নি: "+(err.code||err.message);});
