@@ -780,50 +780,54 @@ $("createAdminBtn").onclick=async()=>{
   $("adminCreateMessage").textContent="তৈরি হয়নি: "+(error.message||error.code);
  }finally{button.disabled=false;}
 };
-function loadAdminAccounts(){
- stopAdminAccounts=onSnapshot(collection(db,"adminAccounts"),snapshot=>{
-  const area=$("adminAccountList");area.replaceChildren();
-  if(snapshot.empty){area.textContent="এখনো কোনো Service Admin তৈরি হয়নি।";return;}
-  snapshot.forEach(item=>{
-   const d=item.data();const card=foodCard(d.displayName||d.email||item.id,[
-    ["Email",d.email||"—"],["Role",d.role||"—"],["UID",item.id],["Status",d.status||"active"]
+async function loadAdminAccounts(){
+ const area=$("adminAccountList");
+ if(!area)return;
+ area.textContent="নিরাপদ Admin account list লোড হচ্ছে...";
+ try{
+  const response=await httpsCallable(functions,"listServiceAdminAccounts")({});
+  const accounts=Array.isArray(response.data?.accounts)?response.data.accounts:[];
+  area.replaceChildren();
+  if(!accounts.length){area.textContent="এখনো কোনো Service Admin তৈরি হয়নি।";return;}
+  accounts.forEach(d=>{
+   const card=foodCard("Service Admin — "+(d.uid||"unknown"),[
+    ["Role",d.role||"unknown"],["UID",d.uid||"—"],["Status",d.status||"unknown"]
    ]);
-   if(currentIsSuperAdmin && d.status!=="disabled"){
+   if(d.accessScope){
     const scopeInfo=document.createElement("p");
     scopeInfo.className="small";
-    scopeInfo.textContent="Assigned Scope: "+(d.accessScope?JSON.stringify(d.accessScope):"Not assigned");
+    scopeInfo.textContent="Assigned Scope: "+JSON.stringify(d.accessScope);
     card.appendChild(scopeInfo);
+   }else{
+    const scopeInfo=document.createElement("p");
+    scopeInfo.className="small";
+    scopeInfo.textContent="Assigned Scope: Not assigned";
+    card.appendChild(scopeInfo);
+   }
+   if(currentIsSuperAdmin && d.status!=="disabled"){
     const scopeButton=document.createElement("button");
     scopeButton.textContent="Country / Service / Area Permission";
     scopeButton.onclick=async()=>{
      const serviceDefaults={ride:["bike_ride","car_ride"],food:["food"],food_rider:["food_delivery"],parcel:["parcel","business_delivery","emergency_medicine","emergency_grocery","emergency_products"],support:["customer_support"],system:["system"]};
      scopeButton.disabled=true;
      try{
-      const response=await httpsCallable(functions,"getCountryServiceRegistry")({});
-      const countries=Object.values(response.data?.registry?.countries||{}).filter(country=>country.status==="active"&&country.countryCode);
+      const registryResponse=await httpsCallable(functions,"getCountryServiceRegistry")({});
+      const countries=Object.values(registryResponse.data?.registry?.countries||{}).filter(country=>country.status==="active"&&country.countryCode);
       if(!countries.length)throw new Error("Country Registry-তে কোনো Active Country নেই। আগে Super Admin-এর Country Registry সম্পূর্ণ করুন।");
       const roleServices=serviceDefaults[d.role]||[];
-      // Never preselect a country or area for a human administrator.
-      // An accidental prompt confirmation must not grant an arbitrary market.
-      const example=d.accessScope||{
-       countryCodes:[],
-       serviceKeys:[],
-       serviceAreas:{}
-      };
+      const example=d.accessScope||{countryCodes:[],serviceKeys:[],serviceAreas:{}};
       const available=countries.map(country=>{
        const areas=(country.serviceAreas||[]).filter(area=>area.status==="active");
        return country.countryCode+" — "+(country.countryName||country.name||country.countryCode)+": "+(areas.length?areas.map(area=>area.areaId).join(", "):"কোনো Active Area নেই");
       }).join("\n");
-      const raw=prompt(
-       "Registry থেকে পাওয়া Active Country/Area ID দেখে দায়িত্ব অনুযায়ী Scope নিজে নির্বাচন করুন। কোনো Country বা Area স্বয়ংক্রিয়ভাবে নির্বাচন করা হয়নি। Role-এর বাইরে Service দেওয়া যাবে না।\n\nRole-এর অনুমোদিত Service: "+roleServices.join(", ")+"\n\nAvailable Registry:\n"+available+"\n\nAccess Scope JSON:",
-       JSON.stringify(example,null,2)
-      );
+      const raw=prompt("Registry-এর Active Country/Area ID দেখে দায়িত্ব অনুযায়ী Scope নির্বাচন করুন। কোনো Country বা Area স্বয়ংক্রিয়ভাবে নির্বাচন করা হয়নি।\n\nRole-এর অনুমোদিত Service: "+roleServices.join(", ")+"\n\nAvailable Registry:\n"+available+"\n\nAccess Scope JSON:",JSON.stringify(example,null,2));
       if(raw===null)return;
       let accessScope;
       try{accessScope=JSON.parse(raw);}catch(e){throw new Error("JSON সঠিক নয়।");}
-      if(!confirm("এই Admin-কে নিচের নির্দিষ্ট Country/Service/Area Scope দেবেন?\n\n"+JSON.stringify(accessScope,null,2)+"\n\nভুল Scope দিলে Admin ভুল এলাকার ডেটা দেখতে পারে।"))return;
-      await httpsCallable(functions,"setServiceAdminAccessScope")({uid:item.id,accessScope});
-      alert("Scope সংরক্ষিত হয়েছে। Country/Service/Area অনুমতি Server Registry দিয়ে যাচাই করা হয়েছে।");
+      if(!confirm("এই Admin-কে নির্দিষ্ট Country/Service/Area Scope দেবেন?\n\n"+JSON.stringify(accessScope,null,2)))return;
+      await httpsCallable(functions,"setServiceAdminAccessScope")({uid:d.uid,accessScope});
+      alert("Scope সংরক্ষিত হয়েছে।");
+      await loadAdminAccounts();
      }catch(e){alert("Scope সংরক্ষণ হয়নি: "+(e.message||e.code));}
      finally{scopeButton.disabled=false;}
     };
@@ -837,26 +841,29 @@ function loadAdminAccounts(){
     const change=document.createElement("button");change.textContent="Role পরিবর্তন";change.onclick=async()=>{
      change.disabled=true;
      try{
-      const nextRole=roleSelect.value;
-      await httpsCallable(functions,"changeServiceAdminRole")({uid:item.id,role:nextRole});
-      alert("Admin Role পরিবর্তন হয়েছে।");
-     }catch(e){alert("Role পরিবর্তন হয়নি: "+e.message);}
+      await httpsCallable(functions,"changeServiceAdminRole")({uid:d.uid,role:roleSelect.value});
+      alert("Admin Role পরিবর্তনের অনুরোধ সম্পন্ন হয়েছে।");
+      await loadAdminAccounts();
+     }catch(e){alert("Role পরিবর্তন হয়নি: "+(e.message||e.code));}
      finally{change.disabled=false;}
     };
     const disable=document.createElement("button");disable.textContent="Admin ID বন্ধ করুন";disable.className="rejectBtn";disable.onclick=async()=>{
      if(!confirm("এই Admin ID নিষ্ক্রিয় করবেন?"))return;
      disable.disabled=true;
      try{
-      await httpsCallable(functions,"disableServiceAdmin")({uid:item.id});
+      await httpsCallable(functions,"disableServiceAdmin")({uid:d.uid});
       alert("Admin ID নিষ্ক্রিয় হয়েছে।");
-     }catch(e){alert("বন্ধ করা যায়নি: "+e.message);}
+      await loadAdminAccounts();
+     }catch(e){alert("বন্ধ করা যায়নি: "+(e.message||e.code));}
      finally{disable.disabled=false;}
     };
     card.append(roleSelect,change,disable);
    }
    area.appendChild(card);
   });
- },error=>{$("adminAccountList").textContent="Admin list load হয়নি: "+error.code;});
+ }catch(error){
+  area.textContent="নিরাপদ Admin list লোড হয়নি: "+(error.message||error.code||"unknown error");
+ }
 }
 
 function setCardVisible(id,visible){
