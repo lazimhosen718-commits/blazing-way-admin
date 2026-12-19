@@ -2794,7 +2794,6 @@ exports.getSuperAdminDeviceLocationShares = onCall(async (request) => {
   const limit = Math.max(1, Math.min(100, Number(request.data?.limit) || 50));
   const snapshot = await db.collection(LOCATION_SHARE_COLLECTION)
     .where("enabled", "==", true)
-    .orderBy("updatedAt", "desc")
     .limit(limit)
     .get();
   const items = snapshot.docs.map(doc => {
