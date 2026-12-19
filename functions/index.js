@@ -2700,3 +2700,121 @@ exports.reviewSecurityReviewRequest = onCall(async (request) => {
   return { success: true, ticketId, decision };
 });
 
+
+
+// -----------------------------------------------------------------------------
+// CONSENT-BASED DEVICE LOCATION SHARING (Spark-compatible callable backend).
+// This is NOT a background GPS service: the Android client must separately
+// implement explicit opt-in, visible foreground notification, and revocation.
+// -----------------------------------------------------------------------------
+const LOCATION_SHARE_COLLECTION = "deviceLocationShares";
+const LOCATION_AUDIT_COLLECTION = "deviceLocationAudit";
+const LOCATION_MIN_UPDATE_MS = 10000;
+
+function validateDeviceLocation(input) {
+  const lat = Number(input?.latitude);
+  const lng = Number(input?.longitude);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    throw new HttpsError("invalid-argument", "GPS coordinates are invalid.");
+  }
+  return { latitude: lat, longitude: lng };
+}
+
+exports.setDeviceLocationSharingConsent = onCall(async (request) => {
+  const uid = await requireUser(request);
+  const enabled = request.data?.enabled;
+  if (typeof enabled !== "boolean") {
+    throw new HttpsError("invalid-argument", "Location sharing consent must be true or false.");
+  }
+  const purpose = String(request.data?.purpose || "");
+  if (enabled && !["support_case", "active_service_safety"].includes(purpose)) {
+    throw new HttpsError("invalid-argument", "Choose a valid location-sharing purpose.");
+  }
+  const ref = db.collection(LOCATION_SHARE_COLLECTION).doc(uid);
+  const auditRef = db.collection(LOCATION_AUDIT_COLLECTION).doc();
+  const now = FieldValue.serverTimestamp();
+  await db.runTransaction(async (tx) => {
+    const current = await tx.get(ref);
+    const prior = current.exists ? current.data() : {};
+    tx.set(ref, {
+      uid,
+      enabled,
+      purpose: enabled ? purpose : (prior.purpose || null),
+      consentVersion: enabled ? 1 : (prior.consentVersion || 1),
+      consentUpdatedAt: now,
+      updatedAt: now,
+      ...(enabled ? { consentGrantedAt: now } : { stoppedAt: now })
+    }, { merge: true });
+    tx.create(auditRef, {
+      actorUid: uid,
+      subjectUid: uid,
+      action: enabled ? "device_location_sharing_enabled" : "device_location_sharing_disabled",
+      purpose: enabled ? purpose : (prior.purpose || null),
+      createdAt: now
+    });
+  });
+  return { success: true, enabled };
+});
+
+exports.publishDeviceLocation = onCall(async (request) => {
+  const uid = await requireUser(request);
+  const coordinates = validateDeviceLocation(request.data || {});
+  const ref = db.collection(LOCATION_SHARE_COLLECTION).doc(uid);
+  const auditRef = db.collection(LOCATION_AUDIT_COLLECTION).doc();
+  const nowMs = Date.now();
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.data()?.enabled !== true) {
+      throw new HttpsError("failed-precondition", "Location sharing is not enabled by this user.");
+    }
+    const previousMs = snap.data()?.lastUpdateAt?.toMillis?.() || 0;
+    if (previousMs && nowMs - previousMs < LOCATION_MIN_UPDATE_MS) {
+      throw new HttpsError("resource-exhausted", "Location updates are arriving too quickly.");
+    }
+    tx.set(ref, {
+      ...coordinates,
+      accuracyMeters: Number.isFinite(Number(request.data?.accuracyMeters)) && Number(request.data.accuracyMeters) >= 0
+        ? Math.min(Number(request.data.accuracyMeters), 100000) : null,
+      lastUpdateAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+    tx.create(auditRef, {
+      actorUid: uid,
+      subjectUid: uid,
+      action: "device_location_updated",
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true };
+});
+
+exports.getSuperAdminDeviceLocationShares = onCall(async (request) => {
+  requireSuperAdmin(request);
+  const limit = Math.max(1, Math.min(100, Number(request.data?.limit) || 50));
+  const snapshot = await db.collection(LOCATION_SHARE_COLLECTION)
+    .where("enabled", "==", true)
+    .orderBy("updatedAt", "desc")
+    .limit(limit)
+    .get();
+  const items = snapshot.docs.map(doc => {
+    const d = doc.data();
+    return {
+      uid: d.uid,
+      enabled: d.enabled === true,
+      purpose: d.purpose || null,
+      latitude: Number.isFinite(d.latitude) ? d.latitude : null,
+      longitude: Number.isFinite(d.longitude) ? d.longitude : null,
+      accuracyMeters: Number.isFinite(d.accuracyMeters) ? d.accuracyMeters : null,
+      lastUpdateAt: d.lastUpdateAt?.toDate?.()?.toISOString?.() || null,
+      consentUpdatedAt: d.consentUpdatedAt?.toDate?.()?.toISOString?.() || null
+    };
+  });
+  await db.collection(LOCATION_AUDIT_COLLECTION).add({
+    actorUid: request.auth.uid,
+    action: "super_admin_viewed_device_location_shares",
+    resultCount: items.length,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, items };
+});
