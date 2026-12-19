@@ -22,7 +22,9 @@ The endpoint accepts requests only from `ADMIN_ORIGIN` when configured and indep
 3. Set `FIREBASE_WEB_API_KEY` as a Worker secret/variable from the existing Firebase web app configuration.
 4. Add the Firebase service account JSON as secret `FIREBASE_SERVICE_ACCOUNT_JSON`. The service account must have only the minimum required Firebase Authentication user-management and Firestore document permissions. Never commit or paste the private key into chat.
 5. Deploy with Wrangler from this directory after installing Wrangler and authenticating the Cloudflare account.
-6. Verify the Worker URL, CORS origin, Super Admin-only denial, user listing, hold/restore, archive-before-delete, and audit log in a test Firebase project before connecting production UI.
+6. Run `npm install` and `npm test` in this directory; the test command runs the Worker security suite locally.
+7. Deploy with `npx wrangler deploy --config wrangler.toml` after authenticating Wrangler to the Cloudflare account.
+8. Verify the Worker URL, CORS origin, Super Admin-only denial, user listing, hold/restore, archive-before-delete, and audit log in a test Firebase project before connecting production UI.
 
 ## Important limitations / follow-up
 
