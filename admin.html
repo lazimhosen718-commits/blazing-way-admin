@@ -865,6 +865,20 @@ function setCardVisible(id,visible){
  // inline style does not reveal it. Explicitly restore its block layout.
  node.style.display=visible?(id==="dashboard"?"block":""):"none";
 }
+function refreshSuperAdminMonitoring(){
+ if(!currentIsSuperAdmin)return;
+ const set=(id,value)=>{const node=$(id);if(node)node.textContent=String(value);};
+ set("monitorPlatformHealth","Live Firebase/Worker uptime connector সংযুক্ত নয়; live health অজানা।");
+ set("monitorOperations","Loaded dashboard snapshots — Ride: "+latestBookingDocs.length+", Food: "+latestFoodOrderDocs.length+". এগুলো পূর্ণ operational totals নয়।");
+ set("monitorSecurity","Admin role checks সক্রিয়; automated live alert feed এখনো সংযুক্ত নয়।");
+ set("monitorGrowth","Historical retention ও cohort data connector অনুপস্থিত; growth forecast প্রকাশ করা হচ্ছে না।");
+ set("monitorLaunch","Country Registry, regulatory approvals এবং service-area gates আলাদাভাবে যাচাই করতে হবে।");
+ set("monitorDevice","শুধু BLAZING-WAY app-scoped, consent-based diagnostics; personal content নয়।");
+ set("monitoringCenterStatus","Snapshot refresh: "+new Date().toLocaleString("bn-BD")+"। Live uptime, CI ও business forecast এখনো connected নয়।");
+}
+const monitoringRefreshButton=$("refreshMonitoringBtn");
+if(monitoringRefreshButton)monitoringRefreshButton.onclick=refreshSuperAdminMonitoring;
+
 function applyAdminRoleVisibility(){
  const ride=currentIsSuperAdmin||currentAdminRoles.includes("ride");
  const food=currentIsSuperAdmin||currentAdminRoles.includes("food");
@@ -878,6 +892,7 @@ function applyAdminRoleVisibility(){
  setCardVisible("rideMonitoringSummary",ride);
  setCardVisible("rideBookingsCard",ride);
  ["commissionSettings","rideOperationsSettings","globalOperationsControl","countryRegistryControl","adminAccountManagement"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
+ setCardVisible("superAdminMonitoringCenter",currentIsSuperAdmin);
  setCardVisible("foodDeliverySummary",currentIsSuperAdmin);
  setCardVisible("foodCustomerSummary",currentIsSuperAdmin);
  setCardVisible("merchantSummary",currentIsSuperAdmin);
