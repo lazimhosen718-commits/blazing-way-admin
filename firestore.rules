@@ -291,21 +291,21 @@ service cloud.firestore {
     }
 
     match /driverPayments/{paymentId} {
-      allow read: if isSuperAdmin() || (signedIn() && resource.data.driverId == request.auth.uid);
+      allow read: if signedIn() && resource.data.driverId == request.auth.uid;
 
       // All payment records are created by the audited server callable.
       allow create, update, delete: if false;
     }
 
     match /passengerWallets/{passengerId} {
-      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == passengerId);
+      allow read: if signedIn() && request.auth.uid == passengerId;
 
       // Financial balance changes are server-only Admin SDK operations.
       allow create, update, delete: if false;
     }
 
     match /depositRequests/{requestId} {
-      allow read: if isSuperAdmin() || (signedIn() && resource.data.passengerId == request.auth.uid);
+      allow read: if signedIn() && resource.data.passengerId == request.auth.uid;
 
       allow create: if signedIn()
         && request.resource.data.keys().hasAll([
@@ -331,8 +331,7 @@ service cloud.firestore {
     }
 
     match /walletTransactions/{transactionId} {
-      allow read: if isSuperAdmin()
-        || (signedIn() && (
+      allow read: if (signedIn() && (
           resource.data.userId == request.auth.uid
           || resource.data.passengerId == request.auth.uid
           || resource.data.driverId == request.auth.uid
@@ -346,12 +345,12 @@ service cloud.firestore {
     }
 
     match /withdrawalRequests/{requestId} {
-      allow read: if isSuperAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
       allow create, update, delete: if false;
     }
 
     match /driverPayoutPreferences/{driverId} {
-      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == driverId && isApprovedDriver(driverId));
+      allow read: if signedIn() && request.auth.uid == driverId && isApprovedDriver(driverId);
       // Preferences are written only by the authenticated callable so account
       // destination changes are validated and timestamped server-side.
       allow create, update, delete: if false;
@@ -456,7 +455,7 @@ service cloud.firestore {
     // ---------------------------------------------------------
 
     match /merchantWallets/{merchantId} {
-      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == merchantId && isApprovedMerchant(merchantId));
+      allow read: if signedIn() && request.auth.uid == merchantId && isApprovedMerchant(merchantId);
 
       allow create: if isSuperAdmin()
         && request.resource.data.keys().hasOnly(['balance', 'updatedAt'])
@@ -474,7 +473,7 @@ service cloud.firestore {
     }
 
     match /foodRiderWallets/{riderId} {
-      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == riderId && isApprovedFoodRider(riderId));
+      allow read: if signedIn() && request.auth.uid == riderId && isApprovedFoodRider(riderId);
 
       allow create: if isSuperAdmin()
         && request.resource.data.keys().hasOnly(['balance', 'updatedAt'])
@@ -515,8 +514,7 @@ service cloud.firestore {
     // Food wallet ledger is private to its owner and Admin.
     // Only trusted server code should create immutable fee/credit entries.
     match /foodWalletTransactions/{entryId} {
-      allow read: if isSuperAdmin()
-        || (signedIn() && resource.data.ownerId == request.auth.uid)
+      allow read: if (signedIn() && resource.data.ownerId == request.auth.uid)
         || (isFoodAdmin() && resource.data.ownerRole == 'merchant' && resource.data.serviceKey == 'food' && hasAdminOrderMarketScope('food'))
         || (isFoodRiderAdmin() && resource.data.ownerRole == 'food_rider' && resource.data.deliveryServiceKey == 'food_delivery' && resource.data.serviceKey == 'food' && hasAdminFoodDeliveryMarketScope());
 
@@ -524,8 +522,7 @@ service cloud.firestore {
     }
 
     match /foodOrderEvents/{eventId} {
-      allow read: if isSuperAdmin()
-        || (signedIn() && resource.data.actorUid == request.auth.uid);
+      allow read: if signedIn() && resource.data.actorUid == request.auth.uid;
       allow create, update, delete: if false;
     }
 
