@@ -385,6 +385,57 @@ test("fails closed until an exact dashboard origin is configured", async () => {
 });
 
 
+test("failed Auth deletion never records account removal as completed", async () => {
+  const previousFetch = globalThis.fetch;
+  const operations = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("accounts:lookup")) return Response.json({ users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1" }] });
+    if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "test-access-token" });
+    if (url.includes("accounts:batchGet")) return Response.json({
+      users: [{ localId: "target-user", email: "target@example.test", disabled: false }]
+    });
+    if (url.includes("/documents/accountControlStates/target-user")) {
+      operations.push("revoke");
+      return Response.json({ name: "accountControlStates/target-user" });
+    }
+    if (url.includes("/documents/accountControlArchives/target-user")) {
+      operations.push("archive");
+      return Response.json({ name: "accountControlArchives/target-user" });
+    }
+    if (url.includes("/documents/accountControlAuditLogs")) {
+      operations.push(JSON.parse(init.body).fields.action.stringValue);
+      return Response.json({ name: "accountControlAuditLogs/audit-1" });
+    }
+    if (url.includes("accounts:delete")) {
+      operations.push("delete-auth-failed");
+      return Response.json({ error: { message: "Auth deletion denied" } }, { status: 403 });
+    }
+    throw new Error("Unexpected test fetch: " + url);
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer super-admin-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "remove", uid: "target-user" })
+    }), await serviceAccountEnv());
+    assert.equal(response.status, 400);
+    assert.deepEqual(operations, [
+      "revoke",
+      "archive",
+      "auth_account_removal_requested",
+      "delete-auth-failed"
+    ]);
+    assert.ok(!operations.includes("auth_account_removed_archived"));
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("account removal records intent before and completion after Auth deletion", async () => {
   const previousFetch = globalThis.fetch;
   const operations = [];
