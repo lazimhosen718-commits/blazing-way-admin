@@ -101,6 +101,21 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
 </div>
 
+<div class="card" id="superAdminMonitoringCenter">
+ <h2>📊 Super Admin Monitoring Center</h2>
+ <p class="small">শুধু Super Admin-এর জন্য। BLAZING-WAY-এর ভবিষ্যৎ স্থায়িত্ব, অপারেশন, নিরাপত্তা ও launch readiness পর্যবেক্ষণের কেন্দ্র। ব্যক্তিগত Gallery/Video/Gmail content এখানে সংগ্রহ করা হয় না।</p>
+ <div class="grid">
+  <div class="application"><h3>Platform Health</h3><p id="monitorPlatformHealth">পরীক্ষা হচ্ছে...</p></div>
+  <div class="application"><h3>Operations</h3><p>Ride • Food • Parcel • SOS — operational signals</p><p id="monitorOperations">ডেটা যাচাই pending</p></div>
+  <div class="application"><h3>Security</h3><p>Login • Account State • Admin Scope</p><p id="monitorSecurity">Fail-closed monitoring</p></div>
+  <div class="application"><h3>Business Growth</h3><p>ব্যবহারকারী, completed service ও trend metrics</p><p id="monitorGrowth">ডেটা যাচাই pending</p></div>
+  <div class="application"><h3>Launch Readiness</h3><p>দেশ • service • safety • compliance readiness</p><p id="monitorLaunch">Review required</p></div>
+  <div class="application"><h3>Device Diagnostics</h3><p>শুধু অনুমতিসাপেক্ষ BLAZING-WAY app/device diagnostics</p><p id="monitorDevice">Consent-based</p></div>
+ </div>
+ <button id="refreshMonitoringBtn">Monitoring Refresh</button>
+ <p id="monitoringCenterStatus" class="small"></p>
+</div>
+
 <div class="card" id="emergencyIntakeReviewCard">
  <h2>🆘 Emergency Intake Review</h2>
  <p class="small">Customer-এর unverified Emergency request শুধু Super Admin দেখতে পারবেন। এখানে Rider assignment বা payment করা যাবে না।</p>
@@ -2643,6 +2658,20 @@ function loadFinanceRideData(){
   latestCompletedRideDocs=s.filter(x=>x.data().status==="completed");renderPaymentManagement();
  },e=>console.error("Finance completed rides:",e));
 }
+
+// SUPER ADMIN MONITORING CENTER
+function refreshSuperAdminMonitoring(){
+ const now=new Date();
+ const health=document.getElementById("monitorPlatformHealth");
+ const status=document.getElementById("monitoringCenterStatus");
+ if(!health||!status)return;
+ health.textContent="Admin dashboard online • "+now.toLocaleString("bn-BD");
+ const active=typeof currentIsSuperAdmin!=="undefined"&&currentIsSuperAdmin;
+ document.getElementById("monitorSecurity").textContent=active?"Super Admin scope verified":"Super Admin scope required";
+ document.getElementById("monitoringCenterStatus").textContent=active?"Monitoring Center active. Metrics remain subject to server-side authorization.":"Monitoring Center locked.";
+}
+document.getElementById("refreshMonitoringBtn")?.addEventListener("click",refreshSuperAdminMonitoring);
+refreshSuperAdminMonitoring();
 
 // LOGOUT
 $("logoutBtn").onclick=()=>signOut(auth);
