@@ -14,5 +14,10 @@ grep -q 'android.permission.ACCESS_COARSE_LOCATION' "$MANIFEST_FILE"
 grep -q 'TRUSTED_HOST = "lazimhosen718-commits.github.io"' "$ACTIVITY_FILE"
 grep -q 'handler.cancel()' "$ACTIVITY_FILE"
 grep -q 'callback.invoke(origin, false, false)' "$ACTIVITY_FILE"
+grep -q 'START_URL' "$ACTIVITY_FILE"
 
-echo "Customer v12.0 release configuration smoke checks passed."
+for flavor in customer rideRider foodRider parcelRider merchant; do
+  grep -q "^[[:space:]]*${flavor}[[:space:]]*{" "$GRADLE_FILE"
+done
+
+echo "All five BLAZING-WAY app variants passed release configuration smoke checks."
