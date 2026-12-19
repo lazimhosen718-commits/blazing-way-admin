@@ -229,15 +229,21 @@ test("lists a disabled Firebase Auth account as suspended even if its Firestore 
         users: [{ localId: "held-user", email: "held@example.test", disabled: true }]
       });
     }
-    if (url.includes("/documents/accountControlStates")) {
-      return Response.json({
-        documents: [{
-          name: "projects/blazing-way-test/databases/(default)/documents/accountControlStates/held-user",
-          fields: { status: { stringValue: "active" } }
-        }]
-      });
+    if (url.includes("/documents:batchGet")) {
+      const requested = JSON.parse(init.body).documents;
+      if (requested.some(name => name.endsWith("/accountControlStates/held-user"))) {
+        assert.deepEqual(requested, [
+          "projects/blazing-way-test/databases/(default)/documents/accountControlStates/held-user"
+        ]);
+        return Response.json([{
+          found: {
+            name: requested[0],
+            fields: { status: { stringValue: "active" } }
+          }
+        }]);
+      }
+      return Response.json([]);
     }
-    if (url.includes("/documents:batchGet")) return Response.json([]);
     throw new Error("Unexpected test fetch: " + url);
   };
   try {
