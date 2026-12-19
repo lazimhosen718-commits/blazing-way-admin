@@ -2704,100 +2704,17 @@ exports.reviewSecurityReviewRequest = onCall(async (request) => {
 
 
 // -----------------------------------------------------------------------------
-// CONSENT-BASED DEVICE LOCATION SHARING (Spark-compatible callable backend).
-// This is NOT a background GPS service: the Android client must separately
-// implement explicit opt-in, visible foreground notification, and revocation.
-// -----------------------------------------------------------------------------
-const LOCATION_SHARE_COLLECTION = "deviceLocationShares";
-const LOCATION_AUDIT_COLLECTION = "deviceLocationAudit";
-const LOCATION_MIN_UPDATE_MS = 10000;
-
-exports.setDeviceLocationSharingConsent = onCall(async (request) => {
-  const uid = await requireUser(request);
-  const enabled = request.data?.enabled;
-  const purpose = String(request.data?.purpose || "");
-  const consent = validateLocationConsent(enabled, purpose);
-  if (!consent.valid) {
-    throw new HttpsError("invalid-argument", "Location sharing consent or purpose is invalid.");
-  }
-  const ref = db.collection(LOCATION_SHARE_COLLECTION).doc(uid);
-  const auditRef = db.collection(LOCATION_AUDIT_COLLECTION).doc();
-  const now = FieldValue.serverTimestamp();
-  await db.runTransaction(async (tx) => {
-    const current = await tx.get(ref);
-    const prior = current.exists ? current.data() : {};
-    tx.set(ref, {
-      uid,
-      enabled,
-      purpose: enabled ? purpose : (prior.purpose || null),
-      consentVersion: enabled ? 1 : (prior.consentVersion || 1),
-      consentUpdatedAt: now,
-      updatedAt: now,
-      ...(enabled ? { consentGrantedAt: now } : { stoppedAt: now })
-    }, { merge: true });
-    tx.create(auditRef, {
-      actorUid: uid,
-      subjectUid: uid,
-      action: enabled ? "device_location_sharing_enabled" : "device_location_sharing_disabled",
-      purpose: enabled ? purpose : (prior.purpose || null),
-      createdAt: now
-    });
-  });
-  return { success: true, enabled };
+// Personal-device location sharing is disabled by the BLAZING-WAY privacy policy.
+// Android location permission is used only for the active service flow and never
+// grants Super Admin access to a person's device location.
+exports.setDeviceLocationSharingConsent = onCall(async () => {
+  throw new HttpsError("permission-denied", "Personal device location sharing is disabled.");
 });
 
-exports.publishDeviceLocation = onCall(async (request) => {
-  const uid = await requireUser(request);
-  const coordinateResult = validateCoordinates(request.data || {});
-  if (!coordinateResult.valid) throw new HttpsError("invalid-argument", "GPS coordinates or accuracy are invalid.");
-  const coordinates = { latitude: coordinateResult.location.latitude, longitude: coordinateResult.location.longitude };
-  const ref = db.collection(LOCATION_SHARE_COLLECTION).doc(uid);
-  const nowMs = Date.now();
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists || snap.data()?.enabled !== true) {
-      throw new HttpsError("failed-precondition", "Location sharing is not enabled by this user.");
-    }
-    const previousMs = snap.data()?.lastUpdateAt?.toMillis?.() || 0;
-    if (!canPublishLocation(previousMs, nowMs)) {
-      throw new HttpsError("resource-exhausted", "Location updates are arriving too quickly.");
-    }
-    tx.set(ref, {
-      ...coordinates,
-      accuracyMeters: Number.isFinite(Number(request.data?.accuracyMeters)) && Number(request.data.accuracyMeters) >= 0
-        ? Math.min(Number(request.data.accuracyMeters), 100000) : null,
-      lastUpdateAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp()
-    }, { merge: true });
-  });
-  return { success: true };
+exports.publishDeviceLocation = onCall(async () => {
+  throw new HttpsError("permission-denied", "Personal device location sharing is disabled.");
 });
 
-exports.getSuperAdminDeviceLocationShares = onCall(async (request) => {
-  requireSuperAdmin(request);
-  const limit = Math.max(1, Math.min(100, Number(request.data?.limit) || 50));
-  const snapshot = await db.collection(LOCATION_SHARE_COLLECTION)
-    .where("enabled", "==", true)
-    .limit(limit)
-    .get();
-  const items = snapshot.docs.map(doc => {
-    const d = doc.data();
-    return {
-      uid: d.uid,
-      enabled: d.enabled === true,
-      purpose: d.purpose || null,
-      latitude: Number.isFinite(d.latitude) ? d.latitude : null,
-      longitude: Number.isFinite(d.longitude) ? d.longitude : null,
-      accuracyMeters: Number.isFinite(d.accuracyMeters) ? d.accuracyMeters : null,
-      lastUpdateAt: d.lastUpdateAt?.toDate?.()?.toISOString?.() || null,
-      consentUpdatedAt: d.consentUpdatedAt?.toDate?.()?.toISOString?.() || null
-    };
-  });
-  await db.collection(LOCATION_AUDIT_COLLECTION).add({
-    actorUid: request.auth.uid,
-    action: "super_admin_viewed_device_location_shares",
-    resultCount: items.length,
-    createdAt: FieldValue.serverTimestamp()
-  });
-  return { success: true, items };
+exports.getSuperAdminDeviceLocationShares = onCall(async () => {
+  throw new HttpsError("permission-denied", "Personal device location viewing is disabled.");
 });
