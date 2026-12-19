@@ -19,6 +19,7 @@ const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-c
 const { resolveRoadDistanceKm } = require("./route-distance");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
 const { validateLocationConsent, validateCoordinates, canPublishLocation } = require("./device-location-sharing");
+const { sanitizeAdminAccount } = require("./super-admin-monitoring");
 
 initializeApp();
 const db = getFirestore();
