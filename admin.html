@@ -1049,6 +1049,7 @@ onAuthStateChanged(auth,async user=>{
    setCardVisible("login",false);
    setCardVisible("dashboard",true);
    applyAdminRoleVisibility();
+   if(currentIsSuperAdmin)refreshSuperAdminMonitoring();
 
    // Provider profiles and GPS presence use exact Country/Service/Area queries.
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
@@ -2675,19 +2676,7 @@ function loadFinanceRideData(){
  },e=>console.error("Finance completed rides:",e));
 }
 
-// SUPER ADMIN MONITORING CENTER
-function refreshSuperAdminMonitoring(){
- const now=new Date();
- const health=document.getElementById("monitorPlatformHealth");
- const status=document.getElementById("monitoringCenterStatus");
- if(!health||!status)return;
- health.textContent="Admin dashboard online • "+now.toLocaleString("bn-BD");
- const active=typeof currentIsSuperAdmin!=="undefined"&&currentIsSuperAdmin;
- document.getElementById("monitorSecurity").textContent=active?"Super Admin scope verified":"Super Admin scope required";
- document.getElementById("monitoringCenterStatus").textContent=active?"Monitoring Center active. Metrics remain subject to server-side authorization.":"Monitoring Center locked.";
-}
-document.getElementById("refreshMonitoringBtn")?.addEventListener("click",refreshSuperAdminMonitoring);
-refreshSuperAdminMonitoring();
+// Monitoring refresh is wired once above; keep live health explicitly unconnected until a trusted connector exists.
 
 // LOGOUT
 $("logoutBtn").onclick=()=>signOut(auth);
