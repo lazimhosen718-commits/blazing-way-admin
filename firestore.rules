@@ -62,8 +62,9 @@ service cloud.firestore {
     }
     function hasAdminProviderMarketScope(adminRole, providerRole) {
       let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
-      let account = get(adminPath).data;
+      let account = exists(adminPath) ? get(adminPath).data : {};
       return signedIn()
+        && !isSuperAdmin()
         && exists(adminPath)
         && account.status == 'active'
         && account.role == adminRole
@@ -87,8 +88,9 @@ service cloud.firestore {
     // distinct workflow and carries its own server-stamped deliveryServiceKey.
     function hasAdminFoodDeliveryMarketScope() {
       let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
-      let account = get(adminPath).data;
+      let account = exists(adminPath) ? get(adminPath).data : {};
       return signedIn()
+        && !isSuperAdmin()
         && exists(adminPath)
         && account.status == 'active'
         && account.role == 'food_rider'
@@ -109,8 +111,9 @@ service cloud.firestore {
 
     function hasAdminTicketMarketScope(ticket) {
       let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
-      let account = get(adminPath).data;
+      let account = exists(adminPath) ? get(adminPath).data : {};
       return signedIn()
+        && !isSuperAdmin()
         && exists(adminPath)
         && account.status == 'active'
         && account.role == 'support'
