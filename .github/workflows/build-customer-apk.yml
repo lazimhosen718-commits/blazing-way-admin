@@ -51,11 +51,17 @@ jobs:
         run: |
           gradle --no-daemon clean assembleCustomerDebug assembleRideRiderDebug assembleFoodRiderDebug assembleParcelRiderDebug assembleMerchantDebug
 
+      - name: Build Super Admin testing APK
+        working-directory: super-admin-android
+        run: gradle --no-daemon clean assembleDebug
+
       - name: Upload testing-only APKs
         uses: actions/upload-artifact@v4
         with:
           name: blazing-way-android-testing-apks
-          path: android-apk/app/build/outputs/apk/*/debug/*.apk
+          path: |
+            android-apk/app/build/outputs/apk/*/debug/*.apk
+            super-admin-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
 
