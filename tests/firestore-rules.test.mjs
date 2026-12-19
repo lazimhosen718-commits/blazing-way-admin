@@ -984,3 +984,36 @@ test("Emergency intake is private to its customer and Super Admin; riders cannot
   await assertSucceeds(getDoc(doc(superDb, "emergencyIntakeRequests", "private-intake")));
   await assertFails(updateDoc(doc(db, "emergencyIntakeRequests", "private-intake"), { status: "assigned" }));
 });
+
+
+test("device location shares and audit records are readable only by the fixed Super Admin and never client-writable", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const adminDb = context.firestore();
+    await setDoc(doc(adminDb, "deviceLocationShares", "location-owner"), {
+      enabled: true, purpose: "active_service_safety",
+      latitude: 23.75, longitude: 90.41
+    });
+    await setDoc(doc(adminDb, "deviceLocationAudit", "consent-audit"), {
+      actorUid: "location-owner", action: "consent_enabled"
+    });
+  });
+
+  const ownerDb = env.authenticatedContext("location-owner").firestore();
+  const ordinaryDb = env.authenticatedContext("ordinary-user").firestore();
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+
+  await assertFails(getDoc(doc(ownerDb, "deviceLocationShares", "location-owner")));
+  await assertFails(getDoc(doc(ordinaryDb, "deviceLocationAudit", "consent-audit")));
+  await assertSucceeds(getDoc(doc(superDb, "deviceLocationShares", "location-owner")));
+  await assertSucceeds(getDoc(doc(superDb, "deviceLocationAudit", "consent-audit")));
+
+  for (const db of [ownerDb, ordinaryDb, superDb]) {
+    await assertFails(setDoc(doc(db, "deviceLocationShares", "forged-share"), {
+      enabled: true, purpose: "active_service_safety",
+      latitude: 23.75, longitude: 90.41
+    }));
+    await assertFails(setDoc(doc(db, "deviceLocationAudit", "forged-audit"), {
+      actorUid: "forged", action: "read"
+    }));
+  }
+});
