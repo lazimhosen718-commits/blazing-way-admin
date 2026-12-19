@@ -428,6 +428,7 @@ import {
  onAuthStateChanged,
  signOut
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
+import {assertAccountActive} from "./account-control-client.js";
 
 import {
  getFirestore,
@@ -1121,6 +1122,7 @@ onAuthStateChanged(auth,async(user)=>{
 
  try{
 
+  await assertAccountActive(db,user);
   const profileRef=doc(db,"passengerProfiles",user.uid);
   const profileSnap=await getDoc(profileRef);
 
@@ -1158,6 +1160,7 @@ onAuthStateChanged(auth,async(user)=>{
  }catch(error){
 
   console.error(error);
+  if(error.code?.startsWith("account/")){await signOut(auth);window.location.replace("passenger-login.html");return;}
   nameBox.textContent="প্রোফাইল লোড করা যায়নি।";
   bookingMessage.textContent=
    "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।";
