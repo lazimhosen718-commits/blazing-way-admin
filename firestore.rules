@@ -187,7 +187,6 @@ service cloud.firestore {
 
     match /driverApplications/{driverId} {
       allow read: if signedIn() && request.auth.uid == driverId;
-        || (isRideAdmin() && resource.data.serviceKey is string && resource.data.serviceKey in ['bike_ride', 'car_ride'] && hasAdminProviderMarketScope('ride', 'driver'));
 
       // Profile creation is server-only: submitProviderApplication stamps trusted GPS market metadata.
       allow create: if false;
