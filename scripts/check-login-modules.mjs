@@ -32,6 +32,15 @@ if (!rideDashboard.includes("assertAccountActive") || !checkDriverBody.includes(
 }
 process.stdout.write("PASS Ride Rider dashboard account-status guard\\n");
 
+const merchantLogin = await readFile(new URL("../merchant-login.html", import.meta.url), "utf8");
+const merchantSignIn = merchantLogin.indexOf('signInWithEmailAndPassword(auth,$("email").value.trim(),$("pass").value)');
+const merchantProfileRead = merchantLogin.indexOf('getDoc(doc(db,"merchantProfiles",u.uid))', merchantSignIn);
+const merchantStatusGuard = merchantLogin.indexOf("await assertAccountActive(db,u)", merchantSignIn);
+if (merchantSignIn < 0 || merchantStatusGuard < merchantSignIn || merchantProfileRead < merchantStatusGuard) {
+  throw new Error("Merchant login must verify account status before reading the merchant profile");
+}
+process.stdout.write("PASS Merchant account-status guard precedes profile access\\n");
+
 for (const page of pages) {
   const html = await readFile(new URL("../" + page, import.meta.url), "utf8");
   const scripts = [...html.matchAll(/<script\s+type=["']module["'][^>]*>([\s\S]*?)<\/script>/gi)];
