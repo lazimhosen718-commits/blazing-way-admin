@@ -406,7 +406,8 @@ test("account removal records intent before and completion after Auth deletion",
       return Response.json({ name: "accountControlArchives/target-user" });
     }
     if (url.includes("/documents/accountControlAuditLogs")) {
-      operations.push("audit");
+      const action = JSON.parse(init.body).fields.action.stringValue;
+      operations.push("audit:" + action);
       return Response.json({ name: "accountControlAuditLogs/audit-1" });
     }
     if (url.includes("accounts:delete")) {
@@ -426,7 +427,13 @@ test("account removal records intent before and completion after Auth deletion",
       body: JSON.stringify({ action: "remove", uid: "target-user" })
     }), await serviceAccountEnv());
     assert.equal(response.status, 200);
-    assert.deepEqual(operations, ["revoke", "archive", "audit", "delete-auth", "audit"]);
+    assert.deepEqual(operations, [
+      "revoke",
+      "archive",
+      "audit:auth_account_removal_requested",
+      "delete-auth",
+      "audit:auth_account_removed_archived"
+    ]);
     assert.deepEqual(await response.json(), { success: true, archived: true });
   } finally {
     globalThis.fetch = previousFetch;
