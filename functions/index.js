@@ -19,7 +19,7 @@ const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-c
 const { resolveRoadDistanceKm } = require("./route-distance");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
 const { validateLocationConsent, validateCoordinates, canPublishLocation } = require("./device-location-sharing");
-const { sanitizeAdminAccount } = require("./super-admin-monitoring");
+const { sanitizeAdminAccount, sanitizeSecurityReviewTicket } = require("./super-admin-monitoring");
 
 initializeApp();
 const db = getFirestore();
@@ -2648,17 +2648,7 @@ exports.listPendingSecurityReviewQueue = onCall(async (request) => {
     .orderBy("createdAt", "desc")
     .limit(100)
     .get();
-  const tickets = snapshot.docs.map(doc => {
-    const data = doc.data() || {};
-    return {
-      ticketId: doc.id,
-      customerUid: String(data.customerUid || "").slice(0, 128),
-      status: "pending",
-      assignedSupportUid: String(data.assignedSupportUid || "").slice(0, 128),
-      reason: normalizeSupportMessage(data.reason || "").slice(0, 1000),
-      createdAt: data.createdAt?.toMillis?.() || null
-    };
-  });
+  const tickets = snapshot.docs.map(doc => sanitizeSecurityReviewTicket(doc.id, doc.data()));
   await db.collection("adminAuditLogs").add({
     actorUid, action: "list_pending_security_review_queue",
     resultCount: tickets.length, createdAt: FieldValue.serverTimestamp()
