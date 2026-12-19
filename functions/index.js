@@ -2639,6 +2639,33 @@ exports.setSecurityRestriction = onCall(async (request) => {
   return { success: true, targetUid, status: nextStatus };
 });
 
+// Super Admin reads pending appeals through a minimal, audited server projection.
+// The Firestore client rules intentionally do not grant global browser reads.
+exports.listPendingSecurityReviewQueue = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const snapshot = await db.collection("securityReviewTickets")
+    .where("status", "==", "pending")
+    .orderBy("createdAt", "desc")
+    .limit(100)
+    .get();
+  const tickets = snapshot.docs.map(doc => {
+    const data = doc.data() || {};
+    return {
+      ticketId: doc.id,
+      customerUid: String(data.customerUid || "").slice(0, 128),
+      status: "pending",
+      assignedSupportUid: String(data.assignedSupportUid || "").slice(0, 128),
+      reason: normalizeSupportMessage(data.reason || "").slice(0, 1000),
+      createdAt: data.createdAt?.toMillis?.() || null
+    };
+  });
+  await db.collection("adminAuditLogs").add({
+    actorUid, action: "list_pending_security_review_queue",
+    resultCount: tickets.length, createdAt: FieldValue.serverTimestamp()
+  });
+  return { tickets, count: tickets.length };
+});
+
 exports.assignSecurityReviewRequest = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const ticketId = String(request.data?.ticketId || "").trim();
