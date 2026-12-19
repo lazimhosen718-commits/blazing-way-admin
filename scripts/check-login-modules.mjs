@@ -22,7 +22,12 @@ const pages = [
 ];
 
 const rideDashboard = await readFile(new URL("../driver-dashboard.html", import.meta.url), "utf8");
-if (!rideDashboard.includes("assertAccountActive") || !/async function checkDriver\\(user\\)\\s*\\{[\\s\\S]*?await assertAccountActive\\(db,user\\)/.test(rideDashboard)) {
+const checkDriverStart = rideDashboard.indexOf("async function checkDriver(user)");
+const checkDriverEnd = rideDashboard.indexOf("function startPresenceGps()", checkDriverStart);
+const checkDriverBody = checkDriverStart >= 0 && checkDriverEnd > checkDriverStart
+  ? rideDashboard.slice(checkDriverStart, checkDriverEnd)
+  : "";
+if (!rideDashboard.includes("assertAccountActive") || !checkDriverBody.includes("await assertAccountActive(db,user)")) {
   throw new Error("Ride Rider dashboard must verify account status on every authenticated session");
 }
 process.stdout.write("PASS Ride Rider dashboard account-status guard\\n");
