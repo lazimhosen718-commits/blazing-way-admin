@@ -204,7 +204,7 @@ service cloud.firestore {
 
     match /driverPresence/{driverId} {
       allow read: if (signedIn() && request.auth.uid == driverId)
-        || (isRideAdmin() && hasAdminProviderMarketScope('ride', 'driver'));
+        || (isRideAdmin() && hasAdminProviderMarketScope('ride', ''));
 
       // Presence writes must pass updateDriverPresence so the server can
       // resolve GPS against the active Country Registry and stamp trusted market metadata.
