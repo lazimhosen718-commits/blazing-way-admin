@@ -2704,6 +2704,22 @@ exports.reviewSecurityReviewRequest = onCall(async (request) => {
 
 
 
+// Super Admin account listing exposes only operational identifiers and role/scope.
+// Login email, phone, private profile fields and device/location data are never returned.
+exports.listServiceAdminAccounts = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const snapshot = await db.collection("adminAccounts").get();
+  const accounts = snapshot.docs.map(doc => sanitizeAdminAccount(doc.id, doc.data()));
+  await db.collection("adminAuditLogs").add({
+    actorUid,
+    action: "list_service_admin_accounts",
+    targetCollection: "adminAccounts",
+    resultCount: accounts.length,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { accounts, count: accounts.length };
+});
+
 // -----------------------------------------------------------------------------
 // Personal-device location sharing is disabled by the BLAZING-WAY privacy policy.
 // Android location permission is used only for the active service flow and never
