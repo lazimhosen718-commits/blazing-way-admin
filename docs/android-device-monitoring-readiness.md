@@ -9,10 +9,13 @@ No native Ride Rider, Food Rider, or Parcel Rider Android project was found in t
 ## Current verified native behavior
 
 ### Customer wrapper
-- Requests foreground fine/coarse location when the trusted WebView origin asks for geolocation.
+- On app launch, requests Android foreground fine/coarse location permission so the customer can explicitly Allow or deny before selecting a service.
+- After permission is granted, checks whether GPS or network location is enabled; if both are off, opens Android Location Settings for the customer to switch Location on. Android does not permit the app to silently enable the device GPS toggle.
+- The trusted WebView origin is separately checked before WebView geolocation is granted.
 - Does not implement a background location foreground service.
 - Does not implement a persistent location-sharing notification.
-- Does not implement a consent ledger or a backend location-sharing upload.
+- Does not yet connect launch permission to the separate consent-based Super Admin location-sharing callable; normal app geolocation permission is not consent to share location with Super Admin.
+- Does not implement a background location foreground service or continuous monitoring upload.
 - Does not implement a native photo picker bridge.
 
 ### Super Admin wrapper
@@ -32,12 +35,13 @@ Do not add broad `READ_MEDIA_IMAGES` permissions. Gallery evidence should use An
 
 ## Required next engineering steps
 
-1. Define the Firebase collection/callable contract and emulator security tests for opt-in location shares, reads, audit records, and revocation.
-2. Add customer-app consent settings and a native Android foreground location service only after the backend contract is reviewed.
-3. Add a Photo Picker bridge with a strict trusted-origin check and selected-item-only upload.
-4. Add the Super Admin dashboard view, server authorization, stale-state display, and audit history.
-5. Add Android instrumentation tests and CI for supported API levels.
-6. Locate or create the separate Rider app native projects before including them in this feature.
+1. Run the new Customer Android debug-build workflow and verify the permission/settings flow on physical Android devices and supported API levels.
+2. Add a separate, clearly worded opt-in/revocation control for Super Admin location sharing; ordinary Android Location permission must never silently enable sharing.
+3. Connect that opt-in to the Firebase callable contract and complete Firebase Emulator / test-project authorization tests.
+4. Add a native Android foreground location service only for an explicitly active, disclosed sharing purpose, with a persistent notification and Stop action.
+5. Add a Photo Picker bridge with a strict trusted-origin check and selected-item-only upload.
+6. Add the Super Admin dashboard view, server authorization, stale-state display, and audit history.
+7. Locate or create the separate Rider app native projects before including them in this feature.
 
 ## Release status
 
