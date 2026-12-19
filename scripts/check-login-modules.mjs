@@ -21,6 +21,12 @@ const pages = [
   "admin.html"
 ];
 
+const rideDashboard = await readFile(new URL("../driver-dashboard.html", import.meta.url), "utf8");
+if (!rideDashboard.includes("assertAccountActive") || !/async function checkDriver\\(user\\)\\s*\\{[\\s\\S]*?await assertAccountActive\\(db,user\\)/.test(rideDashboard)) {
+  throw new Error("Ride Rider dashboard must verify account status on every authenticated session");
+}
+process.stdout.write("PASS Ride Rider dashboard account-status guard\\n");
+
 for (const page of pages) {
   const html = await readFile(new URL("../" + page, import.meta.url), "utf8");
   const scripts = [...html.matchAll(/<script\s+type=["']module["'][^>]*>([\s\S]*?)<\/script>/gi)];
