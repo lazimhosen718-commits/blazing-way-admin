@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { sanitizeAdminAccount } = require("./super-admin-monitoring");
+const { sanitizeAdminAccount, sanitizeSecurityReviewTicket } = require("./super-admin-monitoring");
 
 test("admin projection returns only UID, role, status and validated operational scope", () => {
   const result = sanitizeAdminAccount("admin-uid-1", {
@@ -44,5 +44,28 @@ test("unknown role and status fail closed", () => {
     role: "unknown",
     status: "unknown",
     accessScope: null
+  });
+});
+
+test("security appeal projection excludes unneeded private fields", () => {
+  const result = sanitizeSecurityReviewTicket("appeal-1", {
+    customerUid: "customer-uid",
+    status: "pending",
+    assignedSupportUid: "support-uid",
+    reason: "Please review my restricted account.",
+    createdAt: { toMillis: () => 123456 },
+    email: "private@example.com",
+    phone: "+8801000000000",
+    photoURL: "https://example.invalid/private.jpg",
+    location: { lat: 23.7, lng: 90.4 },
+    privateNotes: "not for dashboard"
+  });
+  assert.deepEqual(result, {
+    ticketId: "appeal-1",
+    customerUid: "customer-uid",
+    status: "pending",
+    assignedSupportUid: "support-uid",
+    reason: "Please review my restricted account.",
+    createdAt: 123456
   });
 });
