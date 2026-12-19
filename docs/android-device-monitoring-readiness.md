@@ -46,3 +46,9 @@ Do not add broad `READ_MEDIA_IMAGES` permissions. Gallery evidence should use An
 ## Release status
 
 Not implemented end-to-end. No continuous GPS or Gallery access is active. Keep the PR Draft and do not merge/deploy until the full test matrix passes. This work must remain free-tier compatible; do not introduce a paid Firebase dependency.
+
+
+## Privacy decision override (2026-12-19)
+
+Personal-device GPS sharing to Super Admin is disabled by policy. Android foreground location permission remains only for the user's active service flow. It must not publish coordinates to a Super Admin dashboard. Gmail/email, private profile fields, personal Gallery contents, private messages, and personal GPS must not be exposed to Super Admin or other users. The server callable exports for personal-device location consent, publishing, and Super Admin viewing now reject requests. No background location service or gallery bridge may be added under this policy.
+
