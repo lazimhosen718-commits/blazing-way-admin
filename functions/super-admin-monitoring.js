@@ -35,4 +35,17 @@ function sanitizeAdminAccount(uid, data = {}) {
   };
 }
 
-module.exports = { sanitizeAdminAccount };
+
+function sanitizeSecurityReviewTicket(ticketId, data = {}) {
+  const source = data && typeof data === "object" ? data : {};
+  return {
+    ticketId: String(ticketId || "").slice(0, 128),
+    customerUid: String(source.customerUid || "").slice(0, 128),
+    status: source.status === "pending" ? "pending" : "unknown",
+    assignedSupportUid: String(source.assignedSupportUid || "").slice(0, 128),
+    reason: typeof source.reason === "string" ? source.reason.trim().slice(0, 1000) : "",
+    createdAt: Number.isFinite(source.createdAt?.toMillis?.()) ? source.createdAt.toMillis() : null
+  };
+}
+
+module.exports = { sanitizeAdminAccount, sanitizeSecurityReviewTicket };
