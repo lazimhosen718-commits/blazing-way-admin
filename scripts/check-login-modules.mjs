@@ -18,6 +18,9 @@ const pages = [
   "food-rider-login.html",
   "parcel-rider.html",
   "merchant-login.html",
+  "food-rider-dashboard.html",
+  "merchant-dashboard.html",
+  "passenger-dashboard.html",
   "admin.html"
 ];
 
@@ -40,6 +43,25 @@ if (merchantSignIn < 0 || merchantStatusGuard < merchantSignIn || merchantProfil
   throw new Error("Merchant login must verify account status before reading the merchant profile");
 }
 process.stdout.write("PASS Merchant account-status guard precedes profile access\\n");
+
+const dashboardGuards = [
+  ["food-rider-dashboard.html", 'await assertAccountActive(db,u)', 'getDoc(doc(db,"foodRiderProfiles",uid))'],
+  ["merchant-dashboard.html", 'await assertAccountActive(db,u)', 'getDoc(doc(db,"merchantProfiles",uid))'],
+  ["passenger-dashboard.html", 'await assertAccountActive(db,user)', 'doc(db,"passengerProfiles",user.uid)']
+];
+for (const [page, guard, profileRead] of dashboardGuards) {
+  const html = await readFile(new URL("../" + page, import.meta.url), "utf8");
+  const authHandler = html.indexOf("onAuthStateChanged(auth");
+  const guardAt = html.indexOf(guard, authHandler);
+  const profileAt = html.indexOf(profileRead, authHandler);
+  if (authHandler < 0 || guardAt < authHandler || profileAt < guardAt) {
+    throw new Error(page + " must enforce account status before loading its authenticated profile");
+  }
+  if (!html.includes('code?.startsWith("account/")')) {
+    throw new Error(page + " must sign out and block the session when account status is unavailable or inactive");
+  }
+  process.stdout.write("PASS " + page + " active-session account guard\\n");
+}
 
 for (const page of pages) {
   const html = await readFile(new URL("../" + page, import.meta.url), "utf8");
