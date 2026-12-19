@@ -1,0 +1,36 @@
+# BLAZING-WAY Global Account Control Worker
+
+This Worker is an external privileged API for Firebase Spark projects. It does not use Firebase Cloud Functions and does not change the Firebase billing plan.
+
+## Current API
+
+All requests are POST JSON from the exact configured dashboard origin. Except for the non-sensitive `health` check, requests require `Authorization: Bearer <Firebase ID token>`.
+
+- `{"action":"health"}`: unauthenticated deployment smoke check; reports only whether the project ID, dashboard origin, Firebase Web API key, and service-account secret are present (boolean flags only). It never returns secret values and does not validate secret correctness, IAM permissions, or Firebase connectivity.\n- `{"action":"recordLogin","appKey":"customer"}`: any authenticated account may append a successful sign-in event for its own verified UID. Allowed app keys: `customer`, `ride_rider`, `food_rider`, `parcel_rider`, `food_customer`, `merchant`, and `admin`. The endpoint ignores any client-supplied UID and writes a server-timestamped event under `loginEvents/{verifiedUid}/loginHistory`.
+- `{"action":"loginHistory","limit":250}`: Super Admin-only collection-group query returning the newest login events with a stable timestamp/document cursor and a `nextPageToken`. Firestore client rules deny direct access; reads go through the Worker.
+- `{"action":"list","limit":100,"pageToken":""}`: paginated Firebase Auth users (maximum 100 per request so role projection stays within Firestore batchGet limits). Returns UID, email, phone, roles projected from the allowlisted Firestore profile collections (falling back to custom claims), disabled state, creation time, last login time and email verification state.
+- `{"action":"sendPasswordReset","uid":"...","email":"user@example.com"}`: Super Admin-only Firebase password-reset email request, recorded in the account-control audit log.
+- `{"action":"setStatus","uid":"...","status":"hold"}`: disables sign-in for `hold` and `suspended`; `active` re-enables sign-in. The fixed Super Admin UID cannot be changed.
+- `{"action":"remove","uid":"..."}`: writes an archive and audit entry, then deletes only the Firebase Auth identity. It does not cascade-delete Firestore order, payment, SOS, wallet or support records.
+
+The endpoint accepts requests only from `ADMIN_ORIGIN` when configured and independently verifies the Firebase ID token against Firebase Auth. The caller must match the fixed Super Admin UID in source. The Worker service account key is never stored in Git.
+
+## Cloudflare Worker configuration
+
+1. Create a Cloudflare Worker named `blazing-way-global-account-control`.
+2. Set `FIREBASE_PROJECT_ID=blazing-way` and `ADMIN_ORIGIN` to the exact HTTPS origin hosting the Super Admin dashboard.
+3. Set `FIREBASE_WEB_API_KEY` as a Worker secret/variable from the existing Firebase web app configuration.
+4. Add the Firebase service account JSON as secret `FIREBASE_SERVICE_ACCOUNT_JSON`. The service account must have only the minimum required Firebase Authentication user-management and Firestore document permissions. Never commit or paste the private key into chat.
+5. Deploy with Wrangler from this directory after installing Wrangler and authenticating the Cloudflare account.
+6. Run `npm install` and `npm test` in this directory; the test command runs the Worker security suite locally.
+7. Deploy with `npx wrangler deploy --config wrangler.toml` after authenticating Wrangler to the Cloudflare account.
+8. Verify the Worker URL, CORS origin, Super Admin-only denial, user listing, hold/restore, archive-before-delete, and audit log in a test Firebase project before connecting production UI.
+
+## Important limitations / follow-up
+
+- `lastLoginAt` is Firebase's latest sign-in timestamp, not a full historical login-event feed. The trusted collector and Super Admin viewer are implemented. Customer, Passenger, Ride Rider, Food Rider, Food Customer, Parcel Rider, Merchant and Admin login pages call the collector after profile/approval checks. The helper reads the Worker URL saved by Super Admin in the same browser origin; until that URL is saved and the Worker is deployed, events are not transmitted.
+- Role display is projected from the known `adminAccounts`, `passengerProfiles`, `driverApplications`, `foodRiderProfiles`, `parcelRiderProfiles`, `merchantProfiles`, and `foodCustomerProfiles` documents. Unknown profile role values are ignored, and legacy custom-claim role labels are allowlisted before display (unknown values become `unassigned`). Verify these profile collections and the service account's Firestore read permissions in a test project before production use.
+- Hold and suspended both disable Firebase Auth sign-in and write `accountControlStates` first so Firestore Rules revoke already-issued sessions. Restore enables Auth before setting the Firestore state to active, so a failed state write remains fail-closed.
+- Phone OTP password recovery is intentionally not enabled: Firebase Phone Auth SMS requires a linked Cloud Billing account and is not available on Spark. Keep email password reset for the $0 requirement.
+- No production deployment is performed by this repository change. Do not use until secrets, IAM permissions, tests and the Admin UI integration are completed.
+- Do not delete Firestore business records when deleting an Auth identity. Retention, legal deletion requests and backup policy must be handled separately.

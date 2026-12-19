@@ -189,6 +189,7 @@ import {
  onSnapshot,
  deleteField
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+import {recordLoginEvent,assertAccountActive} from "./account-control-client.js";
 
 
 const COMMISSION_RATE=0.01;
@@ -493,6 +494,8 @@ async function checkDriver(user){
 
  try{
 
+  await assertAccountActive(db,user);
+
   const applicationRef=doc(
    db,"driverApplications",user.uid
   );
@@ -572,9 +575,11 @@ async function checkDriver(user){
 
   loadAssignedRides(user);
   loadPaymentHistory(user);
+  return true;
 
  }catch(error){
 
+  if(error.code?.startsWith("account/"))await signOut(auth);
   console.error(error);
 
   currentDriver=null;
@@ -583,6 +588,7 @@ async function checkDriver(user){
   showMessage(
    "আবেদনের অবস্থা যাচাই করা যায়নি। Error: "+error.code
   );
+  return false;
 
  }
 
@@ -882,7 +888,9 @@ form.addEventListener("submit",async event=>{
   const email=document.getElementById("email").value.trim();
   const password=document.getElementById("password").value;
 
-  await signInWithEmailAndPassword(auth,email,password);
+  const credential=await signInWithEmailAndPassword(auth,email,password);
+  const approved=await checkDriver(credential.user);
+  if(approved)await recordLoginEvent(credential.user,"ride_rider");
 
  }catch(error){
 

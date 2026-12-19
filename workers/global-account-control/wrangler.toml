@@ -1,0 +1,8 @@
+name = "blazing-way-global-account-control"
+main = "src/index.js"
+compatibility_date = "2026-12-15"
+
+[vars]
+FIREBASE_PROJECT_ID = "blazing-way"
+# Exact origin of the Super Admin dashboard (admin.html is hosted below this origin).
+ADMIN_ORIGIN = "https://lazimhosen718-commits.github.io"
