@@ -4,6 +4,37 @@ import worker from "../src/index.js";
 
 const env = { ADMIN_ORIGIN: "https://admin.example.com" };
 
+test("rejects non-JSON request content types", async () => {
+  const response = await worker.fetch(new Request("https://worker.example.com", {
+    method: "POST",
+    headers: { origin: env.ADMIN_ORIGIN, "content-type": "text/plain" },
+    body: '{"action":"health"}'
+  }), env);
+  assert.equal(response.status, 415);
+  assert.match((await response.json()).error, /Content-Type/);
+});
+
+test("rejects malformed JSON and non-object JSON bodies", async () => {
+  for (const body of ["{broken", "null", "[]"]) {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: { origin: env.ADMIN_ORIGIN, "content-type": "application/json" },
+      body
+    }), env);
+    assert.equal(response.status, 400);
+  }
+});
+
+test("rejects request bodies larger than 16 KiB before processing actions", async () => {
+  const response = await worker.fetch(new Request("https://worker.example.com", {
+    method: "POST",
+    headers: { origin: env.ADMIN_ORIGIN, "content-type": "application/json" },
+    body: JSON.stringify({ action: "health", padding: "x".repeat(17 * 1024) })
+  }), env);
+  assert.equal(response.status, 413);
+  assert.match((await response.json()).error, /too large/i);
+});
+
 test("projects only allowlisted roles from known account profile collections", async () => {
   const { resolveAccountRoles, normalizeLegacyRole } = await import("../src/role-projection.js");
   assert.equal(normalizeLegacyRole("support_admin"), "support_admin");
