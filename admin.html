@@ -953,7 +953,7 @@ function loadSecurityReviewQueue(){
      const option=document.createElement("option");option.value=admin.uid;option.textContent=(admin.name||admin.email||admin.uid)+" — "+admin.uid;select.append(option);
     });
     const assign=document.createElement("button");assign.className="assignBtn";assign.textContent="Assign করুন";
-    assign.onclick=async()=>{if(!select.value){alert("সক্রিয় Support প্রতিনিধি নির্বাচন করুন।");return;}assign.disabled=true;try{await httpsCallable(functions,"assignSecurityReviewRequest")({ticketId,supportUid:select.value});}catch(e){alert("Assign হয়নি: "+(e.message||e.code));}finally{assign.disabled=false;}};
+    assign.onclick=async()=>{if(!select.value){alert("সক্রিয় Support প্রতিনিধি নির্বাচন করুন।");return;}assign.disabled=true;try{await httpsCallable(functions,"assignSecurityReviewRequest")({ticketId,supportUid:select.value});alert("Appeal Assign হয়েছে।");loadSecurityReviewQueue();}catch(e){alert("Assign হয়নি: "+(e.message||e.code));}finally{assign.disabled=false;}};
     row.append(select,assign);
    }
    if(currentIsSuperAdmin||(ticket.assignedSupportUid===auth.currentUser?.uid)){
@@ -961,7 +961,7 @@ function loadSecurityReviewQueue(){
     const actions=document.createElement("div");
     [["restore","অ্যাকাউন্ট চালু করুন"],["monitor","Monitoring-এ রাখুন"],["keep_restricted","Restriction বহাল রাখুন"]].forEach(([decision,label])=>{
      const button=document.createElement("button");button.textContent=label;button.className=decision==="keep_restricted"?"rejectBtn":"approveBtn";
-     button.onclick=async()=>{if(note.value.trim().length<2){alert("Review নোট লিখুন।");return;}button.disabled=true;try{await httpsCallable(functions,"reviewSecurityReviewRequest")({ticketId,decision,note:note.value.trim()});alert("Security Review সংরক্ষিত হয়েছে।");}catch(e){alert("Review হয়নি: "+(e.message||e.code));}finally{button.disabled=false;}};
+     button.onclick=async()=>{if(note.value.trim().length<2){alert("Review নোট লিখুন।");return;}button.disabled=true;try{await httpsCallable(functions,"reviewSecurityReviewRequest")({ticketId,decision,note:note.value.trim()});alert("Security Review সংরক্ষিত হয়েছে।");loadSecurityReviewQueue();}catch(e){alert("Review হয়নি: "+(e.message||e.code));}finally{button.disabled=false;}};
      actions.append(button);
     });
     row.append(note,actions);
@@ -976,7 +976,7 @@ function loadSecurityReviewQueue(){
    activeSecuritySupportAdmins=accounts.filter(admin=>admin.role==="support"&&admin.status==="active");
    if(latestSecurityReviewDocs.length)render(latestSecurityReviewDocs);
   }).catch(err=>{console.warn("Support roster unavailable",err.code||err.message);});
-  stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Appeal Queue পড়া যায়নি: "+(err.code||err.message);});
+  httpsCallable(functions,"listPendingSecurityReviewQueue")({}).then(response=>{const tickets=Array.isArray(response.data?.tickets)?response.data.tickets:[];render(tickets.map(ticket=>({id:ticket.ticketId,data:()=>ticket})));}).catch(err=>{box.textContent="Appeal Queue পড়া যায়নি: "+(err.code||err.message);});
  }else{
   stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("assignedSupportUid","==",auth.currentUser.uid),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Assigned Appeal পড়া যায়নি: "+(err.code||err.message);});
  }
