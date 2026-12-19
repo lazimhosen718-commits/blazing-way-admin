@@ -157,26 +157,30 @@ async function findAuthUserByUid(projectId, token, uid) {
   return null;
 }
 
-async function listAccountControlStates(env, token) {
+async function listAccountControlStates(env, token, users) {
   const states = new Map();
-  let pageToken = "";
-  do {
-    const query = new URLSearchParams({ pageSize: "1000" });
-    if (pageToken) query.set("pageToken", pageToken);
-    const url = FIRESTORE_BASE + "/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
-      + "/databases/(default)/documents/accountControlStates?" + query.toString();
-    const response = await fetch(url, { headers: { authorization: "Bearer " + token } });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      if (response.status === 404) return states;
-      throw new Error(data.error?.message || "Account status list failed");
-    }
-    for (const document of data.documents || []) {
-      const uid = document.name.split("/").pop();
-      states.set(uid, document.fields?.status?.stringValue || "");
-    }
-    pageToken = data.nextPageToken || "";
-  } while (pageToken);
+  if (!users.length) return states;
+  const project = encodeURIComponent(env.FIREBASE_PROJECT_ID);
+  const documents = users.map(user =>
+    "projects/" + env.FIREBASE_PROJECT_ID
+      + "/databases/(default)/documents/accountControlStates/" + encodeURIComponent(user.localId)
+  );
+  const response = await fetch(FIRESTORE_BASE + "/projects/" + project
+    + "/databases/(default)/documents:batchGet", {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify({ documents })
+  });
+  const data = await response.json().catch(() => []);
+  if (!response.ok || !Array.isArray(data)) {
+    throw new Error("Account status lookup failed");
+  }
+  for (const item of data) {
+    const document = item.found;
+    if (!document?.name) continue;
+    const uid = document.name.split("/").pop();
+    states.set(uid, document.fields?.status?.stringValue || "");
+  }
   return states;
 }
 
@@ -422,7 +426,7 @@ async function handle(request, env) {
       if (pageToken) query.set("nextPageToken", pageToken);
       const result = await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
         + "/accounts:batchGet?" + query.toString(), token);
-      const statuses = await listAccountControlStates(env, token);
+      const statuses = await listAccountControlStates(env, token, result.users || []);
       const profileRoles = await getAccountProfileRoles(env, token, result.users || []);
       return json({
         users: (result.users || []).map(user => ({
