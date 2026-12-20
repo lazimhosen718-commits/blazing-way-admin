@@ -3,6 +3,10 @@
 const ADMIN_ROLES = new Set(["ride", "food", "food_rider", "parcel", "support", "system"]);
 const ADMIN_STATUSES = new Set(["active", "disabled", "held", "suspended"]);
 
+function isAdminAccountStatus(value) {
+  return ADMIN_STATUSES.has(value);
+}
+
 function cleanStringList(value, maxItems = 100) {
   if (!Array.isArray(value)) return [];
   return value.filter(item => typeof item === "string" && item.length > 0 && item.length <= 80)
@@ -48,4 +52,4 @@ function sanitizeSecurityReviewTicket(ticketId, data = {}) {
   };
 }
 
-module.exports = { sanitizeAdminAccount, sanitizeSecurityReviewTicket };
+module.exports = { sanitizeAdminAccount, sanitizeSecurityReviewTicket, isAdminAccountStatus };
