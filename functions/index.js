@@ -19,7 +19,7 @@ const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-c
 const { resolveRoadDistanceKm } = require("./route-distance");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
 const { validateLocationConsent, validateCoordinates, canPublishLocation } = require("./device-location-sharing");
-const { sanitizeAdminAccount, sanitizeSecurityReviewTicket } = require("./super-admin-monitoring");
+const { sanitizeAdminAccount, sanitizeSecurityReviewTicket, isAdminAccountStatus } = require("./super-admin-monitoring");
 
 initializeApp();
 const db = getFirestore();
@@ -2363,6 +2363,40 @@ exports.setServiceAdminAccessScope = onCall(async (request) => {
     normalizeAdminAccessScope,
     validateAdminScopeAgainstRegistry
   });
+});
+
+exports.setServiceAdminStatus = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const uid = String(request.data?.uid || "").trim();
+  const status = String(request.data?.status || "").trim();
+  if (!uid || uid === actorUid) throw new HttpsError("invalid-argument", "নিজের ID বা ফাঁকা UID পরিবর্তন করা যাবে না।");
+  if (!isAdminAccountStatus(status)) throw new HttpsError("invalid-argument", "Admin status সঠিক নয়।");
+  const adminRef = db.collection("adminAccounts").doc(uid);
+  const adminSnap = await adminRef.get();
+  if (!adminSnap.exists || !ADMIN_ROLES.includes(adminSnap.data()?.role)) {
+    throw new HttpsError("not-found", "এই UID-এর Service Admin account পাওয়া যায়নি।");
+  }
+  const user = await getAuth().getUser(uid);
+  if (user.customClaims?.admin === true || isSuperAdminUid(uid)) {
+    throw new HttpsError("failed-precondition", "Super Admin ID-এর status পরিবর্তন করা যাবে না।");
+  }
+  const role = adminSnap.data().role;
+  const active = status === "active";
+  await getAuth().updateUser(uid, { disabled: !active });
+  await getAuth().setCustomUserClaims(uid, {
+    ...(user.customClaims || {}),
+    admin: active,
+    superAdmin: false,
+    adminRoles: active ? [role] : []
+  });
+  await adminRef.set({
+    status, updatedBy: actorUid, updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+  await db.collection("adminAuditLogs").add({
+    actorUid, targetUid: uid, action: "admin_status_changed",
+    status, createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, uid, status };
 });
 
 exports.disableServiceAdmin = onCall(async (request) => {
