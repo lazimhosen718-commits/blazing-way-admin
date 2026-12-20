@@ -950,7 +950,7 @@ function loadSecurityReviewQueue(){
     select.setAttribute("aria-label","Support প্রতিনিধি নির্বাচন");
     const empty=document.createElement("option");empty.value="";empty.textContent="Support প্রতিনিধি নির্বাচন";select.append(empty);
     activeSecuritySupportAdmins.forEach(admin=>{
-     const option=document.createElement("option");option.value=admin.uid;option.textContent=(admin.name||admin.email||admin.uid)+" — "+admin.uid;select.append(option);
+     const option=document.createElement("option");option.value=admin.uid;option.textContent=(admin.name||admin.uid)+" — "+admin.uid;select.append(option);
     });
     const assign=document.createElement("button");assign.className="assignBtn";assign.textContent="Assign করুন";
     assign.onclick=async()=>{if(!select.value){alert("সক্রিয় Support প্রতিনিধি নির্বাচন করুন।");return;}assign.disabled=true;try{await httpsCallable(functions,"assignSecurityReviewRequest")({ticketId,supportUid:select.value});alert("Appeal Assign হয়েছে।");loadSecurityReviewQueue();}catch(e){alert("Assign হয়নি: "+(e.message||e.code));}finally{assign.disabled=false;}};
