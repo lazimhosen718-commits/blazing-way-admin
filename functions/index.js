@@ -2288,7 +2288,7 @@ exports.createServiceAdmin = onCall(async (request) => {
       adminRoles: [role]
     });
     await db.collection("adminAccounts").doc(user.uid).set({
-      uid: user.uid, email, displayName, role, status: "active",
+      uid: user.uid, displayName, role, status: "active",
       createdBy: actorUid, createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     });
@@ -2296,7 +2296,7 @@ exports.createServiceAdmin = onCall(async (request) => {
       actorUid, targetUid: user.uid, action: "admin_created", role,
       createdAt: FieldValue.serverTimestamp()
     });
-    return { success: true, uid: user.uid, email, role };
+    return { success: true, uid: user.uid, role };
   } catch (error) {
     if (user?.uid) {
       await getAuth().deleteUser(user.uid).catch(() => {});
@@ -2330,7 +2330,7 @@ exports.changeServiceAdminRole = onCall(async (request) => {
     ...(user.customClaims || {}), admin: false, superAdmin: false, adminRoles: [role]
   });
   await adminRef.set({
-    uid, email: user.email || "", displayName: user.displayName || "",
+    uid, email: FieldValue.delete(), displayName: user.displayName || "",
     role, status: user.disabled ? "disabled" : "active",
     accessScope: FieldValue.delete(),
     scopeUpdatedBy: FieldValue.delete(),
