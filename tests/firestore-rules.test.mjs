@@ -636,6 +636,31 @@ test("Provider profile creation and review are server-only, even for Super Admin
   }
 });
 
+test("Customer profiles are created without Firebase login email", async () => {
+  const passengerDb = env.authenticatedContext("privacy-passenger", {
+    email: "login-only@example.com"
+  }).firestore();
+  const foodDb = env.authenticatedContext("privacy-food-customer", {
+    email: "login-only@example.com"
+  }).firestore();
+  const passengerProfile = {
+    uid: "privacy-passenger", fullName: "Privacy Passenger",
+    phone: "01712345678", role: "passenger", createdAt: serverTimestamp()
+  };
+  const foodProfile = {
+    uid: "privacy-food-customer", fullName: "Privacy Food Customer",
+    phone: "01712345678", role: "food_customer", createdAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(doc(passengerDb, "passengerProfiles", "privacy-passenger"), passengerProfile));
+  await assertSucceeds(setDoc(doc(foodDb, "foodCustomerProfiles", "privacy-food-customer"), foodProfile));
+
+  await assertFails(setDoc(doc(passengerDb, "passengerProfiles", "email-must-not-be-stored"), {
+    uid: "email-must-not-be-stored", fullName: "Email Must Not Be Stored",
+    email: "login-only@example.com", phone: "01712345678",
+    role: "passenger", createdAt: serverTimestamp()
+  }));
+});
+
 test("Service Admins can read only market-tagged transaction entries for their service", async () => {
   await assertSucceeds(getDoc(doc(dbByRole.ride, "walletTransactions", "ride-settlement-1")));
   await assertFails(getDoc(doc(dbByRole.food, "walletTransactions", "ride-settlement-1")));
