@@ -9,7 +9,7 @@ on:
       - '.github/workflows/build-customer-apk.yml'
   pull_request:
     branches:
-      - platform/v3-clean-foundation
+      - main
     paths:
       - 'android-apk/**'
       - 'super-admin-android/**'
