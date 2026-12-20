@@ -1387,9 +1387,6 @@ function loadApplications(){
    const name=document.createElement("h3");
    name.textContent=d.fullName||"নাম নেই";
 
-   const email=document.createElement("p");
-   email.textContent="Gmail: "+(d.email||"নেই");
-
    const phone=document.createElement("p");
    phone.textContent="মোবাইল: "+(d.phone||"নেই");
 
@@ -1402,7 +1399,7 @@ function loadApplications(){
    status.textContent="আবেদনের অবস্থা: "+(d.status||"অজানা");
    status.className=d.status||"";
 
-   card.append(name,email,phone,vehicle,status);
+   card.append(name,phone,vehicle,status);
 
    if(d.status==="pending"){
 
@@ -2554,7 +2551,7 @@ function renderFoodProfiles(docs,areaId,collectionName,kind){
   const title=kind==="merchant"?(d.businessName||"Merchant"):(d.fullName||"Food Rider");
   const card=foodCard(title,[
    ["UID",item.id],["Owner/নাম",d.ownerName||d.fullName||"—"],
-   ["Email",d.email||"—"],["মোবাইল",d.phone||"—"],["অবস্থা",d.status||"approved"],
+   ["মোবাইল",d.phone||"—"],["অবস্থা",d.status||"approved"],
    ["আবেদনের সময়",d.createdAt?.toDate?d.createdAt.toDate().toLocaleString("bn-BD"):"—"]
   ]);
   if(d.status!=="approved"){
@@ -2578,7 +2575,7 @@ function renderFoodCustomers(){
  latestFoodCustomerDocs.forEach(item=>{
   const d=item.data();
   area.appendChild(foodCard(d.fullName||"Food Customer",[
-   ["Customer UID",item.id],["Email",d.email||"—"],["মোবাইল",d.phone||"—"],
+   ["Customer UID",item.id],["মোবাইল",d.phone||"—"],
    ["Registration",d.createdAt?.toDate?d.createdAt.toDate().toLocaleString("bn-BD"):"—"]
   ]));
  });
