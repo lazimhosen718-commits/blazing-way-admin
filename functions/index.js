@@ -2329,7 +2329,7 @@ exports.changeServiceAdminRole = onCall(async (request) => {
     ...(user.customClaims || {}), admin: false, superAdmin: false, adminRoles: [role]
   });
   await adminRef.set({
-    uid, email: FieldValue.delete(), displayName: user.displayName || "",
+    uid, displayName: user.displayName || "",
     role, status: user.disabled ? "disabled" : "active",
     accessScope: FieldValue.delete(),
     scopeUpdatedBy: FieldValue.delete(),
