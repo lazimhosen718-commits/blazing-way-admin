@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { sanitizeAdminAccount, sanitizeSecurityReviewTicket } = require("./super-admin-monitoring");
+const { sanitizeAdminAccount, sanitizeSecurityReviewTicket, isAdminAccountStatus } = require("./super-admin-monitoring");
 
 test("admin projection returns only UID, role, status and validated operational scope", () => {
   const result = sanitizeAdminAccount("admin-uid-1", {
@@ -68,4 +68,13 @@ test("security appeal projection excludes unneeded private fields", () => {
     reason: "Please review my restricted account.",
     createdAt: 123456
   });
+});
+
+test("admin account status accepts only active, held, suspended and disabled", () => {
+  for (const status of ["active", "held", "suspended", "disabled"]) {
+    assert.equal(isAdminAccountStatus(status), true);
+  }
+  for (const status of ["pending", "deleted", "enabled", "", null, 1]) {
+    assert.equal(isAdminAccountStatus(status), false);
+  }
 });
