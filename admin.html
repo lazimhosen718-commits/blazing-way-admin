@@ -833,7 +833,25 @@ async function loadAdminAccounts(){
     };
     card.appendChild(scopeButton);
    }
-   if(d.status!=="disabled"){
+   if(currentIsSuperAdmin){
+    const statusSelect=document.createElement("select");
+    ["active","held","suspended","disabled"].forEach(status=>{
+     const option=document.createElement("option");option.value=status;option.textContent=status;option.selected=status===(d.status||"unknown");statusSelect.appendChild(option);
+    });
+    const statusButton=document.createElement("button");statusButton.textContent="Account Status সংরক্ষণ";statusButton.className="rejectBtn";
+    statusButton.onclick=async()=>{
+     if(!confirm("এই Admin account-এর status "+statusSelect.value+" করবেন? Non-active status হলে login বন্ধ হবে।"))return;
+     statusButton.disabled=true;
+     try{
+      await httpsCallable(functions,"setServiceAdminStatus")({uid:d.uid,status:statusSelect.value});
+      alert("Admin account status আপডেট হয়েছে।");
+      await loadAdminAccounts();
+     }catch(e){alert("Status পরিবর্তন হয়নি: "+(e.message||e.code));}
+     finally{statusButton.disabled=false;}
+    };
+    card.append(statusSelect,statusButton);
+   }
+   if(d.status==="active"){
     const roleSelect=document.createElement("select");
     ["ride","food","food_rider","parcel","support","system"].forEach(role=>{
      const option=document.createElement("option");option.value=role;option.textContent=role;option.selected=role===d.role;roleSelect.appendChild(option);
