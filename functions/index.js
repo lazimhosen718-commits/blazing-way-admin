@@ -436,7 +436,6 @@ exports.submitProviderApplication = onCall(async (request) => {
   const lng = Number(input.lng);
   const accuracy = Number(input.accuracy);
   const phone = String(input.phone || "").trim();
-  const email = String(request.auth.token.email || "").trim().toLowerCase();
   const collectionByType = {
     driver: "driverApplications",
     food_rider: "foodRiderProfiles",
@@ -444,7 +443,7 @@ exports.submitProviderApplication = onCall(async (request) => {
     parcel_rider: "parcelRiderProfiles"
   };
   const collectionName = collectionByType[providerType];
-  if (!collectionName || !email ||
+  if (!collectionName ||
       !Number.isFinite(lat) || lat < -90 || lat > 90 ||
       !Number.isFinite(lng) || lng < -180 || lng > 180 ||
       !Number.isFinite(accuracy) || accuracy < 0 ||
@@ -484,7 +483,7 @@ exports.submitProviderApplication = onCall(async (request) => {
     const profile = {
       uid,
       ...(providerType === "merchant" ? { businessName, ownerName } : { fullName }),
-      email, phone,
+      phone,
       role: providerType === "driver" ? "driver" : providerType,
       status: "pending",
       ...(providerType === "driver" ? { vehicleType, submittedAt: FieldValue.serverTimestamp() } : { createdAt: FieldValue.serverTimestamp() }),
