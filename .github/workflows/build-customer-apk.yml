@@ -7,6 +7,13 @@ on:
     paths:
       - 'android-apk/**'
       - '.github/workflows/build-customer-apk.yml'
+  pull_request:
+    branches:
+      - platform/v3-clean-foundation
+    paths:
+      - 'android-apk/**'
+      - 'super-admin-android/**'
+      - '.github/workflows/build-customer-apk.yml'
   workflow_dispatch:
 
 permissions:
@@ -66,6 +73,7 @@ jobs:
           retention-days: 14
 
   release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/android-apk-app-flavors'
     name: Build signed release APKs when signing is configured
     needs: validate
     runs-on: ubuntu-latest
