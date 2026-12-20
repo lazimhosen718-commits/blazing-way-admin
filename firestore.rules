@@ -225,10 +225,9 @@ service cloud.firestore {
 
       allow create: if signedIn()
         && request.auth.uid == passengerId
-        && request.resource.data.keys().hasAll(['uid', 'fullName', 'email', 'phone', 'role', 'createdAt'])
-        && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'phone', 'role', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'fullName', 'phone', 'role', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'fullName', 'phone', 'role', 'createdAt'])
         && request.resource.data.uid == passengerId
-        && request.resource.data.email == request.auth.token.email
         && request.resource.data.fullName is string
         && request.resource.data.fullName.size() >= 2
         && request.resource.data.phone is string
