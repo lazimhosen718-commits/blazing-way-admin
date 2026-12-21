@@ -47,6 +47,22 @@ function firestoreNumber(value) { return { integerValue: String(value) }; }
 function firestoreTimestamp(value) { return { timestampValue: value }; }
 function firestoreBoolean(value) { return { booleanValue: Boolean(value) }; }
 
+function readTokenAuthTime(idToken) {
+  const segments = String(idToken || "").split(".");
+  if (segments.length !== 3 || !segments[1]) throw new Error("Firebase authentication token is malformed");
+  try {
+    const encoded = segments[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = encoded + "=".repeat((4 - encoded.length % 4) % 4);
+    const payload = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(padded), c => c.charCodeAt(0))));
+    if (!Number.isSafeInteger(payload.auth_time) || payload.auth_time < 0) {
+      throw new Error("Firebase authentication time is missing");
+    }
+    return payload.auth_time;
+  } catch {
+    throw new Error("Firebase authentication token claims are invalid");
+  }
+}
+
 async function enforceRateLimit(binding, key, label) {
   if (!binding || typeof binding.limit !== "function") {
     const error = new Error("Security rate-limit binding is not configured");
@@ -116,6 +132,17 @@ async function verifyFirebaseUser(request, env) {
   const result = await response.json();
   const user = result.users?.[0];
   if (!response.ok || !user?.localId) throw new Error("Firebase authentication failed");
+  if (user.disabled === true) throw new Error("Firebase account is disabled");
+  // accounts:lookup validates the ID token with Firebase and returns validSince.
+  // Compare the signed token's auth_time to the server-returned revocation boundary.
+  if (user.validSince !== undefined && user.validSince !== null && user.validSince !== "") {
+    const authTime = readTokenAuthTime(idToken);
+    const validSince = Number(user.validSince);
+    if (!Number.isSafeInteger(validSince) || validSince < 0) {
+      throw new Error("Firebase session revocation status is unavailable");
+    }
+    if (authTime <= validSince) throw new Error("Firebase session has been revoked; sign in again");
+  }
   return user;
 }
 
