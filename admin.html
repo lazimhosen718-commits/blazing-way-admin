@@ -1106,7 +1106,7 @@ onAuthStateChanged(auth,async user=>{
    setCardVisible("login",false);
    setCardVisible("dashboard",true);
    applyAdminRoleVisibility();
-   if(currentIsSuperAdmin)refreshSuperAdminMonitoring();
+   if(currentIsSuperAdmin){refreshSuperAdminMonitoring();$("refreshAdminLoginHistory")?.click();}
 
    // Provider profiles and GPS presence use exact Country/Service/Area queries.
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
