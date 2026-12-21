@@ -100,6 +100,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <button id="loadGlobalLoginHistory" type="button">Login History দেখুন</button>
  <button id="loadMoreGlobalLoginHistory" type="button" style="display:none">আরও Login History দেখুন</button>
  <div id="globalLoginHistoryList"></div>
+ <hr>
+ <h3>📱 Admin Phone OTP — প্রস্তুতি</h3>
+ <p class="small">Phone OTP নীতিমালা ও নিরাপত্তা পরীক্ষা প্রস্তুত। OTP কেবল সেই ফোনে পাঠানো যাবে, যা আগে একই Admin UID-এর সঙ্গে নিরাপদভাবে যাচাই ও যুক্ত হয়েছে। বর্তমানে Firebase Spark Free বজায় রাখতে বাস্তব SMS পাঠানো বন্ধ; এখানে কোনো OTP পাঠানো বা SMS খরচ হয় না।</p>
+ <p id="adminPhoneOtpReadiness" class="small" role="status">অবস্থা: UI/নীতি প্রস্তুত — SMS Provider বন্ধ — বাস্তব OTP চালু নয়।</p>
 </div>
 
 <div class="card" id="customerCommunicationAdmin" style="display:none">
