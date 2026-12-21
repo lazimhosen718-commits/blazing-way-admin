@@ -2,7 +2,71 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 
-const env = { ADMIN_ORIGIN: "https://admin.example.com" };
+const allowRateLimit = { limit: async () => ({ success: true }) };
+const env = {
+  ADMIN_ORIGIN: "https://admin.example.com",
+  IP_RATE_LIMITER: allowRateLimit,
+  ACCOUNT_RATE_LIMITER: allowRateLimit,
+  LOGIN_EVENT_RATE_LIMITER: allowRateLimit
+};
+
+
+test("blocks requests when the IP rate limit is exceeded before parsing or Firebase access", async () => {
+  const deniedLimiter = { limit: async () => ({ success: false }) };
+  const response = await worker.fetch(new Request("https://worker.example.com", {
+    method: "POST",
+    headers: {
+      origin: env.ADMIN_ORIGIN,
+      "cf-connecting-ip": "203.0.113.10",
+      "content-type": "application/json"
+    },
+    body: JSON.stringify({ action: "health" })
+  }), { ...env, IP_RATE_LIMITER: deniedLimiter });
+  assert.equal(response.status, 429);
+  assert.match((await response.json()).error, /Too many requests/);
+});
+
+test("fails closed when the IP rate-limit binding is missing", async () => {
+  const response = await worker.fetch(new Request("https://worker.example.com", {
+    method: "POST",
+    headers: { origin: env.ADMIN_ORIGIN, "content-type": "application/json" },
+    body: JSON.stringify({ action: "health" })
+  }), { ADMIN_ORIGIN: env.ADMIN_ORIGIN });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /rate-limit binding is not configured/);
+});
+
+test("limits authenticated login-event writes by verified Firebase UID", async () => {
+  const previousFetch = globalThis.fetch;
+  let accountKey = null;
+  let loginKey = null;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("accounts:lookup")) return Response.json({ users: [{ localId: "verified-user-1" }] });
+    throw new Error("Unexpected fetch: " + url);
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer valid-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "recordLogin", appKey: "customer" })
+    }), {
+      ...env,
+      FIREBASE_WEB_API_KEY: "test-api-key",
+      ACCOUNT_RATE_LIMITER: { limit: async ({ key }) => { accountKey = key; return { success: true }; } },
+      LOGIN_EVENT_RATE_LIMITER: { limit: async ({ key }) => { loginKey = key; return { success: false }; } }
+    });
+    assert.equal(response.status, 429);
+    assert.equal(accountKey, "verified-user-1");
+    assert.equal(loginKey, "verified-user-1");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
 
 test("rejects non-JSON request content types", async () => {
   const response = await worker.fetch(new Request("https://worker.example.com", {
