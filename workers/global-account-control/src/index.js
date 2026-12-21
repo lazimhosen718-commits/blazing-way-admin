@@ -365,6 +365,7 @@ async function handle(request, env) {
   });
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, allowedOrigin || "*");
 
+  let actionLabel = "unknown";
   try {
     // IP-level protection runs before JSON parsing and Firebase lookups.
     // CF-Connecting-IP is supplied by Cloudflare; never trust a client body/header for this key.
@@ -372,6 +373,7 @@ async function handle(request, env) {
     await enforceRateLimit(env.IP_RATE_LIMITER, sourceIp, "ip");
     const body = await readJsonBody(request);
     const action = body.action;
+    actionLabel = typeof action === "string" ? action.slice(0, 40) : "invalid";
 
     // Any authenticated account may append only its own successful sign-in event.
     // The UID is taken from the verified Firebase token, never from the request body.
@@ -604,6 +606,16 @@ async function handle(request, env) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Request failed";
     const status = error?.status || (message === "Authentication required" || message === "Super Admin access denied" ? 403 : 400);
+    if ([401, 403, 429, 503].includes(status)) {
+      // Structured security telemetry deliberately excludes IP, UID, email, phone and tokens.
+      console.warn(JSON.stringify({
+        event: "security_request_rejected",
+        status,
+        action: actionLabel,
+        rayId: request.headers.get("cf-ray") || null,
+        at: new Date().toISOString()
+      }));
+    }
     return json({ error: message }, status, allowedOrigin || "*");
   }
 }
