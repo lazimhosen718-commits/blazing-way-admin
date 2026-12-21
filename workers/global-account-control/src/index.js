@@ -4,7 +4,8 @@
  *
  * Required Worker secrets/vars:
  * FIREBASE_SERVICE_ACCOUNT_JSON (secret), FIREBASE_WEB_API_KEY (secret or var),
- * FIREBASE_PROJECT_ID (var), ADMIN_ORIGIN (var).
+ * FIREBASE_PROJECT_ID (var), ADMIN_ORIGIN (var), and three Cloudflare Rate Limit bindings.
+ * Rate limits are approximate per Cloudflare location; they are an abuse-control layer, not a strict global quota.
  */
 import { resolveAccountRoles, normalizeLegacyRole } from "./role-projection.js";
 
@@ -45,6 +46,28 @@ function firestoreString(value) { return { stringValue: String(value ?? "") }; }
 function firestoreNumber(value) { return { integerValue: String(value) }; }
 function firestoreTimestamp(value) { return { timestampValue: value }; }
 function firestoreBoolean(value) { return { booleanValue: Boolean(value) }; }
+
+async function enforceRateLimit(binding, key, label) {
+  if (!binding || typeof binding.limit !== "function") {
+    const error = new Error("Security rate-limit binding is not configured");
+    error.status = 503;
+    throw error;
+  }
+  let result;
+  try {
+    result = await binding.limit({ key });
+  } catch {
+    const error = new Error("Security rate-limit check is unavailable");
+    error.status = 503;
+    throw error;
+  }
+  if (!result?.success) {
+    const error = new Error("Too many requests; try again shortly");
+    error.status = 429;
+    error.rateLimit = label;
+    throw error;
+  }
+}
 
 async function googleAccessToken(env) {
   const account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
@@ -316,6 +339,10 @@ async function handle(request, env) {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405, allowedOrigin || "*");
 
   try {
+    // IP-level protection runs before JSON parsing and Firebase lookups.
+    // CF-Connecting-IP is supplied by Cloudflare; never trust a client body/header for this key.
+    const sourceIp = request.headers.get("cf-connecting-ip") || "unknown";
+    await enforceRateLimit(env.IP_RATE_LIMITER, sourceIp, "ip");
     const body = await readJsonBody(request);
     const action = body.action;
 
@@ -323,6 +350,8 @@ async function handle(request, env) {
     // The UID is taken from the verified Firebase token, never from the request body.
     if (action === "recordLogin") {
       const user = await verifyFirebaseUser(request, env);
+      await enforceRateLimit(env.ACCOUNT_RATE_LIMITER, user.localId, "account");
+      await enforceRateLimit(env.LOGIN_EVENT_RATE_LIMITER, user.localId, "login-event");
       const appKey = String(body.appKey || "");
       const allowedApps = new Set(["customer", "ride_rider", "food_rider", "parcel_rider", "food_customer", "merchant", "admin"]);
       if (!allowedApps.has(appKey)) throw new Error("Unsupported login app");
@@ -356,6 +385,7 @@ async function handle(request, env) {
     }
 
     const caller = await verifySuperAdmin(request, env);
+    await enforceRateLimit(env.ACCOUNT_RATE_LIMITER, caller.localId, "account");
 
     if (action === "loginHistory") {
       const token = await googleAccessToken(env);
