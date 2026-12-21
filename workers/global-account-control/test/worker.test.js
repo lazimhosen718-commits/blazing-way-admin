@@ -265,7 +265,7 @@ test("rejects Firebase ID tokens at or before the server revocation boundary", a
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ users: [{ localId: "revoked-user", disabled: false, validSince: "101" }] });
   try {
-    const payload = btoa(JSON.stringify({ auth_time: 100 })).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+    const payload = btoa(JSON.stringify({ auth_time: 100 })).replace(/=/g, "");
     const response = await worker.fetch(new Request("https://worker.example.com", {
       method: "POST",
       headers: {
