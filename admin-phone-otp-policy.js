@@ -1,6 +1,10 @@
 /**
  * BLAZING-WAY Admin Phone OTP policy scaffold.
- * Policy only: no OTP generation, SMS provider, Firebase Phone Auth, or billing calls.
+ * This is a UI/test preflight only, NOT an authentication or authorization boundary.
+ * Never trust phoneVerified fields supplied by a browser or Firestore client write.
+ * A future backend must verify the Firebase ID token and its verified phone_number
+ * claim (or a provider-signed verification result) against the Admin UID itself.
+ * No OTP generation, SMS provider, Firebase Phone Auth, or billing calls exist here.
  */
 export function normalizeE164Phone(value) {
   const phone = String(value ?? "").trim().replace(/[\s()-]/g, "");
