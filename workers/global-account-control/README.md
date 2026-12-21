@@ -36,3 +36,11 @@ The endpoint accepts requests only from `ADMIN_ORIGIN` when configured and indep
 - Before any future real OTP rollout, the backend must independently authenticate the Admin, bind the verified phone number to that exact Admin UID using a provider-verified phone claim/result, prevent arbitrary client-side phone edits, enforce short expiry, one-time use, attempt/rate limits and audit events, and test account recovery end-to-end. Do not send OTP to a phone number merely typed into an Admin form. Keep this disabled until the owner explicitly approves billing/provider costs.
 - No production deployment is performed by this repository change. Do not use until secrets, IAM permissions, tests and the Admin UI integration are completed.
 - Do not delete Firestore business records when deleting an Auth identity. Retention, legal deletion requests and backup policy must be handled separately.
+
+
+## Remaining authentication hardening gates
+
+- The Worker currently verifies Firebase ID tokens, rejects disabled accounts, and checks the Firebase `validSince` revocation boundary when returned by Identity Toolkit. CI tests cover both earlier-than and exactly-at-boundary `auth_time` values. A real Firebase test-project run is still required before claiming end-to-end revocation behavior.
+- Firebase App Check is not yet enforced by this Worker. Before enabling enforcement, each WebView/web/Android client must obtain an App Check token and send it in `X-Firebase-AppCheck`; the Worker must verify the signature, issuer, expiry, project audience, and allowed Firebase App ID. Roll out in monitoring/staging first so existing clients are not unexpectedly locked out. Never commit or ship App Check debug tokens.
+- Do not enable Firebase Authentication with Identity Platform or SMS MFA under the Spark Free / $0 constraint without the owner's separate billing approval. Firebase documents MFA as an Identity Platform upgrade feature; keep the current email-reset recovery path until an approved no-cost alternative is validated.
+- Worker rejection telemetry is emitted to Cloudflare logs, but no alert delivery, anomaly correlation, retention policy, or on-call response workflow is configured yet.
