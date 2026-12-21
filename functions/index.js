@@ -2322,7 +2322,7 @@ exports.changeServiceAdminRole = onCall(async (request) => {
     throw new HttpsError("not-found", "এই UID-এর Service Admin account পাওয়া যায়নি।");
   }
   const user = await getAuth().getUser(uid);
-  if (user.customClaims?.admin === true || isSuperAdminUid(uid)) {
+  if (isSuperAdminUid(uid)) {
     throw new HttpsError("failed-precondition", "Super Admin-এর Role এখানে পরিবর্তন করা যাবে না।");
   }
   await getAuth().setCustomUserClaims(uid, {
@@ -2401,7 +2401,7 @@ exports.setServiceAdminStatus = onCall(async (request) => {
     throw new HttpsError("not-found", "এই UID-এর Service Admin account পাওয়া যায়নি।");
   }
   const user = await getAuth().getUser(uid);
-  if (user.customClaims?.admin === true || isSuperAdminUid(uid)) {
+  if (isSuperAdminUid(uid)) {
     throw new HttpsError("failed-precondition", "Super Admin ID-এর status পরিবর্তন করা যাবে না।");
   }
   const role = adminSnap.data().role;
@@ -2433,7 +2433,7 @@ exports.disableServiceAdmin = onCall(async (request) => {
     throw new HttpsError("not-found", "এই UID-এর Service Admin account পাওয়া যায়নি।");
   }
   const user = await getAuth().getUser(uid);
-  if (user.customClaims?.admin === true || isSuperAdminUid(uid)) {
+  if (isSuperAdminUid(uid)) {
     throw new HttpsError("failed-precondition", "Super Admin ID নিষ্ক্রিয় করা যাবে না।");
   }
   await getAuth().updateUser(uid, { disabled: true });
