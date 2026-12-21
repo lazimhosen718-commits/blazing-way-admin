@@ -55,6 +55,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <input id="email" type="email" placeholder="Admin Email">
 <input id="password" type="password" placeholder="Password">
 <button id="loginBtn">Login</button>
+ <button id="resetPasswordBtn" type="button">Password Reset Email পাঠান</button>
 <p id="message"></p>
 </div>
 
@@ -82,6 +83,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <button id="createAdminBtn" class="approveBtn">নতুন Admin ID তৈরি করুন</button>
  <p id="adminCreateMessage" class="small"></p>
  <h3>তৈরি করা Admin Account</h3><div id="adminAccountList">লোড হচ্ছে...</div>
+ <h3>সাম্প্রতিক Admin Login History</h3><button id="refreshAdminLoginHistory" type="button">History Refresh</button><div id="adminLoginHistory">লোড হচ্ছে...</div>
 </div>
 
 
@@ -399,7 +401,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-
 import {getFunctions,httpsCallable,connectFunctionsEmulator} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-functions.js";
 
 import {
- getAuth,onAuthStateChanged,signInWithEmailAndPassword,
+ getAuth,onAuthStateChanged,signInWithEmailAndPassword,sendPasswordResetEmail,
  createUserWithEmailAndPassword,signOut,connectAuthEmulator
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 
@@ -751,6 +753,7 @@ $("loginBtn").onclick=async()=>{
 
  try{
   await signInWithEmailAndPassword(auth,email,password);
+  try{await httpsCallable(functions,"recordAdminLogin")({});}catch(historyError){console.warn("Admin login history was not recorded:",historyError.code||historyError.message);}
   $("message").textContent="Login সফল। Admin অনুমতি যাচাই হচ্ছে...";
  }catch(error){
   console.error("BLAZING-WAY admin login failed:",error);
@@ -759,6 +762,18 @@ $("loginBtn").onclick=async()=>{
   button.disabled=false;
   button.textContent=originalText;
  }
+};
+
+$("resetPasswordBtn").onclick=async()=>{
+ const email=$("email").value.trim();
+ if(!email){$("message").textContent="Password Reset-এর জন্য Admin Email লিখুন।";return;}
+ const button=$("resetPasswordBtn");button.disabled=true;
+ try{
+  await sendPasswordResetEmail(auth,email);
+  $("message").textContent="যদি এই Email-এ account থাকে, Firebase Password Reset নির্দেশনা পাঠাবে। Inbox/Spam দেখুন।";
+ }catch(error){
+  $("message").textContent="Reset request পাঠানো যায়নি: "+(error.code||"unknown");
+ }finally{button.disabled=false;}
 };
 
 // SUPER ADMIN: CREATE AND LIST SERVICE ADMIN ACCOUNTS
@@ -999,6 +1014,21 @@ function loadSecurityReviewQueue(){
   stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("assignedSupportUid","==",auth.currentUser.uid),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Assigned Appeal পড়া যায়নি: "+(err.code||err.message);});
  }
 }
+
+$("refreshAdminLoginHistory").onclick=async()=>{
+ const box=$("adminLoginHistory");box.textContent="Login History লোড হচ্ছে...";
+ try{
+  const response=await httpsCallable(functions,"listAdminLoginHistory")({limit:50});
+  const entries=Array.isArray(response.data?.entries)?response.data.entries:[];
+  box.replaceChildren();
+  if(!entries.length){box.textContent="এখনো কোনো Login History নেই।";return;}
+  entries.forEach(entry=>{
+   const row=document.createElement("p");row.className="small";
+   row.textContent=(entry.role||"Admin")+" • UID: "+(entry.uid||"—")+" • "+(entry.createdAt?new Date(entry.createdAt).toLocaleString():"সময় পাওয়া যায়নি");
+   box.appendChild(row);
+  });
+ }catch(error){box.textContent="Login History লোড হয়নি: "+(error.code||error.message);}
+};
 
 // AUTH CHECK
 onAuthStateChanged(auth,async user=>{
