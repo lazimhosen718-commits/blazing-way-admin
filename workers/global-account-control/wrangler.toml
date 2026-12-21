@@ -6,3 +6,29 @@ compatibility_date = "2026-12-15"
 FIREBASE_PROJECT_ID = "blazing-way"
 # Exact origin of the Super Admin dashboard (admin.html is hosted below this origin).
 ADMIN_ORIGIN = "https://lazimhosen718-commits.github.io"
+
+# Cloudflare Rate Limiting API bindings. Namespace IDs must be unique in this account.
+# Limits are approximate and enforced independently per Cloudflare location.
+[[ratelimits]]
+name = "IP_RATE_LIMITER"
+namespace_id = "71815012115"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60
+
+[[ratelimits]]
+name = "ACCOUNT_RATE_LIMITER"
+namespace_id = "71815012116"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+[[ratelimits]]
+name = "LOGIN_EVENT_RATE_LIMITER"
+namespace_id = "71815012117"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
