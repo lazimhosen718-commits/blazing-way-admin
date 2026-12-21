@@ -136,6 +136,21 @@ test("health endpoint reports safe deployment configuration without authenticati
   });
 });
 
+test("API responses include defensive security and no-cache headers", async () => {
+  const response = await worker.fetch(new Request("https://worker.example.com", {
+    method: "POST",
+    headers: { origin: env.ADMIN_ORIGIN, "content-type": "application/json" },
+    body: JSON.stringify({ action: "health" })
+  }), { ...env, FIREBASE_PROJECT_ID: "blazing-way-test" });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store, max-age=0");
+  assert.equal(response.headers.get("pragma"), "no-cache");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+  assert.match(response.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+});
+
 test("preflight allows only the configured dashboard origin", async () => {
   const response = await worker.fetch(new Request("https://worker.example.com", {
     method: "OPTIONS",
