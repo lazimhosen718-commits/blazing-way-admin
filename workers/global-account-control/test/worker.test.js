@@ -26,6 +26,37 @@ test("blocks requests when the IP rate limit is exceeded before parsing or Fireb
   assert.match((await response.json()).error, /Too many requests/);
 });
 
+test("emits privacy-safe structured telemetry for rate-limit rejections", async () => {
+  const previousWarn = console.warn;
+  let logged = "";
+  console.warn = value => { logged = String(value); };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        "cf-connecting-ip": "203.0.113.77",
+        "cf-ray": "test-ray-id",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "health", email: "private@example.test", token: "secret-token" })
+    }), {
+      ...env,
+      IP_RATE_LIMITER: { limit: async () => ({ success: false }) }
+    });
+    assert.equal(response.status, 429);
+    const event = JSON.parse(logged);
+    assert.equal(event.event, "security_request_rejected");
+    assert.equal(event.status, 429);
+    assert.equal(event.rayId, "test-ray-id");
+    assert.equal(logged.includes("203.0.113.77"), false);
+    assert.equal(logged.includes("private@example.test"), false);
+    assert.equal(logged.includes("secret-token"), false);
+  } finally {
+    console.warn = previousWarn;
+  }
+});
+
 test("fails closed when the IP rate-limit binding is missing", async () => {
   const response = await worker.fetch(new Request("https://worker.example.com", {
     method: "POST",
