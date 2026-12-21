@@ -13,7 +13,7 @@ All requests are POST JSON from the exact configured dashboard origin. Except fo
 - `{"action":"setStatus","uid":"...","status":"hold"}`: disables sign-in for `hold` and `suspended`; `active` re-enables sign-in. The fixed Super Admin UID cannot be changed.
 - `{"action":"remove","uid":"..."}`: writes an archive and audit entry, then deletes only the Firebase Auth identity. It does not cascade-delete Firestore order, payment, SOS, wallet or support records.
 
-The endpoint accepts requests only from `ADMIN_ORIGIN` when configured and independently verifies the Firebase ID token against Firebase Auth. The caller must match the fixed Super Admin UID in source. The Worker service account key is never stored in Git.
+The endpoint accepts requests only from `ADMIN_ORIGIN` when configured and independently verifies the Firebase ID token against Firebase Auth. When Firebase returns `validSince`, the Worker compares the token `auth_time` with that server-returned revocation boundary and rejects revoked sessions; disabled accounts are also rejected. This complements, but does not replace, the Firestore Rules account-state gate. The caller must match the fixed Super Admin UID in source. The Worker service account key is never stored in Git.
 
 ## Cloudflare Worker configuration
 
