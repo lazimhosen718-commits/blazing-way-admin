@@ -132,7 +132,7 @@ async function verifyFirebaseUser(request, env) {
   const result = await response.json();
   const user = result.users?.[0];
   if (!response.ok || !user?.localId) throw new Error("Firebase authentication failed");
-  if (user.disabled === true) throw new Error("Firebase account is disabled");
+  if (user.disabled === true) { const error = new Error("Firebase account is disabled"); error.status = 401; throw error; }
   // accounts:lookup validates the ID token with Firebase and returns validSince.
   // Compare the signed token's auth_time to the server-returned revocation boundary.
   if (user.validSince !== undefined && user.validSince !== null && user.validSince !== "") {
@@ -141,7 +141,7 @@ async function verifyFirebaseUser(request, env) {
     if (!Number.isSafeInteger(validSince) || validSince < 0) {
       throw new Error("Firebase session revocation status is unavailable");
     }
-    if (authTime <= validSince) throw new Error("Firebase session has been revoked; sign in again");
+    if (authTime <= validSince) { const error = new Error("Firebase session has been revoked; sign in again"); error.status = 401; throw error; }
   }
   return user;
 }
