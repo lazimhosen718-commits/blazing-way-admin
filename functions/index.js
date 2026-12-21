@@ -2365,6 +2365,30 @@ exports.setServiceAdminAccessScope = onCall(async (request) => {
   });
 });
 
+exports.recordAdminLogin = onCall(async (request) => {
+  const uid = await requireUser(request);
+  const isRoot = isSuperAdminUid(uid);
+  const snap = isRoot ? null : await db.collection("adminAccounts").doc(uid).get();
+  if (!isRoot && (!snap?.exists || snap.data()?.status !== "active" || !ADMIN_ROLES.includes(snap.data()?.role))) {
+    throw new HttpsError("permission-denied", "Active Admin account প্রয়োজন।");
+  }
+  await db.collection("adminLoginHistory").add({
+    uid, role: isRoot ? "super_admin" : snap.data().role,
+    event: "login", createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true };
+});
+
+exports.listAdminLoginHistory = onCall(async (request) => {
+  requireSuperAdmin(request);
+  const limitCount = Math.min(Math.max(Number(request.data?.limit) || 50, 1), 100);
+  const snap = await db.collection("adminLoginHistory").orderBy("createdAt", "desc").limit(limitCount).get();
+  return { entries: snap.docs.map(doc => {
+    const d = doc.data();
+    return { uid: d.uid, role: d.role, event: d.event, createdAt: d.createdAt?.toMillis?.() || null };
+  }) };
+});
+
 exports.setServiceAdminStatus = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const uid = String(request.data?.uid || "").trim();
