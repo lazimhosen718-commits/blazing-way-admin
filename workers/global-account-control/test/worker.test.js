@@ -241,6 +241,47 @@ test("rejects non-POST methods", async () => {
   assert.equal(response.status, 405);
 });
 
+test("rejects disabled Firebase accounts even when the supplied ID token resolves", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ users: [{ localId: "disabled-user", disabled: true, validSince: "100" }] });
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer disabled-user-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "list" })
+    }), { ...env, FIREBASE_WEB_API_KEY: "test-api-key" });
+    assert.equal(response.status, 401);
+    assert.match((await response.json()).error, /account is disabled/);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("rejects Firebase ID tokens at or before the server revocation boundary", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ users: [{ localId: "revoked-user", disabled: false, validSince: "101" }] });
+  try {
+    const payload = btoa(JSON.stringify({ auth_time: 100 })).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer header." + payload + ".signature",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "list" })
+    }), { ...env, FIREBASE_WEB_API_KEY: "test-api-key" });
+    assert.equal(response.status, 401);
+    assert.match((await response.json()).error, /session has been revoked/);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("rejects missing Firebase ID token", async () => {
   const response = await worker.fetch(new Request("https://worker.example.com", {
     method: "POST",
