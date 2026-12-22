@@ -50,7 +50,7 @@ async function getFreshEmergencyGps(){
  if(!navigator.geolocation)throw new Error("এই ডিভাইসে GPS পাওয়া যাচ্ছে না।");
  const pos=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,maximumAge:0,timeout:20000}));
  const accuracy=Number(pos.coords.accuracy),capturedAt=Number(pos.timestamp||Date.now());
- if(!Number.isFinite(accuracy)||accuracy>100)throw new Error("GPS নির্ভুলতা ১০০ মিটারের বেশি। খোলা জায়গায় গিয়ে আবার GPS নিন।");
+ if(!Number.isFinite(accuracy)||accuracy<0)throw new Error("GPS তথ্য সঠিক নয়। আবার Location নিন।");
  if(Date.now()-capturedAt>120000)throw new Error("GPS তথ্য ১২০ সেকেন্ডের বেশি পুরোনো। আবার GPS নিন।");
  emergencyGps={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy,capturedAt};
  window.BW_REQUIRED_GPS={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy,timestamp:capturedAt};
