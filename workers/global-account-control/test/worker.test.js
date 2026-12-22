@@ -824,3 +824,34 @@ test("loginHistory paginates with a stable timestamp and document cursor", async
     globalThis.fetch = previousFetch;
   }
 });
+
+
+test("enforced App Check rejects a missing token before Firebase authentication", async () => {
+  const previousFetch = globalThis.fetch;
+  let firebaseLookupCalled = false;
+  globalThis.fetch = async (input) => {
+    if (String(input).includes("accounts:lookup")) firebaseLookupCalled = true;
+    throw new Error("Firebase lookup must not run for a missing App Check token");
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer deliberately-invalid-id-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "recordLogin", appKey: "customer" })
+    }), {
+      ...env,
+      APP_CHECK_ENFORCEMENT: "true",
+      FIREBASE_PROJECT_NUMBER: "100523779075",
+      FIREBASE_PROJECT_ID: "blazing-way",
+      APP_CHECK_ALLOWED_APP_IDS: "1:100523779075:web:732df54a1b0565f02e1a36"
+    });
+    assert.equal(response.status, 401);
+    assert.equal(firebaseLookupCalled, false);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
