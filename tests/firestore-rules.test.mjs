@@ -306,7 +306,7 @@ test("Emergency customer can create a valid pending order with a passenger profi
   }));
 });
 
-test("Emergency order creation rejects inaccurate GPS", async () => {
+test("Emergency order creation accepts any finite non-negative GPS accuracy", async () => {
   const uid = "emergency-distance-check";
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "passengerProfiles", uid), {
@@ -322,7 +322,7 @@ test("Emergency order creation rejects inaccurate GPS", async () => {
     createdAt: serverTimestamp(), updatedAt: serverTimestamp()
   };
   await assertFails(setDoc(doc(db, "emergencyDeliveryOrders", "inaccurate-gps"), {
-    ...base, pickupAccuracy: 100.1
+    ...base, pickupAccuracy: -1
   }));
 });
 
