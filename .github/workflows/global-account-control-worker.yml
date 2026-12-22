@@ -57,6 +57,8 @@ jobs:
           node --check /tmp/admin-dashboard.js
       - name: Check shared account-control client syntax
         run: node --input-type=module --check < ../../account-control-client.js
+      - name: Check shared account-control client syntax
+        run: node --input-type=module --check < ../../account-control-client.js
       - name: Check app login module syntax
         run: node ../../scripts/check-login-modules.mjs
       - name: Run Worker security tests
