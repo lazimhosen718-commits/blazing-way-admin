@@ -35,7 +35,7 @@ async function fixture(overrides = {}) {
   const fetchImpl = async () => new Response(JSON.stringify({ keys: [jwk] }), {
     status: 200, headers: { "content-type": "application/json", "cache-control": "public, max-age=300" }
   });
-  return { token, fetchImpl };
+  return { token, fetchImpl, jwk };
 }
 
 test("accepts a signed App Check token for the configured project and app", async () => {
