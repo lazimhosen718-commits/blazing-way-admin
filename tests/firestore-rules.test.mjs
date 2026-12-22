@@ -490,7 +490,8 @@ test("Emergency Rider cannot self-assign an unassigned order", async () => {
 // Public SOS security coverage.
 test("Public SOS: owner and Super Admin can read globally; Support requires trusted matching market scope", async () => {
  const customer=env.authenticatedContext("public-sos-customer").firestore();
- await assertSucceeds(setDoc(doc(customer,"publicSosRequests","public-sos-1"),{customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,accuracy:250,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:serverTimestamp()}));
+ await assertFails(setDoc(doc(customer,"publicSosRequests","public-sos-client-create-denied"),{customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,accuracy:250,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:serverTimestamp()}));
+  await env.withSecurityRulesDisabled(async context=>{await setDoc(doc(context.firestore(),"publicSosRequests","public-sos-1"),{customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,accuracy:250,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:new Date()});});
  // Existing client-created SOS has no server-verified market tuple: Support must be denied.
  await assertFails(getDoc(doc(dbByRole.support,"publicSosRequests","public-sos-1")));
  const superDb=env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
