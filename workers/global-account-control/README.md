@@ -39,6 +39,14 @@ The endpoint accepts requests only from `ADMIN_ORIGIN` when configured and indep
 - Do not delete Firestore business records when deleting an Auth identity. Retention, legal deletion requests and backup policy must be handled separately.
 
 
+## Web App Check client preparation
+
+- `account-control-client.js` now supports opt-in Firebase App Check token acquisition for the shared account-control login-history request. It uses the Firebase Web SDK v12.0.0 `ReCaptchaV3Provider` and sends the token as `X-Firebase-AppCheck`.
+- The client remains inert when `window.BLAZING_WAY_RECAPTCHA_V3_SITE_KEY` is absent. The owner must configure the actual reCAPTCHA v3 site key for the registered Firebase Web app; never invent a key or commit a secret/private key. A reCAPTCHA site key is a public client configuration value, but it must be registered for the correct domain.
+- When a site key is present but token acquisition fails, the optional login-history request is skipped; Firebase sign-in itself is not blocked. This preserves the current optional telemetry behavior while avoiding an ID-token-only downgrade for that request.
+- This is not yet full Web App Check rollout: only the shared login-history client is wired. Other privileged dashboard Worker calls and all other Web clients must also obtain and attach App Check tokens before enforcement is considered.
+- Worker enforcement remains disabled in `wrangler.toml`. Do not enable it until every supported Web and Android client has been integrated and staging-tested. Android Firebase App IDs still require confirmation from Firebase Console.
+
 ## Remaining authentication hardening gates
 
 - The Worker currently verifies Firebase ID tokens, rejects disabled accounts, and checks the Firebase `validSince` revocation boundary when returned by Identity Toolkit. CI tests cover both earlier-than and exactly-at-boundary `auth_time` values. A real Firebase test-project run is still required before claiming end-to-end revocation behavior.
