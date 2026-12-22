@@ -38,4 +38,6 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
       - run: npm install
+      - name: Validate Firestore index JSON
+        run: node -e "const fs=require('fs'); const data=JSON.parse(fs.readFileSync('firestore.indexes.json','utf8')); if(!Array.isArray(data.indexes)) throw new Error('Firestore indexes must be an array'); console.log('Firestore index JSON valid:', data.indexes.length, 'indexes');"
       - run: npm run test:firestore-rules
