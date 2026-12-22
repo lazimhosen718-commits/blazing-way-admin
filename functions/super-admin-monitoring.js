@@ -7,6 +7,22 @@ function isAdminAccountStatus(value) {
   return ADMIN_STATUSES.has(value);
 }
 
+function sanitizeSuperAdminSupportTicket(ticketId, data = {}) {
+  const source = data && typeof data === "object" ? data : {};
+  const millis = value => Number.isFinite(value?.toMillis?.()) ? value.toMillis() : null;
+  const safe = value => typeof value === "string" ? value.trim().slice(0, 80) : "";
+  return {
+    ticketId: String(ticketId || "").slice(0, 128),
+    serviceKey: safe(source.serviceKey),
+    countryCode: /^[A-Z]{2}$/.test(source.countryCode || "") ? source.countryCode : "",
+    serviceAreaId: safe(source.serviceAreaId),
+    status: ["open", "closed", "resolved"].includes(source.status) ? source.status : "unknown",
+    updatedAt: millis(source.updatedAt),
+    lastMessageAt: millis(source.lastMessageAt),
+    lastMessageBy: ["customer", "support", "super_admin"].includes(source.lastMessageBy) ? source.lastMessageBy : "unknown"
+  };
+}
+
 function cleanStringList(value, maxItems = 100) {
   if (!Array.isArray(value)) return [];
   return value.filter(item => typeof item === "string" && item.length > 0 && item.length <= 80)
@@ -52,4 +68,4 @@ function sanitizeSecurityReviewTicket(ticketId, data = {}) {
   };
 }
 
-module.exports = { sanitizeAdminAccount, sanitizeSecurityReviewTicket, isAdminAccountStatus };
+module.exports = { sanitizeAdminAccount, sanitizeSecurityReviewTicket, sanitizeSuperAdminSupportTicket, isAdminAccountStatus };
