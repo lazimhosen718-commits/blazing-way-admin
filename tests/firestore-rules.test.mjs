@@ -800,6 +800,16 @@ test("Global Account Control blocks held and suspended accounts", async () => {
     await setDoc(doc(db, "adminAccounts", "active-control-user"), {
       uid: "active-control-user", role: "ride", status: "active"
     });
+
+    // Seed each account's own profile: a valid Firebase ID token must not
+    // bypass the server-managed hold/suspension state on any app surface.
+    for (const uid of ["held-ride-user", "suspended-ride-user", "active-control-user"]) {
+      await setDoc(doc(db, "passengerProfiles", uid), { uid, role: "passenger" });
+      await setDoc(doc(db, "foodCustomerProfiles", uid), { uid, role: "food_customer" });
+      await setDoc(doc(db, "merchantProfiles", uid), { uid, role: "merchant", status: "approved" });
+      await setDoc(doc(db, "foodRiderProfiles", uid), { uid, role: "food_rider", status: "approved" });
+      await setDoc(doc(db, "parcelRiderProfiles", uid), { uid, role: "parcel_rider", status: "approved" });
+    }
   });
 
   const held = env.authenticatedContext("held-ride-user").firestore();
@@ -807,9 +817,20 @@ test("Global Account Control blocks held and suspended accounts", async () => {
   const active = env.authenticatedContext("active-control-user").firestore();
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
 
-  await assertFails(getDoc(doc(held, "driverApplications", "driver-1")));
-  await assertFails(getDoc(doc(suspended, "driverApplications", "driver-1")));
+  for (const db of [held, suspended]) {
+    await assertFails(getDoc(doc(db, "driverApplications", "driver-1")));
+    await assertFails(getDoc(doc(db, "passengerProfiles", db === held ? "held-ride-user" : "suspended-ride-user")));
+    const uid = db === held ? "held-ride-user" : "suspended-ride-user";
+    for (const collectionName of ["foodCustomerProfiles", "merchantProfiles", "foodRiderProfiles", "parcelRiderProfiles"]) {
+      await assertFails(getDoc(doc(db, collectionName, uid)));
+    }
+    await assertSucceeds(getDoc(doc(db, "accountControlStates", uid)));
+  }
+
   await assertSucceeds(getDoc(doc(active, "driverApplications", "driver-1")));
+  for (const collectionName of ["passengerProfiles", "foodCustomerProfiles", "merchantProfiles", "foodRiderProfiles", "parcelRiderProfiles"]) {
+    await assertSucceeds(getDoc(doc(active, collectionName, "active-control-user")));
+  }
   // The fixed Super Admin must remain able to administer accounts globally.
   await assertSucceeds(getDoc(doc(superDb, "driverApplications", "driver-1")));
 });
