@@ -989,34 +989,54 @@ exports.createRideSosAlert = onCall(async (request) => {
       || !accuracyDecision.allowed) {
     throw new HttpsError("invalid-argument", "Ride ID ও সঠিক GPS প্রয়োজন।");
   }
+
   const rideRef = db.collection("rideBookings").doc(rideId);
   const customerRef = db.collection("passengerProfiles").doc(uid);
-  const [rideSnap, customerSnap] = await Promise.all([rideRef.get(), customerRef.get()]);
-  if (!rideSnap.exists || !customerSnap.exists || customerSnap.data().role !== "passenger") {
-    throw new HttpsError("permission-denied", "সঠিক Customer ও Ride পাওয়া যায়নি।");
-  }
-  const ride = rideSnap.data();
-  const driverId = String(ride.driverId || "");
-  if (ride.passengerId !== uid || !driverId || !["accepted", "in_progress"].includes(ride.status)) {
-    throw new HttpsError("failed-precondition", "শুধু নিজের Accepted Ride-এ SOS পাঠানো যাবে।");
-  }
-  const driverSnap = await db.collection("driverApplications").doc(driverId).get();
-  if (!driverSnap.exists || driverSnap.data().status !== "approved"
-      || !["bike", "car"].includes(driverSnap.data().vehicleType)) {
-    throw new HttpsError("failed-precondition", "Assigned approved Ride Driver পাওয়া যায়নি।");
-  }
-  const customerPhone = String(customerSnap.data().phone || customerSnap.data().mobile || "").trim();
-  if (!/^(01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(customerPhone)) {
-    throw new HttpsError("failed-precondition", "Customer Profile-এ সঠিক ফোন নম্বর নেই।");
-  }
-  const ref = db.collection("rideSosAlerts").doc(rideId);
-  await ref.create({
-    rideId, customerId: uid, assignedRiderId: driverId, customerPhone,
-    pickupLat, pickupLng,
-    accuracy: accuracyDecision.accuracy,
-    message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open",
-    createdAt: FieldValue.serverTimestamp()
+  const sosRef = db.collection("rideSosAlerts").doc(rideId);
+
+  // Re-read the Ride, Customer and assigned Driver in one transaction.
+  // This prevents a stale pre-transaction check from creating SOS after a
+  // Ride has completed, been cancelled, or had its assignment changed.
+  await db.runTransaction(async (tx) => {
+    const [rideSnap, customerSnap, existingSosSnap] = await Promise.all([
+      tx.get(rideRef),
+      tx.get(customerRef),
+      tx.get(sosRef)
+    ]);
+    if (!rideSnap.exists || !customerSnap.exists || customerSnap.data().role !== "passenger") {
+      throw new HttpsError("permission-denied", "সঠিক Customer ও Ride পাওয়া যায়নি।");
+    }
+    if (existingSosSnap.exists) {
+      throw new HttpsError("already-exists", "এই Ride-এর জন্য SOS ইতিমধ্যে পাঠানো হয়েছে।");
+    }
+
+    const ride = rideSnap.data();
+    const driverId = String(ride.driverId || "");
+    if (ride.passengerId !== uid || !driverId || !["accepted", "in_progress"].includes(ride.status)) {
+      throw new HttpsError("failed-precondition", "শুধু নিজের Accepted Ride-এ SOS পাঠানো যাবে।");
+    }
+
+    const driverRef = db.collection("driverApplications").doc(driverId);
+    const driverSnap = await tx.get(driverRef);
+    if (!driverSnap.exists || driverSnap.data().status !== "approved"
+        || !["bike", "car"].includes(driverSnap.data().vehicleType)) {
+      throw new HttpsError("failed-precondition", "Assigned approved Ride Driver পাওয়া যায়নি।");
+    }
+
+    const customerPhone = String(customerSnap.data().phone || customerSnap.data().mobile || "").trim();
+    if (!/^(01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$/.test(customerPhone)) {
+      throw new HttpsError("failed-precondition", "Customer Profile-এ সঠিক ফোন নম্বর নেই।");
+    }
+
+    tx.create(sosRef, {
+      rideId, customerId: uid, assignedRiderId: driverId, customerPhone,
+      pickupLat, pickupLng,
+      accuracy: accuracyDecision.accuracy,
+      message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open",
+      createdAt: FieldValue.serverTimestamp()
+    });
   });
+
   return { success: true, rideId, status: "open" };
 });
 
