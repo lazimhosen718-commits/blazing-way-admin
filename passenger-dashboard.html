@@ -490,7 +490,7 @@ function getFreshRequiredGps(){
   if(!navigator.geolocation){reject(new Error("এই ব্রাউজারে GPS পাওয়া যাচ্ছে না।"));return;}
   navigator.geolocation.getCurrentPosition(pos=>{
    const accuracy=Number(pos.coords.accuracy),capturedAt=Number(pos.timestamp||Date.now());
-   if(!Number.isFinite(accuracy)||accuracy>100){reject(new Error("GPS নির্ভুলতা ১০০ মিটারের বেশি। খোলা জায়গায় গিয়ে আবার GPS নিন।"));return;}
+   if(!Number.isFinite(accuracy)||accuracy<0){reject(new Error("GPS Accuracy সঠিক নয়। আবার চেষ্টা করুন।"));return;}
    if(Date.now()-capturedAt>120000){reject(new Error("GPS তথ্য ১২০ সেকেন্ডের বেশি পুরোনো। আবার GPS নিন।"));return;}
    currentGps={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy,capturedAt};
    window.BW_REQUIRED_GPS={latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy,timestamp:capturedAt};
