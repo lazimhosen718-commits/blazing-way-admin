@@ -1011,7 +1011,10 @@ function loadSecurityReviewQueue(){
   }).catch(err=>{console.warn("Support roster unavailable",err.code||err.message);});
   httpsCallable(functions,"listPendingSecurityReviewQueue")({}).then(response=>{const tickets=Array.isArray(response.data?.tickets)?response.data.tickets:[];render(tickets.map(ticket=>({id:ticket.ticketId,data:()=>ticket})));}).catch(err=>{box.textContent="Appeal Queue পড়া যায়নি: "+(err.code||err.message);});
  }else{
-  stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("assignedSupportUid","==",auth.currentUser.uid),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Assigned Appeal পড়া যায়নি: "+(err.code||err.message);});
+  httpsCallable(functions,"listAssignedSecurityReviewQueue")({}).then(response=>{
+   const tickets=Array.isArray(response.data?.tickets)?response.data.tickets:[];
+   render(tickets.map(ticket=>({id:ticket.ticketId,data:()=>ticket})));
+  }).catch(err=>{box.textContent="Assigned Appeal পড়া যায়নি: "+(err.code||err.message);});
  }
 }
 
