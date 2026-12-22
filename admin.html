@@ -366,7 +366,7 @@ Driver-এর আয় = সম্পন্ন ভাড়া − প্রযোজ
 
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import {getFunctions,httpsCallable} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-functions.js";
-import {recordLoginEvent,assertAccountActive} from "./account-control-client.js";
+import {recordLoginEvent,assertAccountActive,getAppCheckRequestHeaders} from "./account-control-client.js";
 
 import {
  getAuth,onAuthStateChanged,signInWithEmailAndPassword,sendPasswordResetEmail,
@@ -716,10 +716,10 @@ async function callGlobalAccountControl(action,payload={}){
  if(!endpoint)throw new Error("আগে Worker API URL সংরক্ষণ করুন।");
  const user=auth.currentUser;
  if(!user)throw new Error("Admin login প্রয়োজন।");
- const idToken=await user.getIdToken();
+ const [idToken,appCheckHeaders]=await Promise.all([user.getIdToken(),getAppCheckRequestHeaders()]);
  const response=await fetch(endpoint,{
   method:"POST",
-  headers:{"content-type":"application/json","authorization":"Bearer "+idToken},
+  headers:{"content-type":"application/json","authorization":"Bearer "+idToken,...appCheckHeaders},
   body:JSON.stringify({action,...payload})
  });
  const data=await response.json().catch(()=>({}));
