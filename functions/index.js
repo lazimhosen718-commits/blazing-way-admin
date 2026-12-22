@@ -10,7 +10,7 @@ const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { resolveOrderMarketForPoint } = require("./order-market-scope");
-const { getSosAccuracyDecision } = require("./sos-policy");
+const { getSosAccuracyDecision, getRideSosEligibilityDecision } = require("./sos-policy");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
   hasValidGpsCoordinates,
@@ -1011,16 +1011,20 @@ exports.createRideSosAlert = onCall(async (request) => {
     }
 
     const ride = rideSnap.data();
-    const driverId = String(ride.driverId || "");
-    if (ride.passengerId !== uid || !driverId || !["accepted", "in_progress"].includes(ride.status)) {
-      throw new HttpsError("failed-precondition", "শুধু নিজের Accepted Ride-এ SOS পাঠানো যাবে।");
+    const driverId = typeof ride.driverId === "string" ? ride.driverId.trim() : "";
+    if (!driverId) {
+      throw new HttpsError("failed-precondition", "Assigned Ride Driver পাওয়া যায়নি।");
     }
-
     const driverRef = db.collection("driverApplications").doc(driverId);
     const driverSnap = await tx.get(driverRef);
-    if (!driverSnap.exists || driverSnap.data().status !== "approved"
-        || !["bike", "car"].includes(driverSnap.data().vehicleType)) {
-      throw new HttpsError("failed-precondition", "Assigned approved Ride Driver পাওয়া যায়নি।");
+    const eligibility = getRideSosEligibilityDecision({
+      ride,
+      customer: customerSnap.data(),
+      driver: driverSnap.exists ? driverSnap.data() : null,
+      uid
+    });
+    if (!eligibility.allowed) {
+      throw new HttpsError("failed-precondition", "শুধু নিজের Active Ride-এর অনুমোদিত Bike/Car Driver-এর জন্য SOS পাঠানো যাবে।");
     }
 
     const customerPhone = String(customerSnap.data().phone || customerSnap.data().mobile || "").trim();
