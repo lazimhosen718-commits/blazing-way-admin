@@ -942,7 +942,7 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
       || !/^01[3-9][0-9]{8}$/.test(customerPhone)
       || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
       || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180
-      || !Number.isFinite(pickupAccuracy) || pickupAccuracy <= 0 || pickupAccuracy > 100
+      || !Number.isFinite(pickupAccuracy) || pickupAccuracy < 0
       || !Number.isFinite(gpsCapturedAt) || Date.now() - gpsCapturedAt > 120000 || gpsCapturedAt > Date.now() + 30000
       ) {
     throw new HttpsError("invalid-argument", "GPS, পণ্যের বিবরণ, ঠিকানা ও সঠিক মোবাইল নম্বর দিন।");
@@ -988,7 +988,7 @@ exports.placeFoodOrder = onCall(async (request) => {
   const rawItems = request.data?.items;
 
   if (!hasValidGpsCoordinates(deliveryLat, deliveryLng)
-      || !Number.isFinite(deliveryAccuracy) || deliveryAccuracy <= 0 || deliveryAccuracy > 100
+      || !Number.isFinite(deliveryAccuracy) || deliveryAccuracy < 0
       || !Number.isFinite(gpsCapturedAt) || Date.now() - gpsCapturedAt > 120000 || gpsCapturedAt > Date.now() + 30000
       || !Number.isFinite(routeDistanceKm) || routeDistanceKm <= 0 || routeDistanceKm > MAX_SERVICE_TRIP_DISTANCE_KM) {
     throw new HttpsError("failed-precondition", "অর্ডারের আগে ফোনের GPS/Location চালু করে বর্তমান অবস্থান দিন।");
@@ -1029,7 +1029,7 @@ exports.placeFoodOrder = onCall(async (request) => {
     }
     const merchant = merchantSnap.data();
     if (!hasValidGpsCoordinates(Number(merchant.pickupLat), Number(merchant.pickupLng))
-        || !Number.isFinite(Number(merchant.pickupAccuracy)) || Number(merchant.pickupAccuracy) <= 0 || Number(merchant.pickupAccuracy) > 100) {
+        || !Number.isFinite(Number(merchant.pickupAccuracy)) || Number(merchant.pickupAccuracy) < 0) {
       throw new HttpsError("failed-precondition", "Merchant-এর দোকানের Pickup GPS সংরক্ষিত বা নির্ভুল নয়।");
     }
     const straightLineKm = rideDistanceKm(Number(merchant.pickupLat), Number(merchant.pickupLng), deliveryLat, deliveryLng);
