@@ -723,7 +723,7 @@ function applyAdminRoleVisibility(){
  setCardVisible("foodWalletReport",foodFinance);
  setCardVisible("parcelRiderManagement",parcel);
  setCardVisible("customerSupportInboxCard",currentIsSuperAdmin);
- setCardVisible("publicSosInboxCard",currentIsSuperAdmin);
+ setCardVisible("publicSosInboxCard",currentIsSuperAdmin||supportSos);
  setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
  const welcome=document.querySelector("#dashboard > .card h2");
@@ -786,7 +786,7 @@ onAuthStateChanged(auth,async user=>{
      // This panel assigns exactly one primary role per Service Admin.
      // Prefer the canonical role field so stale/extra roles cannot widen access.
      currentAdminRoles=adminData.role?[adminData.role]:(Array.isArray(adminData.roles)?adminData.roles:[]);
-     if(adminData.role==="support" && adminData.supportSectorScope?.scopeType==="global_support_sectors" && Array.isArray(adminData.supportSectorScope.serviceKeys)) currentSupportSectorKeys=adminData.supportSectorScope.serviceKeys.filter(k=>["bike_ride","car_ride","food","food_delivery","customer_support"].includes(k));
+     if(adminData.role==="support"){const assignedKeys=adminData.supportSectorScope?.scopeType==="global_support_sectors"?adminData.supportSectorScope.serviceKeys:adminData.accessScope?.serviceKeys; if(Array.isArray(assignedKeys)) currentSupportSectorKeys=assignedKeys.filter(k=>["bike_ride","car_ride","food","food_delivery","customer_support"].includes(k));}
     }
    }
   }
@@ -822,7 +822,7 @@ onAuthStateChanged(auth,async user=>{
     loadPublicSosInbox(false);
    }else{
     $("customerCommunicationAdmin").style.display="none";
-    // SOS Support remains deny-by-default until public SOS records receive trusted server-stamped market metadata.
+    if(currentAdminRoles.includes("support") && currentSupportSectorKeys.includes("customer_support")) loadPublicSosInbox(true);
    }
   }else{
    await signOut(auth);
