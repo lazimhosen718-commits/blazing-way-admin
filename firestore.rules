@@ -348,14 +348,15 @@ service cloud.firestore {
     match /rideSosAlerts/{rideId} {
       // All private Ride SOS creation must pass through createRideSosAlert callable.
       allow create: if false;
-      allow read: if signedIn()
+      // Super Admin has global read-only visibility for safety oversight.
+      allow read: if isSuperAdmin() || (signedIn()
         && (
           resource.data.customerId == request.auth.uid
           || (
             resource.data.assignedRiderId == request.auth.uid
             && isApprovedDriver(request.auth.uid)
           )
-        );
+        ));
 
       // Customer may cancel an unhandled SOS; only the assigned approved driver
       // may acknowledge it and resolve it after acknowledgement.
