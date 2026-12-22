@@ -383,7 +383,7 @@ async function handle(request, env) {
       const allowedAppIds = String(env.APP_CHECK_ALLOWED_APP_IDS || "")
         .split(",").map(value => value.trim()).filter(Boolean);
       await verifyFirebaseAppCheckToken(appCheckToken, {
-        projectNumber: env.FIREBASE_PROJECT_NUMBER,
+        projectNumber: env.APP_CHECK_PROJECT_NUMBER,
         projectId: env.FIREBASE_PROJECT_ID,
         allowedAppIds
       });
