@@ -1348,39 +1348,46 @@ function loadScopedSupportTickets(){
  });
  stopScopedSupportTickets.push(()=>messageStops.forEach(stop=>stop()));
 }
-function loadSuperAdminSupportTickets(){
+async function loadSuperAdminSupportTickets(){
  if(stopSuperAdminSupportTickets)stopSuperAdminSupportTickets();
- const box=$("adminCustomerMessages");box.replaceChildren();
- box.textContent="সব দেশের Support Ticket লোড হচ্ছে...";
- const messageStops=new Map();
- const stop=onSnapshot(query(collection(db,"supportTickets"),orderBy("updatedAt","desc"),limit(100)),snap=>{
-  messageStops.forEach(unsub=>unsub());messageStops.clear();box.replaceChildren();
-  if(snap.empty){box.textContent="এখনো কোনো Support Ticket নেই।";return;}
-  snap.docs.forEach(ticketDoc=>{
-   const ticket=ticketDoc.data(),ticketId=ticketDoc.id;
+ const box=$("adminCustomerMessages");
+ box.replaceChildren();
+ box.textContent="Support Ticket-এর নিরাপদ তালিকা লোড হচ্ছে...";
+ stopSuperAdminSupportTickets=null;
+ try{
+  const response=await httpsCallable(functions,"listSuperAdminSupportTicketQueue")({});
+  const tickets=Array.isArray(response.data?.tickets)?response.data.tickets:[];
+  box.replaceChildren();
+  if(!tickets.length){box.textContent="এখনো কোনো Support Ticket নেই।";return;}
+  tickets.forEach(ticket=>{
    const row=document.createElement("section");row.className="application";
    const heading=document.createElement("strong");
-   heading.textContent="Ticket: "+ticketId+" | "+(ticket.serviceKey||"")+" | "+(ticket.countryCode||"")+"/"+(ticket.serviceAreaId||"");
-   const state=document.createElement("p");state.textContent="অবস্থা: "+(ticket.status||"unknown")+" | Customer: "+(ticket.customerId||"");
-   const messages=document.createElement("div");messages.textContent="বার্তা লোড হচ্ছে...";
-   const reply=document.createElement("button");reply.textContent="Reply দিন";reply.className="approveBtn";reply.disabled=ticket.status!=="open";
-   reply.onclick=async()=>{
-    const value=prompt("Customer-কে উত্তর লিখুন:");if(!value||value.trim().length<2)return;
-    reply.disabled=true;
-    try{await httpsCallable(functions,"sendSupportTicketMessage")({ticketId,body:value.trim().slice(0,1000)});alert("Support Reply পাঠানো হয়েছে।");}
-    catch(e){alert("Reply পাঠানো যায়নি: "+(e.code||e.message));}
-    finally{reply.disabled=ticket.status!=="open";}
-   };
-   row.append(heading,state,messages,reply);box.appendChild(row);
-   const stopMessages=onSnapshot(query(collection(db,"supportTickets",ticketId,"messages"),orderBy("createdAt","asc")),messageSnap=>{
-    messages.replaceChildren();
-    if(messageSnap.empty){messages.textContent="এখনো কোনো বার্তা নেই।";return;}
-    messageSnap.forEach(messageDoc=>{const line=document.createElement("p");line.textContent=(messageDoc.data().senderRole||"user")+": "+(messageDoc.data().body||"");messages.appendChild(line);});
-   },err=>{messages.textContent="Message access error: "+(err.code||"unknown");});
-   messageStops.set(ticketId,stopMessages);
+   heading.textContent="Ticket: "+(ticket.ticketId||"—")+" | "+(ticket.serviceKey||"—")+" | "+(ticket.countryCode||"—")+"/"+(ticket.serviceAreaId||"—");
+   const state=document.createElement("p");
+   state.textContent="অবস্থা: "+(ticket.status||"unknown")+" | সর্বশেষ বার্তা: "+(ticket.lastMessageBy||"unknown");
+   const privacy=document.createElement("p");privacy.className="small";
+   privacy.textContent="গোপনীয়তার জন্য Customer পরিচয়, ফোন, ঠিকানা, GPS ও বার্তার বিষয়বস্তু এই তালিকায় দেখানো হয় না।";
+   row.append(heading,state,privacy);
+   if(ticket.status==="open"){
+    const reply=document.createElement("button");reply.textContent="Customer-কে Reply দিন";reply.className="approveBtn";
+    reply.onclick=async()=>{
+     const value=prompt("Customer-কে উত্তর লিখুন:");
+     if(!value||value.trim().length<2)return;
+     reply.disabled=true;
+     try{
+      await httpsCallable(functions,"sendSupportTicketMessage")({ticketId:ticket.ticketId,body:value.trim().slice(0,1000)});
+      alert("Support Reply পাঠানো হয়েছে।");
+      await loadSuperAdminSupportTickets();
+     }catch(e){alert("Reply পাঠানো যায়নি: "+(e.code||e.message));}
+     finally{reply.disabled=false;}
+    };
+    row.appendChild(reply);
+   }
+   box.appendChild(row);
   });
- },err=>{box.textContent="Super Admin Support Ticket লোড করা যায়নি: "+(err.code||err.message);});
- stopSuperAdminSupportTickets=()=>{stop();messageStops.forEach(unsub=>unsub());messageStops.clear();stopSuperAdminSupportTickets=null;};
+ }catch(error){
+  box.textContent="Super Admin Support Ticket তালিকা লোড হয়নি: "+(error.code||error.message||"unknown error");
+ }
 }
 function loadCustomerSupportInbox(){
  if(stopCustomerMessages)stopCustomerMessages();
