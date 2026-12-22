@@ -101,8 +101,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <h2>🆘 Public SOS — Support Team</h2>
  <p class="small">শুধু সক্রিয় Support Admin এবং Super Admin এই Inbox দেখতে পারবেন। SOS গ্রহণ করলে Customer Status আপডেট হবে।</p>
  <div id="publicSosInbox">SOS লোড হচ্ছে...</div>
- <h3>Ride-linked SOS — Super Admin View</h3>
- <div id="rideSosAdminInbox">Ride SOS লোড হচ্ছে...</div>
+ <h3 id="rideSosAdminHeading" style="display:none">Ride-linked SOS — Super Admin View</h3>
+ <div id="rideSosAdminInbox" style="display:none">Ride SOS লোড হচ্ছে...</div>
 </div>
 
 <div class="card" id="customerSupportInboxCard" style="display:none">
@@ -1027,6 +1027,7 @@ function loadPublicSosInbox(isScopedSupport=false){
 function loadRideSosAdminInbox(){
  if(stopRideSosAdminRequests)stopRideSosAdminRequests();
  const box=$("rideSosAdminInbox");if(!box)return;
+ $("rideSosAdminHeading").style.display="";box.style.display="";
  stopRideSosAdminRequests=onSnapshot(collection(db,"rideSosAlerts"),snap=>{
   box.replaceChildren();
   const docs=snap.docs.slice().sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
