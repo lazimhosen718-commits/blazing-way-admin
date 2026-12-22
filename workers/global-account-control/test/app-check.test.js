@@ -53,6 +53,7 @@ for (const [name, claims] of [
   ["wrong audience", { aud: ["projects/999999999999", "other-project"] }],
   ["expired token", { exp: NOW - 1 }],
   ["future issued-at", { iat: NOW + 120 }],
+  ["future not-before", { nbf: NOW + 120 }],
   ["unapproved app id", { sub: "1:100523779075:android:unregistered" }]
 ]) {
   test("rejects App Check token with " + name, async () => {
@@ -110,5 +111,32 @@ test("rejects a token with a tampered signature", async () => {
       allowedAppIds: [APP_ID], nowSeconds: NOW, fetchImpl
     }),
     error => error.status === 401
+  );
+});
+
+
+test("returns a service-unavailable error when Firebase JWKS cannot be fetched", async () => {
+  const { token } = await fixture({ exp: NOW + 20_000 });
+  await assert.rejects(
+    verifyFirebaseAppCheckToken(token, {
+      projectNumber: PROJECT_NUMBER, projectId: PROJECT_ID,
+      allowedAppIds: [APP_ID], nowSeconds: NOW + 10_000,
+      fetchImpl: async () => { throw new Error("network unavailable"); }
+    }),
+    error => error.status === 503
+  );
+});
+
+test("fails closed when Firebase JWKS contains malformed signing keys", async () => {
+  const { token } = await fixture({ exp: NOW + 40_000 });
+  await assert.rejects(
+    verifyFirebaseAppCheckToken(token, {
+      projectNumber: PROJECT_NUMBER, projectId: PROJECT_ID,
+      allowedAppIds: [APP_ID], nowSeconds: NOW + 30_000,
+      fetchImpl: async () => new Response(JSON.stringify({ keys: [{ kid: "bad", kty: "oct" }] }), {
+        status: 200, headers: { "cache-control": "public, max-age=60" }
+      })
+    }),
+    error => error.status === 503
   );
 });
