@@ -562,7 +562,11 @@ test("Support Admin scoped Public SOS query returns only its assigned Country an
     where("serviceAreaId", "in", ["dhaka-north"])
   );
   const result = await assertSucceeds(getDocs(scopedQuery));
-  assert.deepEqual(result.docs.map(item => item.id), ["query-sos-in-scope"]);
+  const resultIds = result.docs.map(item => item.id);
+  assert.ok(resultIds.includes("query-sos-in-scope"));
+  assert.ok(!resultIds.includes("query-sos-outside-area"));
+  assert.ok(!resultIds.includes("query-sos-outside-country"));
+  assert.ok(result.docs.every(item => item.data().countryCode === "BD" && item.data().serviceAreaId === "dhaka-north"));
 });
 
 // Ride SOS privacy and response-state regression tests.
