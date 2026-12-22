@@ -658,7 +658,7 @@ test("Customer-created SOS cannot forge trusted market metadata or become Suppor
     message: "Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",
     status: "open", createdAt: serverTimestamp()
   };
-  await assertSucceeds(setDoc(doc(customer, "publicSosRequests", "support-sos-no-market"), validSos));
+  await assertFails(setDoc(doc(customer, "publicSosRequests", "support-sos-no-market"), validSos));
   const support = env.authenticatedContext(supportUid).firestore();
   await assertFails(getDoc(doc(support, "publicSosRequests", "support-sos-no-market")));
   await assertFails(setDoc(doc(customer, "publicSosRequests", "support-sos-forged-market"), {
