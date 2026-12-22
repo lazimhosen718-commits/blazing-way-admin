@@ -118,6 +118,46 @@ exports.updateGlobalPlatformControl = onCall(async (request) => {
     emergencyStop: next.emergencyStop, serviceEnabled: next.serviceEnabled } };
 });
 
+/**
+ * Read-only Super Admin projections for private platform settings.
+ * Browser Firestore reads are intentionally avoided; each read is authenticated
+ * against the immutable Super Admin identity and emits an audit event.
+ */
+exports.getGlobalPlatformControl = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const snap = await db.collection("platformSettings").doc("globalOperations").get();
+  const data = snap.exists ? snap.data() || {} : {};
+  const serviceEnabled = {};
+  for (const key of VALID_SERVICE_KEYS) {
+    serviceEnabled[key] = !(data.serviceEnabled && data.serviceEnabled[key] === false);
+  }
+  await db.collection("adminAuditLogs").add({
+    actorUid, action: "global_platform_control_read",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return {
+    platformEnabled: data.platformEnabled !== false,
+    emergencyStop: data.emergencyStop === true,
+    serviceEnabled
+  };
+});
+
+exports.getRideCommissionRates = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const snap = await db.collection("platformSettings").doc("rideCommission").get();
+  const data = snap.exists ? snap.data() || {} : {};
+  const bike = Number(data.bike), car = Number(data.car);
+  const rates = {
+    bike: Number.isFinite(bike) ? Math.min(0.5, Math.max(0.05, bike)) : 0.05,
+    car: Number.isFinite(car) ? Math.min(0.5, Math.max(0.05, car)) : 0.05
+  };
+  await db.collection("adminAuditLogs").add({
+    actorUid, action: "ride_commission_rates_read",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return rates;
+});
+
 exports.updateRideCommissionRates = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const bike = Number(request.data?.bike);
