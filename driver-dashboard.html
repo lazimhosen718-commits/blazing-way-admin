@@ -346,15 +346,18 @@ function loadRideSosAlerts(){
  const q=query(collection(db,"rideSosAlerts"),where("assignedRiderId","==",currentDriver.uid));
  stopSosAlerts=onSnapshot(q,snapshot=>{
   const area=$("sosAlerts");area.replaceChildren();
-  const active=snapshot.docs.filter(s=>s.data().status==="open");
+  const active=snapshot.docs.filter(s=>["open","acknowledged"].includes(s.data().status));
   $("sosAlertsCard").hidden=active.length===0;
   active.forEach(snap=>{
    const d=snap.data(),card=document.createElement("section");card.className="ride";
-   const h=document.createElement("h3");h.textContent="🆘 জরুরি SOS Alert";
+   const h=document.createElement("h3");h.textContent=d.status==="acknowledged"?"🆘 SOS — সাহায্য চলছে":"🆘 জরুরি SOS Alert";
    const details=document.createElement("p");details.textContent="Ride ID: "+d.rideId+" | Customer: "+d.customerPhone+" | GPS: "+Number(d.pickupLat).toFixed(6)+", "+Number(d.pickupLng).toFixed(6);
    const map=document.createElement("a");map.href="https://www.google.com/maps?q="+encodeURIComponent(d.pickupLat+","+d.pickupLng);map.target="_blank";map.rel="noopener";map.textContent="Customer-এর GPS Map খুলুন";
    const call=document.createElement("a");call.href="tel:"+d.customerPhone;call.textContent="Customer-কে SIM Call করুন";call.style.marginLeft="12px";
-   card.append(h,details,map,call);area.append(card);
+   const action=document.createElement("button");action.type="button";action.className="green";
+   action.textContent=d.status==="open"?"আমি সাহায্য করছি":"সহায়তা সম্পন্ন করুন";
+   action.onclick=async()=>{action.disabled=true;try{const next=d.status==="open"?"acknowledged":"resolved";const fields={status:next,updatedAt:serverTimestamp()};fields[next==="acknowledged"?"acknowledgedAt":"resolvedAt"]=serverTimestamp();await updateDoc(doc(db,"rideSosAlerts",snap.id),fields);}catch(error){action.disabled=false;alert("SOS Status update হয়নি: "+(error.message||error.code));}};
+   card.append(h,details,map,call,action);area.append(card);
   });
  },error=>console.error("SOS alerts listener:",error));
 }

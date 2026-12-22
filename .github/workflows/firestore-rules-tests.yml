@@ -2,9 +2,10 @@ name: Firestore Rules Security Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/support-sector-query-proof-v2]
     paths:
       - "firestore.rules"
+      - "firestore.indexes.json"
       - "tests/firestore-rules.test.mjs"
       - "tests/firestore.rules.test.mjs"
       - "package.json"
@@ -12,10 +13,11 @@ on:
       - "firebase.json"
       - ".github/workflows/firestore-rules-tests.yml"
   pull_request:
-    branches: [main]
+    branches: [main, fix/support-sector-query-proof-v2]
     paths:
       - "firestore.rules"
       - "tests/firestore-rules.test.mjs"
+      - "tests/firestore.rules.test.mjs"
       - "package.json"
       - "package-lock.json"
       - "firebase.json"

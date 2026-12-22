@@ -1,0 +1,47 @@
+name: Validate BLAZING-WAY Admin Scope
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'functions/admin-scope.js'
+      - 'functions/admin-scope.test.js'
+      - 'functions/country-registry.js'
+      - 'functions/country-registry.test.js'
+      - 'functions/order-market-scope.js'
+      - 'functions/order-market-scope.test.js'
+      - 'functions/service-catalog.js'
+      - '.github/workflows/validate-admin-scope.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'functions/admin-scope.js'
+      - 'functions/admin-scope.test.js'
+      - 'functions/country-registry.js'
+      - 'functions/country-registry.test.js'
+      - 'functions/order-market-scope.js'
+      - 'functions/order-market-scope.test.js'
+      - 'functions/service-catalog.js'
+      - '.github/workflows/validate-admin-scope.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  admin-scope:
+    name: Admin scope and market registry unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Validate JavaScript syntax
+        run: npm run lint
+      - name: Run Admin scope, Country Registry and market-scope tests
+        run: npm test

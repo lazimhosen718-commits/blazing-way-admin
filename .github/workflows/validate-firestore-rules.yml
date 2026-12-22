@@ -2,18 +2,20 @@ name: Validate BLAZING-WAY Firestore Security Rules
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/support-sector-query-proof-v2]
     paths:
       - 'firestore.rules'
+      - 'firestore.indexes.json'
       - 'firebase.json'
       - 'tests/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/validate-firestore-rules.yml'
   push:
-    branches: [main]
+    branches: [main, fix/support-sector-query-proof-v2]
     paths:
       - 'firestore.rules'
+      - 'firestore.indexes.json'
       - 'firebase.json'
       - 'tests/**'
       - 'package.json'
@@ -35,5 +37,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+      - name: Validate Firestore index JSON
+        run: node -e "JSON.parse(require('node:fs').readFileSync('firestore.indexes.json','utf8'))"
       - run: npm install
       - run: npm run test:firestore-rules
