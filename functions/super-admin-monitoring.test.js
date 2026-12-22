@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { sanitizeAdminAccount, sanitizeSecurityReviewTicket, isAdminAccountStatus } = require("./super-admin-monitoring");
+const { sanitizeAdminAccount, sanitizeSecurityReviewTicket, sanitizeSuperAdminSupportTicket, isAdminAccountStatus } = require("./super-admin-monitoring");
 
 test("admin projection returns only UID, role, status and validated operational scope", () => {
   const result = sanitizeAdminAccount("admin-uid-1", {
@@ -77,4 +77,54 @@ test("admin account status accepts only active, held, suspended and disabled", (
   for (const status of ["pending", "deleted", "enabled", "", null, 1]) {
     assert.equal(isAdminAccountStatus(status), false);
   }
+});
+
+
+test("Super Admin support ticket projection contains operational metadata only", () => {
+  const result = sanitizeSuperAdminSupportTicket("ticket-1", {
+    serviceKey: "food",
+    countryCode: "BD",
+    serviceAreaId: "dhaka",
+    status: "open",
+    updatedAt: { toMillis: () => 2000 },
+    lastMessageAt: { toMillis: () => 1500 },
+    lastMessageBy: "customer",
+    customerId: "private-customer-uid",
+    body: "private message body",
+    phone: "+8801000000000",
+    email: "private@example.com",
+    address: "private home address",
+    gpsLat: 23.7,
+    gpsLng: 90.4
+  });
+  assert.deepEqual(result, {
+    ticketId: "ticket-1",
+    serviceKey: "food",
+    countryCode: "BD",
+    serviceAreaId: "dhaka",
+    status: "open",
+    updatedAt: 2000,
+    lastMessageAt: 1500,
+    lastMessageBy: "customer"
+  });
+  for (const forbidden of ["customerId", "body", "phone", "email", "address", "gpsLat", "gpsLng"]) {
+    assert.equal(Object.hasOwn(result, forbidden), false);
+  }
+});
+
+test("invalid support ticket status and country fail closed", () => {
+  assert.deepEqual(sanitizeSuperAdminSupportTicket("t2", {
+    countryCode: "bd",
+    status: "pending",
+    lastMessageBy: "unknown-role"
+  }), {
+    ticketId: "t2",
+    serviceKey: "",
+    countryCode: "",
+    serviceAreaId: "",
+    status: "unknown",
+    updatedAt: null,
+    lastMessageAt: null,
+    lastMessageBy: "unknown"
+  });
 });
