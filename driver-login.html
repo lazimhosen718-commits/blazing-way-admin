@@ -63,6 +63,8 @@ a{color:#123b70}
 
 <button id="loginBtn" type="submit">Login</button>
 </form>
+<button id="resetPasswordBtn" type="button">Password ভুলে গেছেন? Reset Email পাঠান</button>
+<p id="passwordResetMessage"></p>
 
 <div id="result"></div>
 
@@ -172,6 +174,7 @@ from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import {
  getAuth,
  signInWithEmailAndPassword,
+ sendPasswordResetEmail,
  onAuthStateChanged,
  signOut
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
@@ -190,6 +193,17 @@ import {
  deleteField
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 import {recordLoginEvent,assertAccountActive} from "./account-control-client.js";
+const resetPasswordBtn=document.getElementById("resetPasswordBtn");
+if(resetPasswordBtn){resetPasswordBtn.addEventListener("click",async()=>{
+ const email=document.getElementById("email").value.trim();
+ const message=document.getElementById("passwordResetMessage");
+ if(!email||!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){message.textContent="আগে সঠিক Email লিখুন।";return;}
+ resetPasswordBtn.disabled=true;resetPasswordBtn.textContent="Reset Email পাঠানো হচ্ছে...";
+ try{await sendPasswordResetEmail(auth,email);message.textContent="যদি এই Email-এ BLAZING-WAY account থাকে, Reset Email পাঠানো হয়েছে। Inbox ও Spam folder দেখুন।";}
+ catch(error){console.warn("Password reset request failed:",error.code||"unknown");message.textContent=error.code==="auth/too-many-requests"?"অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।":"এই মুহূর্তে Reset Email পাঠানো যায়নি। পরে আবার চেষ্টা করুন।";}
+ finally{resetPasswordBtn.disabled=false;resetPasswordBtn.textContent="Password ভুলে গেছেন? Reset Email পাঠান";}
+});}
+
 
 
 const COMMISSION_RATE=0.01;
