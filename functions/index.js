@@ -1013,7 +1013,7 @@ exports.createRideSosAlert = onCall(async (request) => {
   await ref.create({
     rideId, customerId: uid, assignedRiderId: driverId, customerPhone,
     pickupLat, pickupLng,
-    accuracy: Number.isFinite(Number(input.accuracy)) && Number(input.accuracy) >= 0 ? Number(input.accuracy) : 0,
+    accuracy: accuracyDecision.accuracy,
     message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open",
     createdAt: FieldValue.serverTimestamp()
   });
