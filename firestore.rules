@@ -320,22 +320,8 @@ service cloud.firestore {
 
     // Public customer SOS, readable only by its owner and active Support Admins.
     match /publicSosRequests/{requestId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.customerPhone is string
-        && request.resource.data.customerPhone.size() >= 10
-        && request.resource.data.customerPhone.size() <= 16
-        && request.resource.data.pickupLat is number
-        && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number
-        && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.accuracy is number
-        && request.resource.data.accuracy >= 0
-        && request.resource.data.message == 'Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।'
-        && request.resource.data.status == 'open'
-        && request.resource.data.createdAt == request.time;
+      // All Public SOS creation must pass through createPublicSosRequest callable.
+      allow create: if false;
       allow read: if isSuperAdmin() || (signedIn() && resource.data.customerId == request.auth.uid) || (isSupportAdmin() && hasSupportMarketScope(resource.data));
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','handledBy','handledAt','resolvedBy','resolvedAt','cancelledAt','updatedAt'])
@@ -360,31 +346,8 @@ service cloud.firestore {
     }
     // Private BLAZING-WAY ride SOS: customer and assigned approved driver only.
     match /rideSosAlerts/{rideId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['rideId','customerId','assignedRiderId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
-        && request.resource.data.keys().hasOnly(['rideId','customerId','assignedRiderId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
-        && request.resource.data.rideId == rideId
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.assignedRiderId is string
-        && request.resource.data.customerPhone is string
-        && request.resource.data.customerPhone.matches('^(01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$')
-        && request.resource.data.pickupLat is number
-        && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number
-        && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.accuracy is number
-        && request.resource.data.accuracy >= 0
-        && request.resource.data.message == 'Customer জরুরি সাহায্য চেয়েছেন।'
-        && request.resource.data.status == 'open'
-        && request.resource.data.createdAt == request.time
-        && exists(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId))
-        && get(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId)).data.status == 'approved'
-        && get(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId)).data.vehicleType in ['bike','car']
-        && exists(/databases/$(database)/documents/rideBookings/$(rideId))
-        && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.passengerId == request.auth.uid
-        && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.driverId == request.resource.data.assignedRiderId
-        && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.status in ['accepted','in_progress'];
-
+      // All private Ride SOS creation must pass through createRideSosAlert callable.
+      allow create: if false;
       allow read: if signedIn()
         && (
           resource.data.customerId == request.auth.uid
