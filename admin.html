@@ -582,10 +582,13 @@ function getRideCommissionRate(vehicleType){
  return Number(rideCommissionRates[vehicleType]??0.05);
 }
 
-function loadRideCommissionSettings(){
+async function loadRideCommissionSettings(){
  if(stopCommissionSettings)stopCommissionSettings();
- stopCommissionSettings=onSnapshot(doc(db,"platformSettings","rideCommission"),snapshot=>{
-  const rates=snapshot.exists()?snapshot.data():{};
+ stopCommissionSettings=null;
+ $("commissionSettingsMessage").textContent="নিরাপদ Commission Settings লোড হচ্ছে...";
+ try{
+  const response=await httpsCallable(functions,"getRideCommissionRates")({});
+  const rates=response.data||{};
   rideCommissionRates={
    bike:Number.isFinite(Number(rates.bike))?Math.max(0.05,Number(rates.bike)):0.05,
    car:Number.isFinite(Number(rates.car))?Math.max(0.05,Number(rates.car)):0.05
@@ -595,10 +598,10 @@ function loadRideCommissionSettings(){
   $("commissionSettingsMessage").textContent="বর্তমান হার: Bike "+(rideCommissionRates.bike*100)+"% | Car "+(rideCommissionRates.car*100)+"% | ন্যূনতম ৫%";
   if(latestBookingDocs.length)renderRideBookings(latestBookingDocs);
   renderPaymentManagement();
- },error=>{
+ }catch(error){
   console.error(error);
-  $("commissionSettingsMessage").textContent="কমিশন সেটিংস পড়া যায়নি: "+error.code;
- });
+  $("commissionSettingsMessage").textContent="কমিশন সেটিংস পড়া যায়নি: "+(error.code||error.message);
+ }
 }
 
 
@@ -631,16 +634,21 @@ $("saveCountryRegistry").onclick=async()=>{
  finally{button.disabled=false;}
 };
 
-function loadGlobalOperationsControl(){
+async function loadGlobalOperationsControl(){
  if(stopGlobalOperations)stopGlobalOperations();
- stopGlobalOperations=onSnapshot(doc(db,"platformSettings","globalOperations"),snapshot=>{
-  const c=snapshot.exists()?snapshot.data():{};
+ stopGlobalOperations=null;
+ $("globalOperationsMessage").textContent="নিরাপদ Global Control লোড হচ্ছে...";
+ try{
+  const response=await httpsCallable(functions,"getGlobalPlatformControl")({});
+  const c=response.data||{};
   $("globalPlatformEnabled").checked=c.platformEnabled!==false;
   $("globalEmergencyStop").checked=c.emergencyStop===true;
   const keys={globalBikeRide:"bike_ride",globalCarRide:"car_ride",globalFood:"food",globalFoodDelivery:"food_delivery",globalParcel:"parcel",globalBusinessDelivery:"business_delivery"};
   Object.entries(keys).forEach(([id,key])=>{$(id).checked=!(c.serviceEnabled&&c.serviceEnabled[key]===false);});
-  $("globalOperationsMessage").textContent="Global Control-এর বর্তমান অবস্থা Firebase থেকে লোড হয়েছে।";
- },error=>{$("globalOperationsMessage").textContent="Global Control পড়া যায়নি: "+(error.message||error.code);});
+  $("globalOperationsMessage").textContent="Global Control নিরাপদ Server Callable থেকে লোড হয়েছে।";
+ }catch(error){
+  $("globalOperationsMessage").textContent="Global Control পড়া যায়নি: "+(error.message||error.code);
+ }
 }
 $("saveGlobalOperations").onclick=async()=>{
  const button=$("saveGlobalOperations");
