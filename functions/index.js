@@ -941,7 +941,7 @@ exports.createPublicSosRequest = onCall(async (request) => {
   const customerPhone = String(input.customerPhone || "").trim();
   if (!Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
       || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180
-      || !/^(01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$/.test(customerPhone)) {
+      || !/^(01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(customerPhone)) {
     throw new HttpsError("invalid-argument", "সঠিক GPS ও ফোন নম্বর প্রয়োজন।");
   }
   const [customerSnap, registrySnap] = await Promise.all([
@@ -1001,7 +1001,7 @@ exports.createRideSosAlert = onCall(async (request) => {
     throw new HttpsError("failed-precondition", "Assigned approved Ride Driver পাওয়া যায়নি।");
   }
   const customerPhone = String(customerSnap.data().phone || customerSnap.data().mobile || "").trim();
-  if (!/^(01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$/.test(customerPhone)) {
+  if (!/^(01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(customerPhone)) {
     throw new HttpsError("failed-precondition", "Customer Profile-এ সঠিক ফোন নম্বর নেই।");
   }
   const ref = db.collection("rideSosAlerts").doc(rideId);
