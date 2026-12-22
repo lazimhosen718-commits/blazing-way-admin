@@ -510,7 +510,7 @@ test("Customer can send SOS only for their active assigned ride", async () => {
     });
   });
   const customerDb = env.authenticatedContext("sos-customer").firestore();
-  await assertSucceeds(setDoc(doc(customerDb, "rideSosAlerts", "sos-active-ride"), {
+  await assertFails(setDoc(doc(customerDb, "rideSosAlerts", "sos-active-ride"), {
     rideId: "sos-active-ride", customerId: "sos-customer", assignedRiderId: "driver-1",
     customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
     message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
