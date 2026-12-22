@@ -8,6 +8,7 @@
  * Rate limits are approximate per Cloudflare location; they are an abuse-control layer, not a strict global quota.
  */
 import { resolveAccountRoles, normalizeLegacyRole } from "./role-projection.js";
+import { verifyFirebaseAppCheckToken } from "./app-check.js";
 
 const SUPER_ADMIN_UID = "fINwRzYnqVUy6to1ZBvHzvACyqm1";
 const AUTH_SCOPE = "https://www.googleapis.com/auth/identitytoolkit https://www.googleapis.com/auth/datastore";
@@ -374,6 +375,19 @@ async function handle(request, env) {
     const body = await readJsonBody(request);
     const action = body.action;
     actionLabel = typeof action === "string" ? action.slice(0, 40) : "invalid";
+
+    // App Check enforcement remains opt-in until every client app sends tokens.
+    // Once enabled, missing/invalid tokens are rejected before privileged operations.
+    if (action !== "health" && env.APP_CHECK_ENFORCEMENT === "true") {
+      const appCheckToken = request.headers.get("X-Firebase-AppCheck") || "";
+      const allowedAppIds = String(env.APP_CHECK_ALLOWED_APP_IDS || "")
+        .split(",").map(value => value.trim()).filter(Boolean);
+      await verifyFirebaseAppCheckToken(appCheckToken, {
+        projectNumber: env.FIREBASE_PROJECT_NUMBER,
+        projectId: env.FIREBASE_PROJECT_ID,
+        allowedAppIds
+      });
+    }
 
     // Any authenticated account may append only its own successful sign-in event.
     // The UID is taken from the verified Firebase token, never from the request body.
