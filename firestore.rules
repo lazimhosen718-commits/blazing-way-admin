@@ -547,7 +547,7 @@ service cloud.firestore {
           && request.resource.data.pickupLng is number
           && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
           && request.resource.data.pickupAccuracy is number
-          && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy >= 0
+          && request.resource.data.pickupAccuracy >= 0
           && request.resource.data.gpsCapturedAt is number
         );
 
@@ -693,7 +693,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryAddress','deliveryLat','deliveryLng','routeDistanceKm','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
         && request.resource.data.pickupLat is number && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
         && request.resource.data.pickupLng is number && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.pickupAccuracy is number && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy >= 0
+        && request.resource.data.pickupAccuracy is number && request.resource.data.pickupAccuracy >= 0
         && isFreshGpsTimestamp(request.resource.data.gpsCapturedAt)
         && request.resource.data.deliveryLat is number && request.resource.data.deliveryLat >= -90 && request.resource.data.deliveryLat <= 90
         && request.resource.data.deliveryLng is number && request.resource.data.deliveryLng >= -180 && request.resource.data.deliveryLng <= 180
@@ -741,7 +741,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','pickupAccuracy','gpsCapturedAt','deliveryAddress','deliveryLat','deliveryLng','routeDistanceKm','productDescription','status','assignedRiderId','createdAt'])
         && request.resource.data.pickupLat is number && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
         && request.resource.data.pickupLng is number && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.pickupAccuracy is number && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy >= 0
+        && request.resource.data.pickupAccuracy is number && request.resource.data.pickupAccuracy >= 0
         && isFreshGpsTimestamp(request.resource.data.gpsCapturedAt)
         && request.resource.data.deliveryLat is number && request.resource.data.deliveryLat >= -90 && request.resource.data.deliveryLat <= 90
         && request.resource.data.deliveryLng is number && request.resource.data.deliveryLng >= -180 && request.resource.data.deliveryLng <= 180
@@ -823,7 +823,7 @@ service cloud.firestore {
         && request.resource.data.pickupLng is number
         && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
         && request.resource.data.pickupAccuracy is number
-        && request.resource.data.pickupAccuracy > 0 && request.resource.data.pickupAccuracy >= 0
+        && request.resource.data.pickupAccuracy >= 0
         && isFreshGpsTimestamp(request.resource.data.gpsCapturedAt)
         && request.resource.data.notes is string
         && request.resource.data.notes.size() <= 500
