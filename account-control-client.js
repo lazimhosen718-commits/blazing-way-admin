@@ -1,14 +1,40 @@
+import {getApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
+import {initializeAppCheck,ReCaptchaV3Provider,getToken} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app-check.js";
 import {doc,getDoc} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 
 // Shared BLAZING-WAY login-history client.
-// The Super Admin dashboard saves the Worker URL in same-origin local storage.
+// App Check stays inactive until an owner-configured reCAPTCHA v3 site key is supplied.
+const appCheckByApp = new WeakMap();
+async function getAppCheckRequestHeaders() {
+  try {
+    const siteKey = String(window.BLAZING_WAY_RECAPTCHA_V3_SITE_KEY || "").trim();
+    if (!siteKey) return {};
+    const app = getApp();
+    let appCheck = appCheckByApp.get(app);
+    if (!appCheck) {
+      appCheck = initializeAppCheck(app, {
+        provider: new ReCaptchaV3Provider(siteKey),
+        isTokenAutoRefreshEnabled: true
+      });
+      appCheckByApp.set(app, appCheck);
+    }
+    const result = await getToken(appCheck, false);
+    if (!result?.token) throw new Error("Firebase App Check token is empty");
+    return { "x-firebase-appcheck": result.token };
+  } catch (error) {
+    // Fail closed for this protected Worker request; never silently downgrade to ID-token-only.
+    console.warn("BLAZING-WAY App Check token unavailable:", error);
+    throw new Error("APP_CHECK_TOKEN_UNAVAILABLE");
+  }
+}
+
 function getWorkerUrl() {
   try {
     return String(
       window.BLAZING_WAY_ACCOUNT_CONTROL_WORKER_URL
       || localStorage.getItem("blazingWayGlobalAccountControlApi")
       || ""
-    ).trim().replace(/\/$/, "");
+    ).trim().replace(/\\/$/, "");
   } catch {
     return "";
   }
@@ -18,12 +44,16 @@ export async function recordLoginEvent(user, appKey) {
   const endpoint = getWorkerUrl();
   if (!user || !endpoint) return false;
   try {
-    const idToken = await user.getIdToken();
+    const [idToken, appCheckHeaders] = await Promise.all([
+      user.getIdToken(),
+      getAppCheckRequestHeaders()
+    ]);
     const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        authorization: "Bearer " + idToken
+        authorization: "Bearer " + idToken,
+        ...appCheckHeaders
       },
       body: JSON.stringify({ action: "recordLogin", appKey })
     });
@@ -34,6 +64,7 @@ export async function recordLoginEvent(user, appKey) {
     return true;
   } catch (error) {
     // Login must remain available if the optional history service is offline.
+    // A missing/broken App Check token prevents telemetry submission, not Firebase sign-in.
     console.warn("BLAZING-WAY login history was not recorded:", error);
     return false;
   }
