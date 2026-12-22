@@ -559,6 +559,8 @@ test("Only the assigned approved driver can read a customer's SOS alert", async 
   const assignedDriverDb = env.authenticatedContext("driver-1").firestore();
   const otherDriverDb = env.authenticatedContext("other-driver").firestore();
   await assertSucceeds(getDoc(doc(assignedDriverDb, "rideSosAlerts", "sos-private")));
+  const superAdminDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(getDoc(doc(superAdminDb, "rideSosAlerts", "sos-private")));
   await assertFails(getDoc(doc(otherDriverDb, "rideSosAlerts", "sos-private")));
 });
 
