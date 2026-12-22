@@ -489,7 +489,7 @@ test("Emergency Rider cannot self-assign an unassigned order", async () => {
   }));
 });
 
-test("Approved Merchant may save only accurate shop GPS", async () => {
+test("Approved Merchant may save any finite non-negative shop GPS accuracy", async () => {
   const uid = "merchant-gps-owner";
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "merchantProfiles", uid), {
@@ -501,8 +501,11 @@ test("Approved Merchant may save only accurate shop GPS", async () => {
   await assertSucceeds(updateDoc(doc(db, "merchantProfiles", uid), {
     pickupLat: 23.8103, pickupLng: 90.4125, pickupAccuracy: 8, gpsCapturedAt: Date.now()
   }));
+  await assertSucceeds(updateDoc(doc(db, "merchantProfiles", uid), {
+    pickupAccuracy: 2500
+  }));
   await assertFails(updateDoc(doc(db, "merchantProfiles", uid), {
-    pickupAccuracy: 100.1
+    pickupAccuracy: -1
   }));
   await assertFails(updateDoc(doc(db, "merchantProfiles", uid), {
     businessName: "Changed Shop"
