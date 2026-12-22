@@ -15,14 +15,20 @@ function decodeJsonSegment(segment) {
 
 async function getJwks(fetchImpl, nowMs) {
   if (jwksCache && nowMs < jwksCacheUntil) return jwksCache;
-  const response = await fetchImpl(JWKS_URL, { headers: { accept: "application/json" } });
-  if (!response.ok) {
+  let response;
+  let data;
+  try {
+    response = await fetchImpl(JWKS_URL, { headers: { accept: "application/json" } });
+    if (!response.ok) throw new Error("JWKS endpoint returned a non-success response");
+    data = await response.json();
+  } catch {
     const error = new Error("Firebase App Check signing keys are unavailable");
     error.status = 503;
     throw error;
   }
-  const data = await response.json();
-  if (!Array.isArray(data.keys) || data.keys.length === 0) {
+  if (!Array.isArray(data?.keys) || data.keys.length === 0
+    || data.keys.some(key => !key || typeof key.kid !== "string" || key.kty !== "RSA"
+      || key.use !== "sig" || typeof key.n !== "string" || typeof key.e !== "string")) {
     const error = new Error("Firebase App Check signing keys are invalid");
     error.status = 503;
     throw error;
@@ -119,6 +125,8 @@ async function verifySignatureAndClaims(parts, header, claims, jwk, context) {
     || !audience.some(value => expectedAudiences.has(value))
     || !Number.isSafeInteger(claims.exp) || claims.exp <= nowSeconds
     || !Number.isSafeInteger(claims.iat) || claims.iat > nowSeconds + MAX_CLOCK_SKEW_SECONDS
+    || (claims.nbf !== undefined && (!Number.isSafeInteger(claims.nbf)
+      || claims.nbf > nowSeconds + MAX_CLOCK_SKEW_SECONDS))
     || typeof claims.sub !== "string" || !allowedAppIds.has(claims.sub)) {
     const error = new Error("Firebase App Check token claims are not authorized");
     error.status = 401;
