@@ -10,6 +10,7 @@ const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { resolveOrderMarketForPoint } = require("./order-market-scope");
+const { getSosAccuracyDecision } = require("./sos-policy");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
   hasValidGpsCoordinates,
@@ -939,8 +940,10 @@ exports.createPublicSosRequest = onCall(async (request) => {
   const pickupLat = Number(input.pickupLat);
   const pickupLng = Number(input.pickupLng);
   const customerPhone = String(input.customerPhone || "").trim();
+  const accuracyDecision = getSosAccuracyDecision(input.accuracy);
   if (!Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
       || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180
+      || !accuracyDecision.allowed
       || !/^(01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(customerPhone)) {
     throw new HttpsError("invalid-argument", "সঠিক GPS ও ফোন নম্বর প্রয়োজন।");
   }
@@ -961,7 +964,7 @@ exports.createPublicSosRequest = onCall(async (request) => {
   const ref = db.collection("publicSosRequests").doc();
   await ref.create({
     customerId: uid, customerPhone, pickupLat, pickupLng,
-    accuracy: Number.isFinite(Number(input.accuracy)) && Number(input.accuracy) >= 0 ? Number(input.accuracy) : 0,
+    accuracy: accuracyDecision.accuracy,
     message: "Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",
     status: "open", createdAt: FieldValue.serverTimestamp(),
     countryCode: market.countryCode, serviceKey: market.serviceKey,
@@ -979,9 +982,11 @@ exports.createRideSosAlert = onCall(async (request) => {
   const rideId = String(input.rideId || "").trim();
   const pickupLat = Number(input.pickupLat);
   const pickupLng = Number(input.pickupLng);
+  const accuracyDecision = getSosAccuracyDecision(input.accuracy);
   if (!rideId || rideId.length > 160
       || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
-      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180) {
+      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180
+      || !accuracyDecision.allowed) {
     throw new HttpsError("invalid-argument", "Ride ID ও সঠিক GPS প্রয়োজন।");
   }
   const rideRef = db.collection("rideBookings").doc(rideId);
