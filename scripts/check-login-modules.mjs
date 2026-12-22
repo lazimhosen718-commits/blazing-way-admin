@@ -64,6 +64,25 @@ for (const [page, guard, profileRead] of dashboardGuards) {
 }
 
 
+
+const customerLoginGuards = [
+  ["passenger-login.html", "const user=result.user;", "await assertAccountActive(db,user);", 'doc(db,"passengerProfiles",user.uid)'],
+  ["food-customer.html", 'signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value)', "await assertAccountActive(db,user);", 'getDoc(doc(db,"foodCustomerProfiles",user.uid))']
+];
+for (const [page, signInAnchor, guard, profileRead] of customerLoginGuards) {
+  const html = await readFile(new URL("../" + page, import.meta.url), "utf8");
+  const signInAt = html.indexOf(signInAnchor);
+  const guardAt = html.indexOf(guard, signInAt);
+  const profileAt = html.indexOf(profileRead, signInAt);
+  if (signInAt < 0 || guardAt < signInAt || profileAt < guardAt) {
+    throw new Error(page + " must check account-control status before reading customer profile data");
+  }
+  if (!html.includes('code?.startsWith("account/")')) {
+    throw new Error(page + " must sign out when account status is blocked or unavailable");
+  }
+  process.stdout.write("PASS " + page + " checks account status before profile read\\n");
+}
+
 const passwordResetPages = [
   ["admin.html", "Admin account"],
   ["driver-login.html", "BLAZING-WAY account"],
