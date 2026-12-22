@@ -1,7 +1,6 @@
 const JWKS_URL = "https://firebaseappcheck.googleapis.com/v1/jwks";
 const MAX_CLOCK_SKEW_SECONDS = 60;
-let jwksCache = null;
-let jwksCacheUntil = 0;
+const jwksCaches = new WeakMap();
 
 function decodeBase64Url(value) {
   const normalized = String(value).replace(/-/g, "+").replace(/_/g, "/");
@@ -14,7 +13,8 @@ function decodeJsonSegment(segment) {
 }
 
 async function getJwks(fetchImpl, nowMs) {
-  if (jwksCache && nowMs < jwksCacheUntil) return jwksCache;
+  const cached = jwksCaches.get(fetchImpl);
+  if (cached && nowMs < cached.until) return cached.data;
   let response;
   let data;
   try {
@@ -35,8 +35,10 @@ async function getJwks(fetchImpl, nowMs) {
   }
   const cacheControl = response.headers?.get?.("cache-control") || "";
   const maxAge = Number(cacheControl.match(/max-age=(\d+)/i)?.[1] || 3600);
-  jwksCache = data;
-  jwksCacheUntil = nowMs + Math.min(Math.max(maxAge, 60), 21600) * 1000;
+  jwksCaches.set(fetchImpl, {
+    data,
+    until: nowMs + Math.min(Math.max(maxAge, 60), 21600) * 1000
+  });
   return data;
 }
 
@@ -80,8 +82,7 @@ export async function verifyFirebaseAppCheckToken(token, options = {}) {
   const jwks = await getJwks(fetchImpl, nowMs);
   const jwk = jwks.keys.find(key => key.kid === header.kid && key.kty === "RSA" && key.use === "sig");
   if (!jwk) {
-    jwksCache = null;
-    jwksCacheUntil = 0;
+    jwksCaches.delete(fetchImpl);
     const refreshed = await getJwks(fetchImpl, nowMs);
     const refreshedKey = refreshed.keys.find(key => key.kid === header.kid && key.kty === "RSA" && key.use === "sig");
     if (!refreshedKey) {
