@@ -2731,6 +2731,34 @@ exports.listPendingSecurityReviewQueue = onCall(async (request) => {
   return { tickets, count: tickets.length };
 });
 
+// Assigned Support Admins receive only their own pending security-review tickets.
+// Firestore browser queries are not used for this queue; scope is checked server-side.
+exports.listAssignedSecurityReviewQueue = onCall(async (request) => {
+  const reviewerUid = await requireUser(request);
+  if (isSuperAdminUid(reviewerUid)) {
+    throw new HttpsError("failed-precondition", "Super Admin-এর জন্য Global Review Queue ব্যবহার করুন।");
+  }
+  const adminSnap = await db.collection("adminAccounts").doc(reviewerUid).get();
+  const account = adminSnap.exists ? adminSnap.data() : null;
+  if (!account || account.role !== "support" || account.status !== "active") {
+    throw new HttpsError("permission-denied", "শুধু সক্রিয় Support Admin নিজের Assign করা Appeal দেখতে পারবেন।");
+  }
+  const snapshot = await db.collection("securityReviewTickets")
+    .where("assignedSupportUid", "==", reviewerUid)
+    .where("status", "==", "pending")
+    .orderBy("createdAt", "desc")
+    .limit(100)
+    .get();
+  const tickets = snapshot.docs.map(doc => sanitizeSecurityReviewTicket(doc.id, doc.data()));
+  await db.collection("adminAuditLogs").add({
+    actorUid: reviewerUid,
+    action: "list_assigned_security_review_queue",
+    resultCount: tickets.length,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { tickets, count: tickets.length };
+});
+
 exports.assignSecurityReviewRequest = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const ticketId = String(request.data?.ticketId || "").trim();
