@@ -253,6 +253,7 @@ test("preflight allows only the configured dashboard origin", async () => {
   }), env);
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("access-control-allow-origin"), env.ADMIN_ORIGIN);
+  assert.match(response.headers.get("access-control-allow-headers") || "", /x-firebase-appcheck/i);
 });
 
 test("rejects an untrusted browser origin before authentication", async () => {
