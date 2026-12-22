@@ -397,6 +397,7 @@ let stopRideOperationsSettings=null;
 let currentAdminRoles=[];
 let currentIsSuperAdmin=false;
 let currentSupportSectorKeys=[];
+let currentSupportScope=null;
 let supportRideStop=null, supportFoodStop=null;
 
 let availableDrivers=[];
@@ -737,6 +738,7 @@ onAuthStateChanged(auth,async user=>{
  if(supportRideStop){supportRideStop();supportRideStop=null;}
  if(supportFoodStop){supportFoodStop();supportFoodStop=null;}
  currentSupportSectorKeys=[];
+ currentSupportScope=null;
  if(stopCustomerMessages){stopCustomerMessages();stopCustomerMessages=null;}
  if(stopApplications)stopApplications();
  if(stopPresence)stopPresence();
@@ -786,7 +788,7 @@ onAuthStateChanged(auth,async user=>{
      // This panel assigns exactly one primary role per Service Admin.
      // Prefer the canonical role field so stale/extra roles cannot widen access.
      currentAdminRoles=adminData.role?[adminData.role]:(Array.isArray(adminData.roles)?adminData.roles:[]);
-     if(adminData.role==="support"){const assignedKeys=adminData.supportSectorScope?.scopeType==="global_support_sectors"?adminData.supportSectorScope.serviceKeys:adminData.accessScope?.serviceKeys; if(Array.isArray(assignedKeys)) currentSupportSectorKeys=assignedKeys.filter(k=>["bike_ride","car_ride","food","food_delivery","customer_support"].includes(k));}
+     if(adminData.role==="support"){currentSupportScope=adminData.supportSectorScope?.scopeType==="global_support_sectors"?adminData.supportSectorScope:adminData.accessScope;const assignedKeys=currentSupportScope?.serviceKeys;if(Array.isArray(assignedKeys)) currentSupportSectorKeys=assignedKeys.filter(k=>["bike_ride","car_ride","food","food_delivery","customer_support"].includes(k));}
     }
    }
   }
@@ -945,17 +947,25 @@ function loadSupportSectorRecords(collectionName,serviceKeys,targetId,label){
 }
 
 function loadPublicSosInbox(isScopedSupport=false){
- if(stopPublicSosRequests)stopPublicSosRequests();
+ if(stopPublicSosRequests){stopPublicSosRequests();stopPublicSosRequests=null;}
  const box=$("publicSosInbox");
- const sosQuery=isScopedSupport?query(collection(db,"publicSosRequests"),where("marketMetadataVersion","==",1),where("marketMetadataSource","==","server_registry"),where("serviceKey","==","customer_support")):collection(db,"publicSosRequests");
- stopPublicSosRequests=onSnapshot(sosQuery,snap=>{
+ const base=collection(db,"publicSosRequests");
+ const common=[where("marketMetadataVersion","==",1),where("marketMetadataSource","==","server_registry"),where("serviceKey","==","customer_support")];
+ let subscriptions=[];
+ let snapshots=new Map();
+ let stopped=false;
+ const stopAll=()=>{stopped=true;subscriptions.forEach(stop=>stop());subscriptions=[];};
+ stopPublicSosRequests=stopAll;
+ const render=()=>{
+  if(stopped)return;
   box.replaceChildren();
-  const docs=snap.docs.slice().sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
+  const docs=[...snapshots.values()].sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
   if(!docs.length){box.textContent="এখনো কোনো Public SOS আসেনি।";return;}
   docs.forEach(d=>{
    const x=d.data(),row=document.createElement("div");row.className="application";
    const title=document.createElement("strong");title.textContent="🆘 "+(x.status||"open").toUpperCase()+" • "+d.id;row.append(title);
    const who=document.createElement("p");who.textContent="Customer UID: "+x.customerId+" | ফোন: "+x.customerPhone;row.append(who);
+   const market=document.createElement("p");market.className="small";market.textContent="Country: "+(x.countryCode||"—")+" | Area: "+(x.serviceAreaId||"—");row.append(market);
    const gps=document.createElement("a");gps.href="https://www.google.com/maps?q="+encodeURIComponent(x.pickupLat+","+x.pickupLng);gps.target="_blank";gps.rel="noopener noreferrer";gps.textContent="📍 Customer GPS Map খুলুন";row.append(gps);
    const time=document.createElement("p");time.className="small";time.textContent=x.createdAt?.toDate?x.createdAt.toDate().toLocaleString("bn-BD"):"";row.append(time);
    const state=document.createElement("p");state.textContent=({open:"নতুন — গ্রহণের অপেক্ষায়",acknowledged:"Support সহায়তা চলছে",resolved:"সহায়তা সম্পন্ন",cancelled:"Customer বাতিল করেছেন"})[x.status]||x.status;row.append(state);
@@ -970,8 +980,45 @@ function loadPublicSosInbox(isScopedSupport=false){
    }
    box.append(row);
   });
- },e=>{box.textContent="Public SOS Inbox load হয়নি: "+(e.code||e.message);});
+ };
+ const listen=(key,q)=>{
+  const stop=onSnapshot(q,snap=>{snap.docs.forEach(d=>snapshots.set(d.id,d));render();},e=>{
+   box.textContent="Public SOS Inbox load হয়নি: "+(e.code||e.message);
+  });
+  subscriptions.push(stop);
+ };
+ if(!isScopedSupport){
+  listen("global",base);
+  return;
+ }
+ const scope=currentSupportScope;
+ if(!scope||!Array.isArray(scope.serviceKeys)||!scope.serviceKeys.includes("customer_support")){
+  box.textContent="এই Support Admin-এর SOS অনুমতি নির্ধারিত নেই।";return;
+ }
+ const globalScope=scope.scopeType==="global_support_sectors"
+  && Array.isArray(scope.countryCodes)&&scope.countryCodes.includes("*")
+  && scope.serviceAreas&&Array.isArray(scope.serviceAreas["*"])&&scope.serviceAreas["*"].includes("*");
+ if(globalScope){
+  listen("global-support",query(base,...common));
+  return;
+ }
+ const countries=Array.isArray(scope.countryCodes)?scope.countryCodes.filter(c=>typeof c==="string"&&c&&c!=="*"):[];
+ const areasByCountry=scope.serviceAreas&&typeof scope.serviceAreas==="object"?scope.serviceAreas:{};
+ if(!countries.length){box.textContent="Support Admin-এর Country/Area Scope অসম্পূর্ণ।";return;}
+ let queryCount=0;
+ countries.forEach(country=>{
+  const areas=Array.isArray(areasByCountry[country])?areasByCountry[country].filter(a=>typeof a==="string"&&a):[];
+  if(!areas.length){box.textContent="Support Admin-এর Area Scope অসম্পূর্ণ: "+country;return;}
+  const chunks=areas.includes("*")?[null]:Array.from({length:Math.ceil(areas.length/30)},(_,i)=>areas.slice(i*30,(i+1)*30));
+  chunks.forEach((chunk,index)=>{
+   const constraints=[...common,where("countryCode","==",country)];
+   if(chunk)constraints.push(where("serviceAreaId","in",chunk));
+   listen(country+"-"+index,query(base,...constraints));queryCount++;
+  });
+ });
+ if(!queryCount)box.textContent="এই Support Admin-এর জন্য কোনো সক্রিয় SOS Area নির্ধারিত নেই।";
 }
+
 function loadCustomerSupportInbox(){
  if(stopCustomerMessages)stopCustomerMessages();
  stopCustomerMessages=onSnapshot(query(collectionGroup(db,"messages"),where("senderRole","==","customer")),snap=>{
