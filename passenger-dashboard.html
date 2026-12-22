@@ -569,7 +569,7 @@ document.getElementById("publicSosSendBtn").addEventListener("click",async()=>{
  button.disabled=true;status.textContent="GPS যাচাই করে SOS পাঠানো হচ্ছে...";
  try{
   const gps=await getFreshRequiredGps();
-  await addDoc(collection(db,"publicSosRequests"),{customerId:auth.currentUser.uid,customerPhone:phone,pickupLat:gps.lat,pickupLng:gps.lng,accuracy:Number(gps.accuracy||0),message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:serverTimestamp()});
+  const createPublicSos=httpsCallable(functions,"createPublicSosRequest");await createPublicSos({customerPhone:phone,pickupLat:gps.lat,pickupLng:gps.lng,accuracy:Number(gps.accuracy||0)});
   status.textContent="Public SOS পাঠানো হয়েছে। Support Team-এর Response অপেক্ষা করুন।";
  }catch(e){status.textContent="SOS পাঠানো যায়নি: "+(e.code||e.message); }
  finally{button.disabled=false;}
@@ -1007,7 +1007,7 @@ function loadMyBookings(uid){
         const profileSnap=await getDoc(doc(db,"passengerProfiles",auth.currentUser.uid));
         const customerPhone=String(profileSnap.data()?.phone||profileSnap.data()?.mobile||"");
         if(!/^(?:01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(customerPhone))throw new Error("আপনার Customer Profile-এ সঠিক আন্তর্জাতিক ফোন নম্বর নেই। Support-এর মাধ্যমে ঠিক করুন।");
-        await setDoc(doc(db,"rideSosAlerts",booking.id),{rideId:booking.id,customerId:auth.currentUser.uid,assignedRiderId:booking.driverId,customerPhone,pickupLat:pos.coords.latitude,pickupLng:pos.coords.longitude,accuracy:Number(pos.coords.accuracy||0),message:"Customer জরুরি সাহায্য চেয়েছেন।",status:"open",createdAt:serverTimestamp()});
+        const createRideSos=httpsCallable(functions,"createRideSosAlert");await createRideSos({rideId:booking.id,pickupLat:pos.coords.latitude,pickupLng:pos.coords.longitude,accuracy:Number(pos.coords.accuracy||0)});
         sosNote.textContent="SOS পাঠানো হয়েছে। Rider-এর Response-এর জন্য অপেক্ষা করুন।";
         const sosRef=doc(db,"rideSosAlerts",booking.id);
         const cancelButton=document.createElement("button");cancelButton.type="button";cancelButton.textContent="SOS বাতিল করুন";cancelButton.style.background="#64748b";cancelButton.hidden=true;
