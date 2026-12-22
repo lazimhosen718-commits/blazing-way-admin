@@ -63,6 +63,28 @@ for (const [page, guard, profileRead] of dashboardGuards) {
   process.stdout.write("PASS " + page + " active-session account guard\\n");
 }
 
+
+const passwordResetPages = [
+  ["admin.html", "Admin account"],
+  ["driver-login.html", "BLAZING-WAY account"],
+  ["food-rider-login.html", "BLAZING-WAY account"],
+  ["parcel-rider.html", "BLAZING-WAY account"],
+  ["merchant-login.html", "BLAZING-WAY account"]
+];
+for (const [page, accountLabel] of passwordResetPages) {
+  const html = await readFile(new URL("../" + page, import.meta.url), "utf8");
+  if (!html.includes("sendPasswordResetEmail") || !html.includes('id="resetPasswordBtn"')) {
+    throw new Error(page + " must expose Firebase email password recovery");
+  }
+  if (!html.includes("auth/too-many-requests") || !html.includes("Inbox ও Spam folder")) {
+    throw new Error(page + " must handle Firebase throttling and explain email delivery");
+  }
+  if (!html.includes("যদি এই Email-এ " + accountLabel + " থাকে, Reset Email পাঠানো হয়েছে।")) {
+    throw new Error(page + " must use a generic password-reset success message");
+  }
+  process.stdout.write("PASS " + page + " password-reset safety checks\\n");
+}
+
 for (const page of pages) {
   const html = await readFile(new URL("../" + page, import.meta.url), "utf8");
   const scripts = [...html.matchAll(/<script\s+type=["']module["'][^>]*>([\s\S]*?)<\/script>/gi)];
