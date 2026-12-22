@@ -76,3 +76,39 @@ test("fails closed when App Check allowlist configuration is missing", async () 
     error => error.status === 503
   );
 });
+
+
+test("rejects a missing App Check token", async () => {
+  await assert.rejects(
+    verifyFirebaseAppCheckToken("", {
+      projectNumber: PROJECT_NUMBER, projectId: PROJECT_ID,
+      allowedAppIds: [APP_ID], nowSeconds: NOW, fetchImpl: async () => {
+        throw new Error("JWKS must not be fetched for a missing token");
+      }
+    }),
+    error => error.status === 401
+  );
+});
+
+test("rejects malformed App Check token segments", async () => {
+  await assert.rejects(
+    verifyFirebaseAppCheckToken("not-a-jwt", {
+      projectNumber: PROJECT_NUMBER, projectId: PROJECT_ID,
+      allowedAppIds: [APP_ID], nowSeconds: NOW
+    }),
+    error => error.status === 401
+  );
+});
+
+test("rejects a token with a tampered signature", async () => {
+  const { token, fetchImpl } = await fixture();
+  const parts = token.split(".");
+  parts[2] = base64url(new Uint8Array(256).fill(7));
+  await assert.rejects(
+    verifyFirebaseAppCheckToken(parts.join("."), {
+      projectNumber: PROJECT_NUMBER, projectId: PROJECT_ID,
+      allowedAppIds: [APP_ID], nowSeconds: NOW, fetchImpl
+    }),
+    error => error.status === 401
+  );
+});
