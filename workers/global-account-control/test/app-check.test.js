@@ -1,3 +1,4 @@
+import { webcrypto as crypto } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { verifyFirebaseAppCheckToken } from "../src/app-check.js";
