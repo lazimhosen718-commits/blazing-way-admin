@@ -534,6 +534,37 @@ test("Only Support Admin can acknowledge and only the assigned handler can resol
  await assertFails(updateDoc(doc(another,"publicSosRequests","public-sos-2"),{status:"resolved",resolvedBy:"support-user-2",resolvedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
  await assertSucceeds(updateDoc(doc(dbByRole.support,"publicSosRequests","public-sos-2"),{status:"resolved",resolvedBy:"support-user",resolvedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
 });
+test("Support Admin scoped Public SOS query returns only its assigned Country and Area", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    const trusted = {
+      customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4,
+      status: "open", createdAt: new Date(),
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      serviceKey: "customer_support"
+    };
+    await setDoc(doc(db, "publicSosRequests", "query-sos-in-scope"), {
+      ...trusted, customerId: "customer-in", countryCode: "BD", serviceAreaId: "dhaka-north"
+    });
+    await setDoc(doc(db, "publicSosRequests", "query-sos-outside-area"), {
+      ...trusted, customerId: "customer-out-area", countryCode: "BD", serviceAreaId: "dhaka-south"
+    });
+    await setDoc(doc(db, "publicSosRequests", "query-sos-outside-country"), {
+      ...trusted, customerId: "customer-out-country", countryCode: "US", serviceAreaId: "new-york"
+    });
+  });
+  const scopedQuery = query(
+    collection(dbByRole.support, "publicSosRequests"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("serviceKey", "==", "customer_support"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "in", ["dhaka-north"])
+  );
+  const result = await assertSucceeds(getDocs(scopedQuery));
+  assert.deepEqual(result.docs.map(item => item.id), ["query-sos-in-scope"]);
+});
+
 // Ride SOS privacy and response-state regression tests.
 test("Global Support sectors grant Ride, Food and SOS across countries, but deny unassigned sectors", async () => {
   const uid = "support-global-sectors";
