@@ -4,7 +4,7 @@ compatibility_date = "2026-12-15"
 
 [vars]
 APP_CHECK_ENFORCEMENT = "false" # Keep disabled until each client sends Firebase App Check tokens.
-APP_CHECK_PROJECT_NUMBER = "100523779075"
+FIREBASE_PROJECT_NUMBER = "100523779075"
 APP_CHECK_ALLOWED_APP_IDS = "1:100523779075:web:732df54a1b0565f02e1a36" # Add verified native App IDs before enforcement.
 FIREBASE_PROJECT_ID = "blazing-way"
 # Exact origin of the Super Admin dashboard (admin.html is hosted below this origin).
