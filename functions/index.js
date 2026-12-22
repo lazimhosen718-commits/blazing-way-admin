@@ -182,6 +182,25 @@ exports.updateRideCommissionRates = onCall(async (request) => {
  * Existing production flows must be migrated to consume each field before
  * the corresponding operational feature is considered live.
  */
+exports.getPublishedRidePricing = onCall(async (request) => {
+  await requireUser(request);
+  const snap = await db.collection("platformSettings").doc("rideOperations").get();
+  const data = snap.exists ? snap.data() || {} : {};
+  const numericOr = (key, fallback) => {
+    const value = Number(data[key]);
+    return Number.isFinite(value) ? value : fallback;
+  };
+  return {
+    bikeBaseFare: numericOr("bikeBaseFare", 0),
+    bikePerKm: numericOr("bikePerKm", 0),
+    carBaseFare: numericOr("carBaseFare", 0),
+    carPerKm: numericOr("carPerKm", 0),
+    minimumFare: numericOr("minimumFare", 0),
+    surgeEnabled: data.surgeEnabled === true,
+    surgeMultiplier: numericOr("surgeMultiplier", 1)
+  };
+});
+
 exports.getRideOperationsSettings = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const snap = await db.collection("platformSettings").doc("rideOperations").get();
