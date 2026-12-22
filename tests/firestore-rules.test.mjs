@@ -438,6 +438,13 @@ test("Customer cannot create Ride bookings directly; callable must stamp trusted
   }));
 });
 
+test("Customer cannot read private rideOperations settings directly", async () => {
+  const customerDb = env.authenticatedContext("customer-1").firestore();
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertFails(getDoc(doc(customerDb, "platformSettings", "rideOperations")));
+  await assertSucceeds(getDoc(doc(superDb, "platformSettings", "rideOperations")));
+});
+
 test("Only Super Admin can read global platform control settings", async () => {
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
   const serviceDb = env.authenticatedContext("service-admin-1").firestore();
