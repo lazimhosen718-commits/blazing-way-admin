@@ -19,7 +19,7 @@ const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-c
 const { resolveRoadDistanceKm } = require("./route-distance");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
 const { validateLocationConsent, validateCoordinates, canPublishLocation } = require("./device-location-sharing");
-const { sanitizeAdminAccount, sanitizeSecurityReviewTicket, isAdminAccountStatus } = require("./super-admin-monitoring");
+const { sanitizeAdminAccount, sanitizeSecurityReviewTicket, sanitizeSuperAdminSupportTicket, isAdminAccountStatus } = require("./super-admin-monitoring");
 
 initializeApp();
 const db = getFirestore();
@@ -2648,6 +2648,24 @@ exports.sendSupportTicketMessage = onCall(async (request) => {
   return { success: true, ticketId, senderRole };
 });
 
+
+// Super Admin receives only support-ticket routing/status metadata.
+// Customer identity, message bodies, phone, email, address and GPS remain private.
+exports.listSuperAdminSupportTicketQueue = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const snapshot = await db.collection("supportTickets")
+    .orderBy("updatedAt", "desc")
+    .limit(100)
+    .get();
+  const tickets = snapshot.docs.map(doc => sanitizeSuperAdminSupportTicket(doc.id, doc.data()));
+  await db.collection("adminAuditLogs").add({
+    actorUid,
+    action: "list_super_admin_support_ticket_queue",
+    resultCount: tickets.length,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { tickets, count: tickets.length };
+});
 
 /**
  * Security review workflow. VPN, foreign IP and paid networks alone never
