@@ -623,8 +623,8 @@ service cloud.firestore {
     }
 
     match /platformSettings/{settingId} {
-      // Customers need published ride pricing only; commission and private settings remain Super Admin-only.
-      allow read: if isSuperAdmin() || (signedIn() && settingId == 'rideOperations');
+      // Platform settings are private; customers receive a fare-only callable projection.
+      allow read: if isSuperAdmin();
       allow create, update, delete: if false;
     }
 
