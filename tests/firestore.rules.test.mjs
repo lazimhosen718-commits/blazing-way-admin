@@ -577,3 +577,41 @@ test("Customer cannot send SOS for another customer's ride", async () => {
     message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
   }));
 });
+
+
+test("Support Admin cannot read private Ride SOS even with global Public SOS scope", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, "adminAccounts", "support-no-ride-sos"), {
+      uid: "support-no-ride-sos", role: "support", status: "active",
+      supportSectorScope: {
+        scopeType: "global_support_sectors", countryCodes: ["*"],
+        serviceKeys: ["customer_support"], serviceAreas: { "*": ["*"] }
+      }
+    });
+    await setDoc(doc(db, "rideSosAlerts", "support-private-ride-sos"), {
+      rideId: "support-private-ride-sos", customerId: "ride-sos-owner",
+      assignedRiderId: "ride-sos-driver", customerPhone: "01712345678",
+      pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      status: "open", createdAt: new Date()
+    });
+  });
+  const supportDb = env.authenticatedContext("support-no-ride-sos").firestore();
+  await assertFails(getDoc(doc(supportDb, "rideSosAlerts", "support-private-ride-sos")));
+});
+
+test("Super Admin has read-only Ride SOS oversight and cannot change lifecycle status", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "rideSosAlerts", "superadmin-readonly-sos"), {
+      rideId: "superadmin-readonly-sos", customerId: "ride-sos-owner",
+      assignedRiderId: "ride-sos-driver", customerPhone: "01712345678",
+      pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
+      status: "open", createdAt: new Date()
+    });
+  });
+  const superAdminDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(getDoc(doc(superAdminDb, "rideSosAlerts", "superadmin-readonly-sos")));
+  await assertFails(updateDoc(doc(superAdminDb, "rideSosAlerts", "superadmin-readonly-sos"), {
+    status: "resolved", resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+});
