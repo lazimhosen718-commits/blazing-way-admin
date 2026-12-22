@@ -564,7 +564,7 @@ document.getElementById("publicSosSendBtn").addEventListener("click",async()=>{
  const button=document.getElementById("publicSosSendBtn"),status=document.getElementById("publicSosStatus");
  if(!auth.currentUser||!passengerReady){status.textContent="Customer account যাচাই হচ্ছে। একটু পরে চেষ্টা করুন।";return;}
  const phone=document.getElementById("publicSosPhone").value.trim();
- if(!/^(01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$/.test(phone)){status.textContent="সঠিক মোবাইল নম্বর লিখুন।";return;}
+ if(!/^(01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(phone)){status.textContent="সঠিক মোবাইল নম্বর লিখুন।";return;}
  if(!confirm("আপনার বর্তমান GPS অবস্থান ও ফোন নম্বর BLAZING-WAY Support Team-কে পাঠাবেন? জরুরি বিপদে স্থানীয় সরকারি জরুরি নম্বরেও যোগাযোগ করুন।"))return;
  button.disabled=true;status.textContent="GPS যাচাই করে SOS পাঠানো হচ্ছে...";
  try{
