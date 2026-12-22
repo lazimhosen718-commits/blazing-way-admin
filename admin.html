@@ -101,6 +101,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <h2>🆘 Public SOS — Support Team</h2>
  <p class="small">শুধু সক্রিয় Support Admin এবং Super Admin এই Inbox দেখতে পারবেন। SOS গ্রহণ করলে Customer Status আপডেট হবে।</p>
  <div id="publicSosInbox">SOS লোড হচ্ছে...</div>
+ <h3>Ride-linked SOS — Super Admin View</h3>
+ <div id="rideSosAdminInbox">Ride SOS লোড হচ্ছে...</div>
 </div>
 
 <div class="card" id="customerSupportInboxCard" style="display:none">
@@ -735,6 +737,7 @@ function applyAdminRoleVisibility(){
 onAuthStateChanged(auth,async user=>{
 
  if(stopPublicSosRequests){stopPublicSosRequests();stopPublicSosRequests=null;}
+ if(stopRideSosAdminRequests){stopRideSosAdminRequests();stopRideSosAdminRequests=null;}
  if(supportRideStop){supportRideStop();supportRideStop=null;}
  if(supportFoodStop){supportFoodStop();supportFoodStop=null;}
  currentSupportSectorKeys=[];
@@ -822,6 +825,7 @@ onAuthStateChanged(auth,async user=>{
     loadCustomerCommunicationAdmin();
     loadCustomerSupportInbox();
     loadPublicSosInbox(false);
+    loadRideSosAdminInbox();
    }else{
     $("customerCommunicationAdmin").style.display="none";
     if(currentAdminRoles.includes("support") && currentSupportSectorKeys.includes("customer_support")) loadPublicSosInbox(true);
@@ -921,6 +925,7 @@ function loadParcelRiderApplications(){
 let stopAdminOffers=null;
 let stopCustomerMessages=null;
 let stopPublicSosRequests=null;
+let stopRideSosAdminRequests=null;
 function loadCustomerCommunicationAdmin(){
  if(stopAdminOffers)stopAdminOffers();
  if(stopCustomerMessages)stopCustomerMessages();
@@ -1019,6 +1024,23 @@ function loadPublicSosInbox(isScopedSupport=false){
  if(!queryCount)box.textContent="এই Support Admin-এর জন্য কোনো সক্রিয় SOS Area নির্ধারিত নেই।";
 }
 
+function loadRideSosAdminInbox(){
+ if(stopRideSosAdminRequests)stopRideSosAdminRequests();
+ const box=$("rideSosAdminInbox");if(!box)return;
+ stopRideSosAdminRequests=onSnapshot(collection(db,"rideSosAlerts"),snap=>{
+  box.replaceChildren();
+  const docs=snap.docs.slice().sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
+  if(!docs.length){box.textContent="এখনো কোনো Ride-linked SOS নেই।";return;}
+  docs.forEach(d=>{
+   const x=d.data(),row=document.createElement("div");row.className="application";
+   const title=document.createElement("strong");title.textContent="🆘 "+(x.status||"open").toUpperCase()+" • Ride "+(x.rideId||d.id);row.append(title);
+   const details=document.createElement("p");details.textContent="Customer UID: "+(x.customerId||"—")+" | Assigned Rider: "+(x.assignedRiderId||"—")+" | ফোন: "+(x.customerPhone||"—");row.append(details);
+   const gps=document.createElement("a");gps.href="https://www.google.com/maps?q="+encodeURIComponent(x.pickupLat+","+x.pickupLng);gps.target="_blank";gps.rel="noopener noreferrer";gps.textContent="📍 Customer GPS Map খুলুন";row.append(gps);
+   const time=document.createElement("p");time.className="small";time.textContent=x.createdAt?.toDate?x.createdAt.toDate().toLocaleString("bn-BD"):"";row.append(time);
+   box.append(row);
+  });
+ },e=>{box.textContent="Ride SOS load হয়নি: "+(e.code||e.message);});
+}
 function loadCustomerSupportInbox(){
  if(stopCustomerMessages)stopCustomerMessages();
  stopCustomerMessages=onSnapshot(query(collectionGroup(db,"messages"),where("senderRole","==","customer")),snap=>{
