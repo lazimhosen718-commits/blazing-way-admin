@@ -165,6 +165,8 @@ auth,email,password
 
 const user=result.user;
 
+await assertAccountActive(db,user);
+
 const profileRef=doc(db,"passengerProfiles",user.uid);
 const profileSnap=await getDoc(profileRef);
 
@@ -174,8 +176,6 @@ profileSnap.data().role!=="passenger"){
 await signOut(auth);
 throw new Error("not-passenger");
 }
-
-await assertAccountActive(db,user);
 
 await recordLoginEvent(user,"customer");
 
