@@ -1024,7 +1024,7 @@ exports.createRideSosAlert = onCall(async (request) => {
     }
 
     const customerPhone = String(customerSnap.data().phone || customerSnap.data().mobile || "").trim();
-    if (!/^(01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$/.test(customerPhone)) {
+    if (!/^(01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(customerPhone)) {
       throw new HttpsError("failed-precondition", "Customer Profile-এ সঠিক ফোন নম্বর নেই।");
     }
 
