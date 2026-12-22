@@ -5,7 +5,7 @@ import {doc,getDoc} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-fir
 // Shared BLAZING-WAY login-history client.
 // App Check stays inactive until an owner-configured reCAPTCHA v3 site key is supplied.
 const appCheckByApp = new WeakMap();
-async function getAppCheckRequestHeaders() {
+export async function getAppCheckRequestHeaders() {
   try {
     const siteKey = String(window.BLAZING_WAY_RECAPTCHA_V3_SITE_KEY || "").trim();
     if (!siteKey) return {};
