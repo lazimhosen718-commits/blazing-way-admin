@@ -10,7 +10,7 @@ const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { resolveOrderMarketForPoint } = require("./order-market-scope");
-const { getSosAccuracyDecision, getRideSosEligibilityDecision } = require("./sos-policy");
+const { getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision } = require("./sos-policy");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
   hasValidGpsCoordinates,
@@ -962,15 +962,24 @@ exports.createPublicSosRequest = onCall(async (request) => {
   const market = resolveOrderMarketForPoint(registrySnap.data(), ["customer_support"], pickupLat, pickupLng);
   if (!market.allowed) throw new HttpsError("failed-precondition", "এই GPS এলাকায় BLAZING-WAY Support SOS চালু নেই।");
   const ref = db.collection("publicSosRequests").doc();
-  await ref.create({
-    customerId: uid, customerPhone, pickupLat, pickupLng,
-    accuracy: accuracyDecision.accuracy,
-    message: "Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",
-    status: "open", createdAt: FieldValue.serverTimestamp(),
-    countryCode: market.countryCode, serviceKey: market.serviceKey,
-    serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
-    marketMetadataVersion: 1, marketMetadataSource: "server_registry",
-    marketMetadataResolvedAt: FieldValue.serverTimestamp()
+  const rateRef = db.collection("sosRateLimits").doc(uid);
+  await db.runTransaction(async (tx) => {
+    const rateSnap = await tx.get(rateRef);
+    const rateDecision = getSosRateLimitDecision({ state: rateSnap.exists ? rateSnap.data() : null });
+    if (!rateDecision.allowed) {
+      throw new HttpsError("resource-exhausted", "অল্প সময়ে অতিরিক্ত SOS পাঠানো হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।");
+    }
+    tx.create(ref, {
+      customerId: uid, customerPhone, pickupLat, pickupLng,
+      accuracy: accuracyDecision.accuracy,
+      message: "Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",
+      status: "open", createdAt: FieldValue.serverTimestamp(),
+      countryCode: market.countryCode, serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      marketMetadataResolvedAt: FieldValue.serverTimestamp()
+    });
+    tx.set(rateRef, { ...rateDecision.state, updatedAt: FieldValue.serverTimestamp() });
   });
   return { success: true, requestId: ref.id, status: "open" };
 });
@@ -993,15 +1002,17 @@ exports.createRideSosAlert = onCall(async (request) => {
   const rideRef = db.collection("rideBookings").doc(rideId);
   const customerRef = db.collection("passengerProfiles").doc(uid);
   const sosRef = db.collection("rideSosAlerts").doc(rideId);
+  const rateRef = db.collection("sosRateLimits").doc(uid);
 
-  // Re-read the Ride, Customer and assigned Driver in one transaction.
+  // Re-read the Ride, Customer, existing SOS and rate limit in one transaction.
   // This prevents a stale pre-transaction check from creating SOS after a
   // Ride has completed, been cancelled, or had its assignment changed.
   await db.runTransaction(async (tx) => {
-    const [rideSnap, customerSnap, existingSosSnap] = await Promise.all([
+    const [rideSnap, customerSnap, existingSosSnap, rateSnap] = await Promise.all([
       tx.get(rideRef),
       tx.get(customerRef),
-      tx.get(sosRef)
+      tx.get(sosRef),
+      tx.get(rateRef)
     ]);
     if (!rideSnap.exists || !customerSnap.exists || customerSnap.data().role !== "passenger") {
       throw new HttpsError("permission-denied", "সঠিক Customer ও Ride পাওয়া যায়নি।");
@@ -1032,6 +1043,10 @@ exports.createRideSosAlert = onCall(async (request) => {
       throw new HttpsError("failed-precondition", "Customer Profile-এ সঠিক ফোন নম্বর নেই।");
     }
 
+    const rateDecision = getSosRateLimitDecision({ state: rateSnap.exists ? rateSnap.data() : null });
+    if (!rateDecision.allowed) {
+      throw new HttpsError("resource-exhausted", "অল্প সময়ে অতিরিক্ত SOS পাঠানো হয়েছে। Support-এর সঙ্গে যোগাযোগ করুন।");
+    }
     tx.create(sosRef, {
       rideId, customerId: uid, assignedRiderId: driverId, customerPhone,
       pickupLat, pickupLng,
@@ -1039,6 +1054,7 @@ exports.createRideSosAlert = onCall(async (request) => {
       message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open",
       createdAt: FieldValue.serverTimestamp()
     });
+    tx.set(rateRef, { ...rateDecision.state, updatedAt: FieldValue.serverTimestamp() });
   });
 
   return { success: true, rideId, status: "open" };
