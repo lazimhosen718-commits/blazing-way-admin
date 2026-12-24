@@ -85,3 +85,14 @@ test("SOS rate limit resets after the window and fails closed on invalid configu
   }), { allowed: true, state: { windowStartMs: 1600000, count: 1 } });
   assert.equal(getSosRateLimitDecision({ state: {}, now: NaN }).allowed, false);
 });
+test("SOS rate limit fails closed on corrupted or future persisted state", () => {
+  for (const state of [
+    {},
+    { windowStartMs: 1000000, count: 0 },
+    { windowStartMs: 1000000, count: 1.5 },
+    { windowStartMs: 2000000, count: 1 }
+  ]) {
+    const result = getSosRateLimitDecision({ state, now: 1500000 });
+    assert.deepEqual(result, { allowed: false, reason: "rate_limit_state_invalid" });
+  }
+});
