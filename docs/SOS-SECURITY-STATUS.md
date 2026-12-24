@@ -1,0 +1,49 @@
+# BLAZING-WAY SOS Security Status
+
+Audit date: 2026-12-24
+Branch: `security/ride-sos-response`
+Pull request: #12 (Draft; not merged)
+
+## Code present in this branch
+
+- Public SOS and private Ride SOS creation are Callable Function paths; direct client Firestore creates are denied by Rules.
+- Public SOS validates the signed-in Customer profile, profile phone, GPS coordinates and trusted Country/Service/Area registry before server-stamping market metadata.
+- Ride SOS validates the Customer's own Ride, accepted/in-progress lifecycle, assigned approved Bike/Car driver, profile phone and GPS values.
+- Ride SOS re-reads the Ride, Customer, existing SOS record and assigned Driver in one Firestore transaction before creating the alert. This prevents stale pre-transaction reads from creating an alert after a Ride state/assignment change and prevents duplicate per-Ride alerts.
+- SOS GPS accuracy accepts any finite non-negative numeric value; no arbitrary accuracy cutoff is applied.
+- Customer may cancel their own open/acknowledged alert. Only the assigned approved driver may acknowledge and resolve. Customer identity, phone, GPS, driver assignment and creation time remain immutable.
+- Super Admin has read-only oversight of private Ride SOS. Support Admin Public SOS scope does not grant access to private Ride SOS.
+- Policy unit tests cover Customer ownership, active Ride states, approved Bike/Car driver eligibility, rejection of unapproved/Food/Parcel drivers, and SOS rate-limit boundaries.
+- Public SOS and Ride SOS now share an atomic per-Customer rate limit: at most 5 accepted SOS submissions per rolling 10-minute window. The counter is updated in the same Firestore transaction as SOS creation; Firestore's default-deny rule blocks direct client access to `sosRateLimits`.
+- Rate limiting is a spam/abuse control, not a substitute for staffed emergency response; users who hit the limit must still be able to contact Support through an independent verified channel.
+
+## CI status
+
+The latest PR head `c7167585565991368e526c4e85a8540f1c71c939` completed all five required pull-request workflows successfully (run IDs `51626730720`, `51626730599`, `51626730705`, `51626730587`, `51626730590`):
+- Cloud Functions validation — SUCCESS
+- Admin Scope validation — SUCCESS
+- Customer/Admin Dashboard JavaScript validation — SUCCESS
+- Firestore Rules Security Tests — SUCCESS
+- Firestore Rules validation — SUCCESS
+
+The latest head also adds fail-closed validation for corrupted, missing, or future-dated persisted SOS rate-limit state, with regression tests. These CI results prove repository checks only, not deployment or live end-to-end readiness.
+
+## Not deployed / not live-verified
+
+- Firebase Callable Functions are not deployed. The current Spark-only / $0 constraint prevents assuming a deployable Cloud Functions runtime.
+- Firestore Rules and indexes in this branch are not published to the live Firebase project.
+- The active Country/Service/Area registry is not configured and verified against a real service area.
+- No real Customer → Support Team → assigned Driver SOS end-to-end device test has been completed.
+- Staffed Support coverage, escalation/response time and operational readiness have not been verified.
+- No production SOS service may be advertised or activated based only on this repository code or CI.
+
+## Release gates
+
+1. Select and security-review a Spark-compatible trusted backend before enabling SOS. The current Callable Functions implementation is still not deployed; the rate-limit code is not active in production. Never expose a service-account private key to browser/APK clients or open direct Firestore writes to bypass the callable boundary.
+2. Configure a least-privilege server credential only in the chosen backend's secret store; verify token validation, App Check, origin, rate limiting, audit logging and Firestore transaction behavior.
+3. Configure and verify real Country/Service/Area registry records and keep unapproved markets inactive.
+4. Publish Rules/indexes only after review and owner approval.
+5. Run emulator tests and real-device end-to-end tests with Customer, assigned approved Driver and Support/Super Admin accounts.
+6. Confirm staffed support operations, escalation and incident response before any public launch.
+
+No PR merge, Firebase Rules/index publication, billing-plan change or production deployment is authorized by this status document.

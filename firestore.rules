@@ -30,6 +30,51 @@ service cloud.firestore {
     function isFoodRiderAdmin() { return hasAdminRole('food_rider'); }
     function isParcelAdmin() { return hasAdminRole('parcel'); }
     function isSupportAdmin() { return hasAdminRole('support'); }
+    // Support access is limited to trusted, server-stamped Country/Service/Area scope.
+    // Legacy or client-supplied market metadata is not sufficient.
+    function hasSupportMarketScope(record) {
+      let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
+      let account = get(adminPath).data;
+      // Guard field access because collection queries may encounter legacy documents
+      // without market metadata. Missing fields must deny safely, not error the whole query.
+      // Global Support queries must work across countries without requiring a
+      // country filter. Only server-stamped version/source and assigned service
+      // keys are required for the global wildcard scope.
+      let metadataValid = record.marketMetadataVersion == 1
+        && record.marketMetadataSource == 'server_registry';
+      let globalSectorScope = metadataValid
+        && account.supportSectorScope is map
+        && account.supportSectorScope.scopeType == 'global_support_sectors'
+        && account.supportSectorScope.countryCodes is list
+        && account.supportSectorScope.serviceKeys is list
+        && account.supportSectorScope.serviceAreas is map
+        && record.serviceKey in account.supportSectorScope.serviceKeys
+        && (('*' in account.supportSectorScope.countryCodes)
+          ? true
+          : (('countryCode' in record) && record.countryCode in account.supportSectorScope.countryCodes))
+        && (('*' in account.supportSectorScope.serviceAreas
+            && '*' in account.supportSectorScope.serviceAreas['*'])
+          ? true
+          : (('countryCode' in record) && ('serviceAreaId' in record)
+            && record.countryCode in account.supportSectorScope.serviceAreas
+            && record.serviceAreaId in account.supportSectorScope.serviceAreas[record.countryCode]));
+      let assignedAreaScope = metadataValid
+        && ('countryCode' in record) && ('serviceKey' in record) && ('serviceAreaId' in record)
+        && account.accessScope is map
+        && account.accessScope.countryCodes is list
+        && account.accessScope.serviceKeys is list
+        && account.accessScope.serviceAreas is map
+        && record.countryCode in account.accessScope.countryCodes
+        && record.serviceKey in account.accessScope.serviceKeys
+        && record.countryCode in account.accessScope.serviceAreas
+        && record.serviceAreaId in account.accessScope.serviceAreas[record.countryCode];
+      return signedIn()
+        && exists(adminPath)
+        && account.status == 'active'
+        && account.role == 'support'
+        && metadataValid
+        && (globalSectorScope || assignedAreaScope);
+    }
     function isApprovedEmergencyRiderProfile(riderId) {
       return (
         (exists(/databases/$(database)/documents/parcelRiderProfiles/$(riderId))
@@ -179,8 +224,9 @@ service cloud.firestore {
 
     match /rideBookings/{bookingId} {
       allow read: if isRideAdmin()
-        || (signedIn() && resource.data.passengerId == request.auth.uid)
-        || (signedIn() && resource.data.driverId == request.auth.uid && isApprovedDriver(request.auth.uid));
+        || (isSupportAdmin() && hasSupportMarketScope(resource.data))
+        || (signedIn() && 'passengerId' in resource.data && resource.data.passengerId == request.auth.uid)
+        || (signedIn() && 'driverId' in resource.data && resource.data.driverId == request.auth.uid && isApprovedDriver(request.auth.uid));
 
       allow create: if signedIn()
         && request.resource.data.keys().hasAll([
@@ -272,40 +318,84 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Public customer SOS, readable only by its owner and active Support Admins.
+    match /publicSosRequests/{requestId} {
+      // All Public SOS creation must pass through createPublicSosRequest callable.
+      allow create: if false;
+      allow read: if isSuperAdmin() || (signedIn() && resource.data.customerId == request.auth.uid) || (isSupportAdmin() && hasSupportMarketScope(resource.data));
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','handledBy','handledAt','resolvedBy','resolvedAt','cancelledAt','updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && ((resource.data.customerId == request.auth.uid
+          && resource.data.status in ['open','acknowledged']
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.cancelledAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','cancelledAt','updatedAt']))
+        || (isSupportAdmin() && hasSupportMarketScope(resource.data) && resource.data.status == 'open'
+          && request.resource.data.status == 'acknowledged'
+          && request.resource.data.handledBy == request.auth.uid
+          && request.resource.data.handledAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','handledBy','handledAt','updatedAt']))
+        || (isSupportAdmin() && hasSupportMarketScope(resource.data) && resource.data.status == 'acknowledged'
+          && resource.data.handledBy == request.auth.uid
+          && request.resource.data.status == 'resolved'
+          && request.resource.data.resolvedBy == request.auth.uid
+          && request.resource.data.resolvedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','resolvedBy','resolvedAt','updatedAt'])));
+      allow delete: if false;
+    }
     // Private BLAZING-WAY ride SOS: customer and assigned approved driver only.
     match /rideSosAlerts/{rideId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['rideId','customerId','assignedRiderId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
-        && request.resource.data.keys().hasOnly(['rideId','customerId','assignedRiderId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
-        && request.resource.data.rideId == rideId
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.assignedRiderId is string
-        && request.resource.data.customerPhone is string
-        && request.resource.data.customerPhone.matches('^(01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$')
-        && request.resource.data.pickupLat is number
-        && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number
-        && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.accuracy is number
-        && request.resource.data.accuracy >= 0
-        && request.resource.data.message == 'Customer জরুরি সাহায্য চেয়েছেন।'
-        && request.resource.data.status == 'open'
-        && request.resource.data.createdAt == request.time
-        && exists(/databases/$(database)/documents/rideBookings/$(rideId))
-        && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.passengerId == request.auth.uid
-        && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.driverId == request.resource.data.assignedRiderId
-        && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.status in ['accepted','in_progress'];
-
-      allow read: if signedIn()
+      // All private Ride SOS creation must pass through createRideSosAlert callable.
+      allow create: if false;
+      // Super Admin has global read-only visibility for safety oversight.
+      allow read: if isSuperAdmin() || (signedIn()
         && (
           resource.data.customerId == request.auth.uid
           || (
             resource.data.assignedRiderId == request.auth.uid
             && isApprovedDriver(request.auth.uid)
           )
+        ));
+
+      // Customer may cancel an unhandled SOS; only the assigned approved driver
+      // may acknowledge it and resolve it after acknowledgement.
+      // Identity, phone, GPS, assignment and creation time are immutable.
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','acknowledgedAt','resolvedAt','cancelledAt','updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            resource.data.customerId == request.auth.uid
+            && resource.data.status in ['open','acknowledged']
+            && request.resource.data.status == 'cancelled'
+            && request.resource.data.cancelledAt == request.time
+            && !('acknowledgedAt' in request.resource.data.diff(resource.data).affectedKeys())
+            && !('resolvedAt' in request.resource.data.diff(resource.data).affectedKeys())
+          )
+          ||
+          (
+            resource.data.assignedRiderId == request.auth.uid
+            && isApprovedDriver(request.auth.uid)
+            && resource.data.status == 'open'
+            && request.resource.data.status == 'acknowledged'
+            && request.resource.data.acknowledgedAt == request.time
+            && !('resolvedAt' in request.resource.data.diff(resource.data).affectedKeys())
+            && !('cancelledAt' in request.resource.data.diff(resource.data).affectedKeys())
+          )
+          ||
+          (
+            resource.data.assignedRiderId == request.auth.uid
+            && isApprovedDriver(request.auth.uid)
+            && resource.data.status == 'acknowledged'
+            && request.resource.data.status == 'resolved'
+            && request.resource.data.resolvedAt == request.time
+            && !('acknowledgedAt' in request.resource.data.diff(resource.data).affectedKeys())
+            && !('cancelledAt' in request.resource.data.diff(resource.data).affectedKeys())
+          )
         );
 
-      allow update, delete: if false;
+      allow delete: if false;
     }
 
     match /driverPayments/{paymentId} {
@@ -619,6 +709,7 @@ service cloud.firestore {
     // until the production order schema and server-side fee transaction exist.
     match /foodOrders/{orderId} {
       allow read: if (isFoodAdmin() || isFoodRiderAdmin())
+        || (isSupportAdmin() && hasSupportMarketScope(resource.data))
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.merchantId == request.auth.uid && isApprovedMerchant(request.auth.uid))
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedFoodRider(request.auth.uid))
@@ -666,26 +757,13 @@ service cloud.firestore {
     }
 
     match /parcelOrders/{orderId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','customerName','customerPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','receiverName','receiverPhone','parcelDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.pickupLat is number && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.customerName is string && request.resource.data.customerName.size() >= 2
-        && request.resource.data.pickupAddress is string && request.resource.data.pickupAddress.size() >= 4
-        && request.resource.data.deliveryAddress is string && request.resource.data.deliveryAddress.size() >= 4
-        && request.resource.data.receiverName is string && request.resource.data.receiverName.size() >= 2
-        && request.resource.data.receiverPhone is string && request.resource.data.receiverPhone.matches('^01[3-9][0-9]{8}$')
-        && request.resource.data.parcelDescription is string && request.resource.data.parcelDescription.size() >= 2
-        && request.resource.data.status == 'pending' && request.resource.data.assignedRiderId == null
-        && request.resource.data.createdAt == request.time;
+      allow create: if false; // Creation is server-authoritative via callable.
       allow read: if isSuperAdmin() || isParcelAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
-      allow update: if (
+      allow update: if resource != null && (
           (isSuperAdmin() || isParcelAdmin())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
@@ -709,26 +787,13 @@ service cloud.firestore {
     }
 
     match /businessDeliveryOrders/{orderId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','productDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.keys().hasOnly(['customerId','businessName','contactName','contactPhone','pickupAddress','pickupLat','pickupLng','deliveryAddress','productDescription','status','assignedRiderId','createdAt'])
-        && request.resource.data.pickupLat is number && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.businessName is string && request.resource.data.businessName.size() >= 2
-        && request.resource.data.contactName is string && request.resource.data.contactName.size() >= 2
-        && request.resource.data.contactPhone is string && request.resource.data.contactPhone.matches('^01[3-9][0-9]{8}$')
-        && request.resource.data.pickupAddress is string && request.resource.data.pickupAddress.size() >= 4
-        && request.resource.data.deliveryAddress is string && request.resource.data.deliveryAddress.size() >= 4
-        && request.resource.data.productDescription is string && request.resource.data.productDescription.size() >= 2
-        && request.resource.data.status == 'pending' && request.resource.data.assignedRiderId == null
-        && request.resource.data.createdAt == request.time;
+      allow create: if false; // Creation is server-authoritative via callable.
       allow read: if isSuperAdmin() || isParcelAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid));
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
-      allow update: if (
+      allow update: if resource != null && (
           (isSuperAdmin() || isParcelAdmin())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'

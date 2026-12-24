@@ -300,6 +300,17 @@ button{border-radius:14px}
 </div>
 </div>
 
+<!-- PUBLIC SOS -->
+<section class="card" id="publicSosCard" style="border:1px solid #fecaca;background:#fffafa">
+ <h2 style="color:#b42318">🆘 BLAZING-WAY Public SOS</h2>
+ <p class="small">জরুরি পরিস্থিতিতে তোমার বর্তমান GPS অবস্থান ও যোগাযোগ নম্বর BLAZING-WAY Support Team-কে পাঠাবে। এটি ৯৯৯ বা সরকারি জরুরি সেবার বিকল্প নয়।</p>
+ <label for="publicSosPhone">যোগাযোগের মোবাইল নম্বর</label>
+ <input id="publicSosPhone" type="tel" inputmode="tel" maxlength="16" placeholder="01XXXXXXXXX">
+ <button type="button" id="publicSosSendBtn" style="background:#b42318">🆘 জরুরি SOS পাঠান</button>
+ <p id="publicSosStatus" class="small" aria-live="polite">SOS পাঠালে Support Team-এর Response Status এখানে দেখাবে।</p>
+ <div id="publicSosHistory"></div>
+</section>
+
 <!-- RIDE BOOKING -->
 <div class="card" id="rideSection">
 <h2>🚕 Ride Booking</h2>
@@ -470,6 +481,8 @@ const myBookings=document.getElementById("myBookings");
 
 let passengerReady=false;
 let unsubscribeBookings=null;
+const rideSosStatusUnsubscribers=new Map();
+function stopRideSosStatusListeners(){for(const stop of rideSosStatusUnsubscribers.values()){try{stop();}catch(_){}}rideSosStatusUnsubscribers.clear();}
 let currentGps=null;
 let gpsRequested=false;
 let currentRoute=null;
@@ -522,6 +535,46 @@ function requestAppLocation(){
    :"বর্তমান GPS পাওয়া যায়নি। ফোনের Location চালু করে আবার চেষ্টা করুন।";
  },{enableHighAccuracy:true,maximumAge:30000,timeout:15000});
 }
+let stopPublicSosListener=null;
+function startPublicSosListener(uid){
+ if(stopPublicSosListener)stopPublicSosListener();
+ const history=document.getElementById("publicSosHistory");
+ stopPublicSosListener=onSnapshot(query(collection(db,"publicSosRequests"),where("customerId","==",uid)),snap=>{
+  history.replaceChildren();
+  const docs=snap.docs.slice().sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0)).slice(0,5);
+  if(!docs.length){history.textContent="আপনার কোনো Public SOS নেই।";return;}
+  docs.forEach(d=>{
+   const x=d.data(),row=document.createElement("div");row.className="booking-item";
+   const state=document.createElement("strong");
+   const labels={open:"Support Team-এর Response অপেক্ষমাণ",acknowledged:"Support Team সাহায্য করছে",resolved:"সহায়তা সম্পন্ন",cancelled:"SOS বাতিল"};
+   state.textContent=labels[x.status]||x.status;row.append(state);
+   const time=document.createElement("p");time.className="small";time.textContent=x.createdAt?.toDate?x.createdAt.toDate().toLocaleString("bn-BD"):"";row.append(time);
+   if(["open","acknowledged"].includes(x.status)){
+    const cancel=document.createElement("button");cancel.type="button";cancel.textContent="SOS বাতিল করুন";cancel.style.background="#64748b";
+    cancel.onclick=async()=>{if(!confirm("আপনি কি এই SOS বাতিল করতে চান?"))return;cancel.disabled=true;try{await updateDoc(doc(db,"publicSosRequests",d.id),{status:"cancelled",cancelledAt:serverTimestamp(),updatedAt:serverTimestamp()});}catch(e){cancel.disabled=false;alert("SOS বাতিল হয়নি: "+(e.code||e.message));}};
+    row.append(cancel);
+   }
+   history.append(row);
+  });
+  const latest=docs[0]?.data();
+  if(latest){const labels={open:"SOS পাঠানো হয়েছে — Support Team-এর Response অপেক্ষমাণ।",acknowledged:"Support Team SOS গ্রহণ করেছে এবং সাহায্য করছে।",resolved:"Support Team সহায়তা সম্পন্ন করেছে।",cancelled:"SOS বাতিল হয়েছে।"};document.getElementById("publicSosStatus").textContent=labels[latest.status]||"SOS Status: "+latest.status;}
+ },error=>{document.getElementById("publicSosStatus").textContent="SOS Status পাওয়া যাচ্ছে না: "+(error.code||error.message);});
+}
+document.getElementById("publicSosSendBtn").addEventListener("click",async()=>{
+ const button=document.getElementById("publicSosSendBtn"),status=document.getElementById("publicSosStatus");
+ if(!auth.currentUser||!passengerReady){status.textContent="Customer account যাচাই হচ্ছে। একটু পরে চেষ্টা করুন।";return;}
+ const phone=document.getElementById("publicSosPhone").value.trim();
+ if(!/^(01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(phone)){status.textContent="সঠিক মোবাইল নম্বর লিখুন।";return;}
+ if(!confirm("আপনার বর্তমান GPS অবস্থান ও ফোন নম্বর BLAZING-WAY Support Team-কে পাঠাবেন? জরুরি বিপদে স্থানীয় সরকারি জরুরি নম্বরেও যোগাযোগ করুন।"))return;
+ button.disabled=true;status.textContent="GPS যাচাই করে SOS পাঠানো হচ্ছে...";
+ try{
+  const gps=await getFreshRequiredGps();
+  const createPublicSos=httpsCallable(functions,"createPublicSosRequest");await createPublicSos({customerPhone:phone,pickupLat:gps.lat,pickupLng:gps.lng,accuracy:Number(gps.accuracy||0)});
+  status.textContent="Public SOS পাঠানো হয়েছে। Support Team-এর Response অপেক্ষা করুন।";
+ }catch(e){status.textContent="SOS পাঠানো যায়নি: "+(e.code||e.message); }
+ finally{button.disabled=false;}
+});
+
 document.getElementById("gpsRetryBtn").addEventListener("click",()=>{
  gpsRequested=false;requestAppLocation();
 });
@@ -695,9 +748,9 @@ async function submitParcelBooking(){
  const b=document.getElementById("parcelBookBtn");b.disabled=true;
  try{
   const gps=await getFreshRequiredGps();
-  const profile=(await getDoc(doc(db,"passengerProfiles",user.uid))).data()||{};
-  const ref=await addDoc(collection(db,"parcelOrders"),{customerId:user.uid,customerName:profile.fullName||user.displayName||"Customer",customerPhone:profile.phone||"",pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
-  parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+ref.id,true);
+  const call=httpsCallable(functions,"placeParcelOrder");
+  const result=await call({pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,receiverName:receiver,receiverPhone:phone,parcelDescription:description});
+  parcelMsg("parcelMessage","Parcel booking জমা হয়েছে। Booking ID: "+result.data.orderId,true);
   ["parcelPickup","parcelDrop","parcelReceiver","parcelReceiverPhone","parcelDescription"].forEach(id=>document.getElementById(id).value="");
  }catch(e){parcelMsg("parcelMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
 }
@@ -708,8 +761,9 @@ async function submitBusinessBooking(){
  const b=document.getElementById("businessBookBtn");b.disabled=true;
  try{
   const gps=await getFreshRequiredGps();
-  const ref=await addDoc(collection(db,"businessDeliveryOrders"),{customerId:user.uid,businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,productDescription:description,status:"pending",assignedRiderId:null,createdAt:serverTimestamp()});
-  parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+ref.id,true);
+  const call=httpsCallable(functions,"placeBusinessDeliveryOrder");
+  const result=await call({businessName:business,contactName:contact,contactPhone:phone,pickupAddress:pickup,pickupLat:gps.lat,pickupLng:gps.lng,deliveryAddress:drop,productDescription:description});
+  parcelMsg("businessMessage","Business Delivery booking জমা হয়েছে। Booking ID: "+result.data.orderId,true);
  }catch(e){parcelMsg("businessMessage","বুকিং হয়নি: "+(e.code||e.message));}finally{b.disabled=false;}
 }
 document.getElementById("parcelBookBtn").addEventListener("click",submitParcelBooking);
@@ -865,7 +919,8 @@ function loadMyBookings(uid){
   bookingsQuery,
   (snapshot)=>{
 
-   myBookings.innerHTML="";
+   stopRideSosStatusListeners();
+    myBookings.innerHTML="";
 
    if(snapshot.empty){
     myBookings.textContent="আপনার কোনো Ride Booking নেই।";
@@ -952,8 +1007,19 @@ function loadMyBookings(uid){
         const profileSnap=await getDoc(doc(db,"passengerProfiles",auth.currentUser.uid));
         const customerPhone=String(profileSnap.data()?.phone||profileSnap.data()?.mobile||"");
         if(!/^(?:01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(customerPhone))throw new Error("আপনার Customer Profile-এ সঠিক আন্তর্জাতিক ফোন নম্বর নেই। Support-এর মাধ্যমে ঠিক করুন।");
-        await setDoc(doc(db,"rideSosAlerts",booking.id),{rideId:booking.id,customerId:auth.currentUser.uid,assignedRiderId:booking.driverId,customerPhone,pickupLat:pos.coords.latitude,pickupLng:pos.coords.longitude,accuracy:Number(pos.coords.accuracy||0),message:"Customer জরুরি সাহায্য চেয়েছেন।",status:"open",createdAt:serverTimestamp()});
-        sosNote.textContent="SOS Assigned Driver-এর কাছে পাঠানো হয়েছে। Driver আপনার GPS অবস্থান ও ফোন নম্বর দেখতে পারবেন।";
+        const createRideSos=httpsCallable(functions,"createRideSosAlert");await createRideSos({rideId:booking.id,pickupLat:pos.coords.latitude,pickupLng:pos.coords.longitude,accuracy:Number(pos.coords.accuracy||0)});
+        sosNote.textContent="SOS পাঠানো হয়েছে। Rider-এর Response-এর জন্য অপেক্ষা করুন।";
+        const sosRef=doc(db,"rideSosAlerts",booking.id);
+        const cancelButton=document.createElement("button");cancelButton.type="button";cancelButton.textContent="SOS বাতিল করুন";cancelButton.style.background="#64748b";cancelButton.hidden=true;
+        cancelButton.onclick=async()=>{if(!confirm("আপনি কি SOS বাতিল করতে চান?"))return;cancelButton.disabled=true;try{await updateDoc(sosRef,{status:"cancelled",cancelledAt:serverTimestamp(),updatedAt:serverTimestamp()});sosNote.textContent="আপনার SOS বাতিল হয়েছে।";}catch(error){cancelButton.disabled=false;sosNote.textContent="SOS বাতিল হয়নি: "+(error.message||error.code);}};
+        sosBox.appendChild(cancelButton);
+        const previousStop=rideSosStatusUnsubscribers.get(booking.id);if(previousStop)previousStop();
+         const stopStatus=onSnapshot(sosRef,snap=>{if(!snap.exists())return;const state=snap.data().status;
+          const labels={open:"SOS পাঠানো হয়েছে — Rider-এর Response অপেক্ষমাণ।",acknowledged:"Rider SOS গ্রহণ করেছেন এবং সাহায্য করছেন।",resolved:"Rider SOS সহায়তা সম্পন্ন করেছেন।",cancelled:"আপনার SOS বাতিল হয়েছে।"};
+          sosNote.textContent=labels[state]||"SOS Status: "+state;cancelButton.hidden=!["open","acknowledged"].includes(state);cancelButton.disabled=state==="cancelled"||state==="resolved";
+        },error=>{sosNote.textContent="SOS Status পাওয়া যাচ্ছে না: "+(error.message||error.code);});
+        rideSosStatusUnsubscribers.set(booking.id,stopStatus);
+         sosBox.dataset.sosListener=booking.id;
        }catch(error){sosNote.textContent=error.code==="permission-denied"?"SOS পাঠানো যায়নি। GPS/অ্যাকাউন্ট অনুমতি পরীক্ষা করুন।":(error.message||"SOS পাঠানো যায়নি। আবার চেষ্টা করুন।");sosButton.disabled=false;}
       };
       sosBox.append(sosButton,sosNote);item.appendChild(sosBox);
@@ -1144,6 +1210,7 @@ onAuthStateChanged(auth,async(user)=>{
 
   passengerReady=true;
   bookingBtn.disabled=false;
+  startPublicSosListener(user.uid);
 
   const requestedService=new URLSearchParams(window.location.search).get("service");
   if(["bike","car","food","parcel","courier"].includes(requestedService)){
@@ -1177,6 +1244,8 @@ document.getElementById("logoutBtn")
  if(unsubscribeBookings){
   unsubscribeBookings();
  }
+ if(stopPublicSosListener){stopPublicSosListener();stopPublicSosListener=null;}
+ stopRideSosStatusListeners();
 
  try{
   await signOut(auth);
