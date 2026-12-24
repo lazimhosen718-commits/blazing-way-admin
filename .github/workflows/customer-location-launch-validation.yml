@@ -5,11 +5,21 @@ on:
     branches: [platform/v3-clean-foundation]
     paths:
       - "android-apk/**"
+      - "customer-app.html"
+      - "food-customer.html"
+      - "passenger-dashboard.html"
+      - "emergency-service.html"
+      - "scripts/check-no-blocking-gps-overlay.js"
       - ".github/workflows/customer-location-launch-validation.yml"
   push:
     branches: [feature/super-admin-monitoring-center]
     paths:
       - "android-apk/**"
+      - "customer-app.html"
+      - "food-customer.html"
+      - "passenger-dashboard.html"
+      - "emergency-service.html"
+      - "scripts/check-no-blocking-gps-overlay.js"
       - ".github/workflows/customer-location-launch-validation.yml"
 
 permissions:
@@ -20,6 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Prevent blocking GPS interstitial from returning
+        run: node scripts/check-no-blocking-gps-overlay.js
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
