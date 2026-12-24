@@ -26,6 +26,15 @@ function getSosRateLimitDecision({ state, now = Date.now(), maxRequests = 5, win
       || !Number.isFinite(windowMs) || windowMs < 1) {
     return { allowed: false, reason: "rate_limit_config_invalid" };
   }
+  if (state !== undefined && state !== null) {
+    const storedStart = state.windowStartMs;
+    const storedCount = state.count;
+    if (!Number.isFinite(storedStart) || storedStart <= 0
+        || !Number.isInteger(storedCount) || storedCount < 1
+        || storedStart > now) {
+      return { allowed: false, reason: "rate_limit_state_invalid" };
+    }
+  }
   const previousStart = Number(state?.windowStartMs);
   const previousCount = Number(state?.count);
   const inWindow = Number.isFinite(previousStart) && previousStart > 0
