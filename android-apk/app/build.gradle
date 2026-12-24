@@ -54,6 +54,7 @@ android {
             def keyPasswordValue = System.getenv('ANDROID_KEY_PASSWORD')
             if (keystorePath && keystorePasswordValue && keyAliasValue && keyPasswordValue) {
                 storeFile file(keystorePath)
+                storeType System.getenv('ANDROID_KEYSTORE_TYPE') ?: 'PKCS12'
                 storePassword keystorePasswordValue
                 keyAlias keyAliasValue
                 keyPassword keyPasswordValue
