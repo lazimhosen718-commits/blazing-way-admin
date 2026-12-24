@@ -891,7 +891,7 @@ test("verifyConfig checks service-account Auth and Firestore read access without
     assert.deepEqual(operations, ["auth-read", "firestore-read"]);
     assert.deepEqual(await response.json(), {
       success: true,
-      projectId: "blazing-way",
+      projectId: "blazing-way-test",
       serviceAccountToken: "valid",
       firebaseAuthAdminRead: "valid",
       firestoreRead: "valid"
