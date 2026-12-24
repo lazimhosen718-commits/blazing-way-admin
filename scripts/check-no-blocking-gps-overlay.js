@@ -1,6 +1,6 @@
 "use strict";
 
-const fs = require("node:fs");
+import fs from "node:fs";
 
 const pages = [
   "customer-app.html",
