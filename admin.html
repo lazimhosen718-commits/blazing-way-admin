@@ -91,6 +91,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <input id="globalAccountControlApiUrl" type="url" placeholder="https://your-worker.workers.dev">
  <button id="saveGlobalAccountControlApi" type="button">API URL সংরক্ষণ</button>
  <button id="testGlobalAccountControlApi" type="button">Worker Connection Test</button>
+ <button id="verifyGlobalAccountControlConfig" type="button">Firebase Permission Verify</button>
  <button id="loadGlobalAccountUsers" type="button" class="approveBtn">Account List দেখুন</button>
  <p id="globalAccountControlStatus" class="small">Worker API configure করা হয়নি।</p>
  <div id="globalAccountUsersList"></div>
@@ -830,6 +831,17 @@ $("testGlobalAccountControlApi").onclick=async()=>{
   $("globalAccountControlStatus").textContent="Worker reachable. Project ID: "+(result.projectConfigured?"আছে":"নেই")+"; Dashboard Origin: "+(result.adminOriginConfigured?"আছে":"নেই")+"; Firebase Web API Key: "+(result.firebaseWebApiKeyConfigured?"আছে":"নেই")+"; Service Account Secret: "+(result.serviceAccountSecretConfigured?"আছে":"নেই")+"। Secret-এর সঠিকতা ও Firebase permission নিশ্চিত করতে Account List এবং test-project integration পরীক্ষা প্রয়োজন।";
  }catch(error){
   $("globalAccountControlStatus").textContent=error.message||"Worker connection পাওয়া যায়নি। URL, deployment ও CORS origin যাচাই করুন।";
+ }finally{button.disabled=false;}
+};
+$("verifyGlobalAccountControlConfig").onclick=async()=>{
+ const button=$("verifyGlobalAccountControlConfig");
+ button.disabled=true;
+ $("globalAccountControlStatus").textContent="Firebase Auth ও Firestore read permission যাচাই হচ্ছে...";
+ try{
+  const result=await callGlobalAccountControl("verifyConfig");
+  $("globalAccountControlStatus").textContent="Live read-only verification PASS — Project: "+result.projectId+"; Service Account Token: "+result.serviceAccountToken+"; Firebase Auth Read: "+result.firebaseAuthAdminRead+"; Firestore Read: "+result.firestoreRead+". কোনো account বা business data পরিবর্তন হয়নি।";
+ }catch(error){
+  $("globalAccountControlStatus").textContent="Permission verification ব্যর্থ: "+(error.message||"Cloudflare Secret, IAM permission, project ও API configuration যাচাই করুন।");
  }finally{button.disabled=false;}
 };
 $("loadGlobalAccountUsers").onclick=()=>{globalAccountNextPageToken=null;loadGlobalAccountUsers(false);};
