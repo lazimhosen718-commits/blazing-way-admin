@@ -153,7 +153,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          gradle --no-daemon assembleCustomerRelease assembleRideRiderRelease assembleFoodRiderRelease assembleParcelRiderRelease assembleMerchantRelease
+          gradle --no-daemon assembleCustomerRelease assembleRideRiderRelease assembleFoodRiderRelease assembleParcelRiderRelease assembleMerchantRelease bundleCustomerRelease bundleRideRiderRelease bundleFoodRiderRelease bundleParcelRiderRelease bundleMerchantRelease
 
       - name: Build signed Super Admin release APK
         if: steps.signing.outcome == 'success' && steps.signing.outputs.available == 'true'
@@ -163,7 +163,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle --no-daemon assembleRelease
+        run: gradle --no-daemon assembleRelease bundleRelease
 
       - name: Verify all signed release APKs
         if: steps.signing.outcome == 'success' && steps.signing.outputs.available == 'true'
@@ -174,13 +174,24 @@ jobs:
             apksigner verify --verbose "$apk"
           done
 
-      - name: Upload signed release APKs
+      - name: Verify signed Android App Bundles
+        if: steps.signing.outcome == 'success' && steps.signing.outputs.available == 'true'
+        run: |
+          set -euo pipefail
+          for bundle in android-apk/app/build/outputs/bundle/*Release/*.aab super-admin-android/app/build/outputs/bundle/release/*.aab; do
+            test -s "$bundle"
+            jarsigner -verify -strict -verbose "$bundle"
+          done
+
+      - name: Upload signed release APKs and Play Store bundles
         if: steps.signing.outcome == 'success' && steps.signing.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: blazing-way-android-signed-release-apks
+          name: blazing-way-android-signed-releases-apk-aab
           path: |
             android-apk/app/build/outputs/apk/*/release/*.apk
             super-admin-android/app/build/outputs/apk/release/app-release.apk
+            android-apk/app/build/outputs/bundle/*Release/*.aab
+            super-admin-android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 30
