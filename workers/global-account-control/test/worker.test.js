@@ -855,3 +855,48 @@ test("enforced App Check rejects a missing token before Firebase authentication"
     globalThis.fetch = previousFetch;
   }
 });
+
+test("verifyConfig checks service-account Auth and Firestore read access without returning data", async () => {
+  const previousFetch = globalThis.fetch;
+  const operations = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("accounts:lookup")) {
+      return Response.json({ users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1" }] });
+    }
+    if (url.includes("oauth2.googleapis.com/token")) {
+      return Response.json({ access_token: "test-access-token" });
+    }
+    if (url.includes("accounts:batchGet")) {
+      operations.push("auth-read");
+      return Response.json({ users: [] });
+    }
+    if (url.includes("/documents:runQuery")) {
+      operations.push("firestore-read");
+      return Response.json([]);
+    }
+    throw new Error("Unexpected test fetch: " + url);
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.example.com", {
+      method: "POST",
+      headers: {
+        origin: env.ADMIN_ORIGIN,
+        authorization: "Bearer super-admin-token",
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ action: "verifyConfig" })
+    }), await serviceAccountEnv());
+    assert.equal(response.status, 200);
+    assert.deepEqual(operations, ["auth-read", "firestore-read"]);
+    assert.deepEqual(await response.json(), {
+      success: true,
+      projectId: "blazing-way",
+      serviceAccountToken: "valid",
+      firebaseAuthAdminRead: "valid",
+      firestoreRead: "valid"
+    });
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
