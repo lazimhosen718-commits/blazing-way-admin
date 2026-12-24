@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getSosAccuracyDecision, getRideSosEligibilityDecision } = require("./sos-policy");
+const { getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision } = require("./sos-policy");
 
 test("SOS accepts every finite non-negative GPS accuracy without an arbitrary cutoff", () => {
   for (const accuracy of [0, 1, 100, 2500, 10000, 25000, 1000000000]) {
@@ -65,4 +65,23 @@ test("Ride SOS rejects missing or non-passenger Customer profiles", () => {
   for (const customer of [null, {}, { role: "food_customer" }]) {
     assert.equal(getRideSosEligibilityDecision({ ride, customer, driver, uid: "customer-1" }).allowed, false);
   }
+});
+
+test("SOS rate limit allows five requests in a ten-minute window", () => {
+  let state;
+  for (let count = 0; count < 5; count++) {
+    const result = getSosRateLimitDecision({ state, now: 1000000 + count * 1000 });
+    assert.equal(result.allowed, true);
+    state = result.state;
+  }
+  assert.deepEqual(getSosRateLimitDecision({ state, now: 1005000 }), {
+    allowed: false, reason: "rate_limited", retryAfterMs: 595000
+  });
+});
+
+test("SOS rate limit resets after the window and fails closed on invalid configuration", () => {
+  assert.deepEqual(getSosRateLimitDecision({
+    state: { windowStartMs: 1000000, count: 5 }, now: 1600000
+  }), { allowed: true, state: { windowStartMs: 1600000, count: 1 } });
+  assert.equal(getSosRateLimitDecision({ state: {}, now: NaN }).allowed, false);
 });
