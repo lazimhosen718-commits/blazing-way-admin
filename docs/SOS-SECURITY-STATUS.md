@@ -1,6 +1,6 @@
 # BLAZING-WAY SOS Security Status
 
-Audit date: 2026-12-22
+Audit date: 2026-12-24
 Branch: `security/ride-sos-response`
 Pull request: #12 (Draft; not merged)
 
@@ -17,14 +17,14 @@ Pull request: #12 (Draft; not merged)
 
 ## CI status
 
-The five required workflows on the latest recorded pre-policy-test commit passed:
-- Admin Scope validation
-- Cloud Functions validation
-- Customer/Admin Dashboard JavaScript validation
-- Firestore Rules Security Tests
-- Firestore Rules validation
+The latest PR head `ecd247728a6ea6540e4e799b3a7ed3058947aec2` completed all five required pull-request workflows successfully (run IDs `51104772903`, `51104773174`, `51104772921`, `51104772905`, `51104773055`):
+- Admin Scope validation — SUCCESS
+- Cloud Functions validation — SUCCESS
+- Customer/Admin Dashboard JavaScript validation — SUCCESS
+- Firestore Rules Security Tests — SUCCESS
+- Firestore Rules validation — SUCCESS
 
-A new CI run is required for the latest policy extraction and added tests. Do not mark those tests as passed until the run for the current PR head completes successfully.
+These CI results include the extracted SOS policy and its unit tests. They prove repository checks only, not deployment or live end-to-end readiness.
 
 ## Not deployed / not live-verified
 
