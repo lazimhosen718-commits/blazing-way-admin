@@ -108,7 +108,10 @@ import {
 getAuth,
 signInWithEmailAndPassword,
 sendPasswordResetEmail,
-signOut
+signOut,
+onAuthStateChanged,
+setPersistence,
+browserLocalPersistence
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 
 import {
@@ -116,6 +119,7 @@ getFirestore,
 doc,
 getDoc
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+import {recordLoginEvent,assertAccountActive} from "./account-control-client.js";
 
 const app=initializeApp({
 apiKey:"AIzaSyBVzdXw-nO8ixDqxbGhTj3lbBX37XUMCr4",
@@ -138,7 +142,7 @@ const resetBtn=document.getElementById("resetBtn");
 const emailInput=document.getElementById("email");
 
 // আগে থেকেই লগইন থাকলে সরাসরি Customer Dashboard খুলবে
-onAuthStateChanged(auth,user=>{if(user)window.location.replace("passenger-dashboard.html");});
+onAuthStateChanged(auth,async user=>{if(!user)return;try{await assertAccountActive(db,user);window.location.replace("passenger-dashboard.html");}catch(error){if(error.code?.startsWith("account/"))await signOut(auth);message.style.color="#b42318";message.textContent=error.message||"Account status যাচাই করা যায়নি।";}});
 
 
 // PASSENGER LOGIN
@@ -161,6 +165,8 @@ auth,email,password
 
 const user=result.user;
 
+await assertAccountActive(db,user);
+
 const profileRef=doc(db,"passengerProfiles",user.uid);
 const profileSnap=await getDoc(profileRef);
 
@@ -170,6 +176,8 @@ profileSnap.data().role!=="passenger"){
 await signOut(auth);
 throw new Error("not-passenger");
 }
+
+await recordLoginEvent(user,"customer");
 
 message.style.color="green";
 message.textContent="Passenger Login সফল হয়েছে!";
@@ -181,6 +189,7 @@ window.location.replace("passenger-dashboard.html");
 
 }catch(error){
 
+if(error.code?.startsWith("account/"))await signOut(auth);
 console.error("Passenger Login Error:",error);
 
 message.style.color="#b42318";
