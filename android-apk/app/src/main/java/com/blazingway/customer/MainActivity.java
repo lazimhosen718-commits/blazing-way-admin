@@ -17,8 +17,7 @@ import android.net.http.SslError;
 
 public class MainActivity extends Activity {
     private static final String TRUSTED_HOST = "lazimhosen718-commits.github.io";
-    private static final String START_URL =
-        "https://lazimhosen718-commits.github.io/blazing-way-admin/customer-app.html";
+    private static final String START_URL = BuildConfig.START_URL;
     private static final int LOCATION_REQUEST = 71;
 
     private WebView webView;

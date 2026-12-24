@@ -1,20 +1,27 @@
-name: Build BLAZING-WAY Customer APK v12.0
+name: Build BLAZING-WAY Android App APKs
 
 on:
   push:
     branches:
-      - customer-app-v2.0
+      - feature/android-apk-app-flavors
     paths:
       - 'android-apk/**'
+      - '.github/workflows/build-customer-apk.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'android-apk/**'
+      - 'super-admin-android/**'
       - '.github/workflows/build-customer-apk.yml'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   validate:
-    name: Validate Android project
+    name: Build five testing APKs
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -46,20 +53,28 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Compile debug variant (validation only)
+      - name: Compile all five debug APK variants
         working-directory: android-apk
+        run: |
+          gradle --no-daemon clean assembleCustomerDebug assembleRideRiderDebug assembleFoodRiderDebug assembleParcelRiderDebug assembleMerchantDebug
+
+      - name: Build Super Admin testing APK
+        working-directory: super-admin-android
         run: gradle --no-daemon clean assembleDebug
 
-      - name: Upload debug APK (unsigned)
+      - name: Upload testing-only APKs
         uses: actions/upload-artifact@v4
         with:
-          name: blazing-way-customer-v12-debug-unsigned
-          path: android-apk/app/build/outputs/apk/debug/app-debug.apk
+          name: blazing-way-android-testing-apks
+          path: |
+            android-apk/app/build/outputs/apk/*/debug/*.apk
+            super-admin-android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
 
   release:
-    name: Build and publish signed release
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/android-apk-app-flavors'
+    name: Build signed release APKs when signing is configured
     needs: validate
     runs-on: ubuntu-latest
     steps:
@@ -83,10 +98,9 @@ jobs:
           [ -n "$KEY_PASSWORD" ] || missing="$missing ANDROID_KEY_PASSWORD"
           if [ -n "$missing" ]; then
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "Missing repository signing secrets:$missing"
+            echo "Signing secrets are not configured:$missing"
             exit 0
           fi
-          # Normalize copied Base64 text and restore terminal padding before decoding.
           python3 - <<'PY'
           import base64, os, re
           raw = os.environ["KEYSTORE_BASE64"]
@@ -97,14 +111,11 @@ jobs:
           data = base64.b64decode(cleaned, validate=True)
           if not data:
               raise SystemExit("Decoded keystore is empty.")
-          with open(os.path.join(os.environ["RUNNER_TEMP"], "customer-release.p12"), "wb") as f:
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "bw-release.p12"), "wb") as f:
               f.write(data)
           PY
-          test -s "$RUNNER_TEMP/customer-release.p12"
-          # Confirm this is a valid PKCS12 keystore before attempting the Android build.
-          openssl pkcs12 -in "$RUNNER_TEMP/customer-release.p12" -noout -passin env:KEYSTORE_PASSWORD
+          openssl pkcs12 -in "$RUNNER_TEMP/bw-release.p12" -noout -passin env:KEYSTORE_PASSWORD
           echo "available=true" >> "$GITHUB_OUTPUT"
-          echo "Signing keystore decoded and validated."
 
       - name: Set up JDK
         if: steps.signing.outcome == 'success' && steps.signing.outputs.available == 'true'
@@ -133,29 +144,54 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build signed release APK
+      - name: Build signed release APKs
         if: steps.signing.outcome == 'success' && steps.signing.outputs.available == 'true'
         working-directory: android-apk
         env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/customer-release.p12
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/bw-release.p12
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle --no-daemon clean assembleRelease
+        run: |
+          gradle --no-daemon assembleCustomerRelease assembleRideRiderRelease assembleFoodRiderRelease assembleParcelRiderRelease assembleMerchantRelease bundleCustomerRelease bundleRideRiderRelease bundleFoodRiderRelease bundleParcelRiderRelease bundleMerchantRelease
 
-      - name: Verify APK signature
+      - name: Build signed Super Admin release APK
+        if: steps.signing.outcome == 'success' && steps.signing.outputs.available == 'true'
+        working-directory: super-admin-android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/bw-release.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease bundleRelease
+
+      - name: Verify all signed release APKs
         if: steps.signing.outcome == 'success' && steps.signing.outputs.available == 'true'
         run: |
           set -euo pipefail
-          APK="android-apk/app/build/outputs/apk/release/app-release.apk"
-          test -s "$APK"
-          apksigner verify --verbose --print-certs "$APK"
+          for apk in android-apk/app/build/outputs/apk/*/release/*.apk super-admin-android/app/build/outputs/apk/release/app-release.apk; do
+            test -s "$apk"
+            apksigner verify --verbose "$apk"
+          done
 
-      - name: Publish signed APK release
+      - name: Verify signed Android App Bundles
         if: steps.signing.outcome == 'success' && steps.signing.outputs.available == 'true'
-        uses: softprops/action-gh-release@v2
+        run: |
+          set -euo pipefail
+          for bundle in android-apk/app/build/outputs/bundle/*Release/*.aab super-admin-android/app/build/outputs/bundle/release/*.aab; do
+            test -s "$bundle"
+            jarsigner -verify -strict -verbose "$bundle"
+          done
+
+      - name: Upload signed release APKs and Play Store bundles
+        if: steps.signing.outcome == 'success' && steps.signing.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: customer-apk-v12.0-${{ github.run_number }}
-          name: BLAZING-WAY Customer APK v12.0 build ${{ github.run_number }}
-          files: android-apk/app/build/outputs/apk/release/app-release.apk
-          make_latest: false
+          name: blazing-way-android-signed-releases-apk-aab
+          path: |
+            android-apk/app/build/outputs/apk/*/release/*.apk
+            super-admin-android/app/build/outputs/apk/release/app-release.apk
+            android-apk/app/build/outputs/bundle/*Release/*.aab
+            super-admin-android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 30

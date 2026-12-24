@@ -3,6 +3,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.blazingway.customer'
     compileSdk 35
+    buildFeatures { buildConfig true }
 
     defaultConfig {
         applicationId 'com.blazingway.customer'
@@ -12,15 +13,48 @@ android {
         versionName '12.0'
     }
 
+    flavorDimensions += 'serviceApp'
+    productFlavors {
+        customer {
+            dimension 'serviceApp'
+            manifestPlaceholders = [appLabel: 'BLAZING-WAY Customer']
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/customer-app.html"'
+        }
+        rideRider {
+            dimension 'serviceApp'
+            applicationIdSuffix '.rider'
+            manifestPlaceholders = [appLabel: 'BLAZING-WAY Ride Rider']
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/driver-login.html"'
+        }
+        foodRider {
+            dimension 'serviceApp'
+            applicationIdSuffix '.foodrider'
+            manifestPlaceholders = [appLabel: 'BLAZING-WAY Food Rider']
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/food-rider-login.html"'
+        }
+        parcelRider {
+            dimension 'serviceApp'
+            applicationIdSuffix '.parcelrider'
+            manifestPlaceholders = [appLabel: 'BLAZING-WAY Parcel Rider']
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/parcel-rider.html"'
+        }
+        merchant {
+            dimension 'serviceApp'
+            applicationIdSuffix '.merchant'
+            manifestPlaceholders = [appLabel: 'BLAZING-WAY Merchant']
+            buildConfigField 'String', 'START_URL', '"https://lazimhosen718-commits.github.io/blazing-way-admin/merchant-login.html"'
+        }
+    }
+
     signingConfigs {
         release {
             def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
             def keystorePasswordValue = System.getenv('ANDROID_KEYSTORE_PASSWORD')
             def keyAliasValue = System.getenv('ANDROID_KEY_ALIAS')
             def keyPasswordValue = System.getenv('ANDROID_KEY_PASSWORD')
-
             if (keystorePath && keystorePasswordValue && keyAliasValue && keyPasswordValue) {
                 storeFile file(keystorePath)
+                storeType System.getenv('ANDROID_KEYSTORE_TYPE') ?: 'PKCS12'
                 storePassword keystorePasswordValue
                 keyAlias keyAliasValue
                 keyPassword keyPasswordValue
@@ -30,10 +64,9 @@ android {
 
     buildTypes {
         debug {
-            // Debug builds use the Android debug signing key and are not production releases.
+            // Debug builds use the Android debug signing key and are testing-only.
         }
         release {
-            // Release signing is supplied only through GitHub Actions secrets.
             signingConfig signingConfigs.release
             minifyEnabled false
         }
@@ -42,14 +75,9 @@ android {
 
 // Never allow an unsigned or debug-signed APK to be published as a production release.
 tasks.configureEach { task ->
-    if (task.name == 'assembleRelease' || task.name == 'bundleRelease') {
+    if (task.name.endsWith('Release') && (task.name.startsWith('assemble') || task.name.startsWith('bundle'))) {
         task.doFirst {
-            def required = [
-                'ANDROID_KEYSTORE_PATH',
-                'ANDROID_KEYSTORE_PASSWORD',
-                'ANDROID_KEY_ALIAS',
-                'ANDROID_KEY_PASSWORD'
-            ]
+            def required = ['ANDROID_KEYSTORE_PATH', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD']
             def missing = required.findAll { !System.getenv(it) }
             if (!missing.isEmpty()) {
                 throw new GradleException('Missing release-signing environment variables: ' + missing.join(', '))
