@@ -430,6 +430,38 @@ async function handle(request, env) {
     const caller = await verifySuperAdmin(request, env);
     await enforceRateLimit(env.ACCOUNT_RATE_LIMITER, caller.localId, "account");
 
+    if (action === "verifyConfig") {
+      // Super Admin-only, read-only deployment check. Never returns account or document data.
+      const token = await googleAccessToken(env);
+      await adminFetch("/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+        + "/accounts:batchGet?maxResults=1", token);
+      const probeResponse = await fetch(
+        FIRESTORE_BASE + "/projects/" + encodeURIComponent(env.FIREBASE_PROJECT_ID)
+          + "/databases/(default)/documents:runQuery",
+        {
+          method: "POST",
+          headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: "accountControlStates" }],
+              limit: 1
+            }
+          })
+        }
+      );
+      const probeData = await probeResponse.json().catch(() => ({}));
+      if (!probeResponse.ok) {
+        throw new Error("Firestore read permission check failed");
+      }
+      return json({
+        success: true,
+        projectId: env.FIREBASE_PROJECT_ID,
+        serviceAccountToken: "valid",
+        firebaseAuthAdminRead: "valid",
+        firestoreRead: "valid"
+      }, 200, allowedOrigin);
+    }
+
     if (action === "loginHistory") {
       const token = await googleAccessToken(env);
       const limit = Math.max(1, Math.min(Number(body.limit) || 100, 250));
