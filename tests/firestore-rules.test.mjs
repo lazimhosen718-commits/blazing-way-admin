@@ -240,9 +240,10 @@ test("Service Admin cannot read private Ride commission settings", async () => {
 test("Service Admin cannot publish offers", async () => {
   await assertFails(setDoc(doc(dbByRole.support, "platformOffers", "new-offer"), { active: true }));
 });
-test("Only Super Admin can read all Admin accounts", async () => {
+test("Admin account documents are private to their own account; Super Admin uses audited server actions", async () => {
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
-  await assertSucceeds(getDocs(collection(superDb, "adminAccounts")));
+  await assertFails(getDoc(doc(superDb, "adminAccounts", "ride-user")));
+  await assertFails(getDocs(collection(superDb, "adminAccounts")));
   await assertFails(getDocs(collection(dbByRole.ride, "adminAccounts")));
 });
 test("Only Super Admin can read Admin audit logs", async () => {
@@ -261,11 +262,12 @@ test("Even Super Admin browser clients cannot mutate Admin identity or forge aud
     actorUid: "fINwRzYnqVUy6to1ZBvHzvACyqm1", action: "forged", createdAt: serverTimestamp()
   }));
 });
-test("Super Admin can read cross-division operational collections", async () => {
+test("Super Admin browser cannot directly read personal profile or customer order records", async () => {
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
-  await assertSucceeds(getDoc(doc(superDb, "driverApplications", "driver-1")));
-  await assertSucceeds(getDoc(doc(superDb, "foodCustomerProfiles", "food-customer-1")));
-  await assertSucceeds(getDoc(doc(superDb, "parcelOrders", "parcel-order-1")));
+  for (const [collectionName, id] of [
+    ["driverApplications", "driver-1"], ["foodCustomerProfiles", "food-customer-1"],
+    ["passengerProfiles", "passenger-1"], ["parcelOrders", "parcel-order-1"]
+  ]) await assertFails(getDoc(doc(superDb, collectionName, id)));
 });
 
 
@@ -436,6 +438,13 @@ test("Customer cannot create Ride bookings directly; callable must stamp trusted
   }));
 });
 
+test("Customer cannot read private rideOperations settings directly", async () => {
+  const customerDb = env.authenticatedContext("customer-1").firestore();
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertFails(getDoc(doc(customerDb, "platformSettings", "rideOperations")));
+  await assertSucceeds(getDoc(doc(superDb, "platformSettings", "rideOperations")));
+});
+
 test("Only Super Admin can read global platform control settings", async () => {
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
   const serviceDb = env.authenticatedContext("service-admin-1").firestore();
@@ -450,15 +459,12 @@ test("Global platform control cannot be changed directly from a client", async (
   }));
 });
 
-test("Super Admin can read a future collection without any country or service scope", async () => {
+test("Future and unlisted collections remain denied even to Super Admin browser clients", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
-    await setDoc(doc(context.firestore(), "futurePrivateCollection", "secret-record"), { value: "visible-to-super-admin" });
+    await setDoc(doc(context.firestore(), "futurePrivateCollection", "secret-record"), { value: "private" });
   });
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
-  const serviceDb = env.authenticatedContext("ride-user").firestore();
-  const result = await assertSucceeds(getDoc(doc(superDb, "futurePrivateCollection", "secret-record")));
-  assert.equal(result.data().value, "visible-to-super-admin");
-  await assertFails(getDoc(doc(serviceDb, "futurePrivateCollection", "secret-record")));
+  await assertFails(getDoc(doc(superDb, "futurePrivateCollection", "secret-record")));
 });
 
 
@@ -494,16 +500,10 @@ test("Parcel Admin may assign only an order within its assigned market scope", a
   }));
 });
 
-test("Only Super Admin can read unscoped driver, passenger, wallet, merchant and support records", async () => {
+test("Personal presence and financial records are not directly readable by Super Admin clients", async () => {
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
-  for (const [db, collectionName, id] of [
-    [dbByRole.ride, "driverPresence", "driver-unscoped"],
-    [dbByRole.ride, "passengerWallets", "customer-1"],
-    [dbByRole.food, "merchantWallets", "merchant-1"],
-    [dbByRole.food_rider, "foodRiderWallets", "food-rider-1"]
-  ]) {
-    await assertFails(getDoc(doc(db, collectionName, id)));
-    await assertSucceeds(getDoc(doc(superDb, collectionName, id)));
+  for (const collectionName of ["driverPresence", "passengerWallets", "merchantWallets", "foodRiderWallets"]) {
+    await assertFails(getDoc(doc(superDb, collectionName, collectionName === "driverPresence" ? "driver-unscoped" : collectionName === "passengerWallets" ? "customer-1" : collectionName === "merchantWallets" ? "merchant-1" : "food-rider-1")));
   }
 });
 
@@ -643,6 +643,31 @@ test("Provider profile creation and review are server-only, even for Super Admin
   }
 });
 
+test("Customer profiles are created without Firebase login email", async () => {
+  const passengerDb = env.authenticatedContext("privacy-passenger", {
+    email: "login-only@example.com"
+  }).firestore();
+  const foodDb = env.authenticatedContext("privacy-food-customer", {
+    email: "login-only@example.com"
+  }).firestore();
+  const passengerProfile = {
+    uid: "privacy-passenger", fullName: "Privacy Passenger",
+    phone: "01712345678", role: "passenger", createdAt: serverTimestamp()
+  };
+  const foodProfile = {
+    uid: "privacy-food-customer", fullName: "Privacy Food Customer",
+    phone: "01712345678", role: "food_customer", createdAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(doc(passengerDb, "passengerProfiles", "privacy-passenger"), passengerProfile));
+  await assertSucceeds(setDoc(doc(foodDb, "foodCustomerProfiles", "privacy-food-customer"), foodProfile));
+
+  await assertFails(setDoc(doc(passengerDb, "passengerProfiles", "email-must-not-be-stored"), {
+    uid: "email-must-not-be-stored", fullName: "Email Must Not Be Stored",
+    email: "login-only@example.com", phone: "01712345678",
+    role: "passenger", createdAt: serverTimestamp()
+  }));
+});
+
 test("Service Admins can read only market-tagged transaction entries for their service", async () => {
   await assertSucceeds(getDoc(doc(dbByRole.ride, "walletTransactions", "ride-settlement-1")));
   await assertFails(getDoc(doc(dbByRole.food, "walletTransactions", "ride-settlement-1")));
@@ -704,9 +729,9 @@ test("All Service Admin roles are denied unscoped identity and financial records
         getDoc(doc(dbByRole[role], collectionName, id)),
         `${role} must not read ${collectionName}/${id}`
       );
-      await assertSucceeds(
+      await assertFails(
         getDoc(doc(superDb, collectionName, id)),
-        `Super Admin must retain access to ${collectionName}/${id}`
+        `Super Admin browser must not read personal data in ${collectionName}/${id}`
       );
     }
   }
@@ -768,7 +793,7 @@ test("Wallet and payment records remain readable only by their owner or Super Ad
 
   for (const [ownerDb, collectionName, id] of ownerChecks) {
     await assertSucceeds(getDoc(doc(ownerDb, collectionName, id)), `owner reads ${collectionName}/${id}`);
-    await assertSucceeds(getDoc(doc(superDb, collectionName, id)), `Super Admin reads ${collectionName}/${id}`);
+    await assertFails(getDoc(doc(superDb, collectionName, id)), `Super Admin browser denied personal financial data ${collectionName}/${id}`);
   }
 
   for (const [otherDb, collectionName, id] of [
@@ -927,15 +952,12 @@ test("Restricted customer is blocked from direct Firestore app reads and writes 
 });
 
 
-test("Super Admin retains global Firestore read/write access even if a stale restriction record exists", async () => {
+test("Super Admin identity remains active but private customer and admin records stay unreadable", async () => {
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
-  await assertSucceeds(getDoc(doc(superDb, "rideBookings", "ride-order-1")));
-  await assertSucceeds(getDoc(doc(superDb, "foodOrders", "food-order-1")));
-  await assertSucceeds(getDoc(doc(superDb, "parcelOrders", "parcel-order-1")));
-  await assertSucceeds(getDoc(doc(superDb, "adminAccounts", "ride-user")));
-  await assertSucceeds(updateDoc(doc(superDb, "merchantWallets", "merchant-1"), {
-    balance: 125, updatedAt: serverTimestamp()
-  }));
+  await assertFails(getDoc(doc(superDb, "rideBookings", "ride-order-1")));
+  await assertFails(getDoc(doc(superDb, "foodOrders", "food-order-1")));
+  await assertFails(getDoc(doc(superDb, "parcelOrders", "parcel-order-1")));
+  await assertFails(getDoc(doc(superDb, "adminAccounts", "ride-user")));
 });
 
 
@@ -967,7 +989,7 @@ test("Emergency intake rejects forged identity, invalid GPS accuracy, stale GPS,
   await assertFails(setDoc(doc(db, "emergencyIntakeRequests", "client-dispatch"), { ...base, assignedRiderId: "rider-1" }));
 });
 
-test("Emergency intake is private to its customer and Super Admin; riders cannot read or mutate it", async () => {
+test("Emergency intake is private to its customer; all other browser clients are denied", async () => {
   const db = env.authenticatedContext("customer-1").firestore();
   await assertSucceeds(setDoc(doc(db, "emergencyIntakeRequests", "private-intake"), {
     customerId: "customer-1", category: "Emergency Essentials",
@@ -981,6 +1003,39 @@ test("Emergency intake is private to its customer and Super Admin; riders cannot
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
   await assertFails(getDoc(doc(other, "emergencyIntakeRequests", "private-intake")));
   await assertFails(getDoc(doc(rider, "emergencyIntakeRequests", "private-intake")));
-  await assertSucceeds(getDoc(doc(superDb, "emergencyIntakeRequests", "private-intake")));
+  await assertFails(getDoc(doc(superDb, "emergencyIntakeRequests", "private-intake")));
   await assertFails(updateDoc(doc(db, "emergencyIntakeRequests", "private-intake"), { status: "assigned" }));
+});
+
+
+test("Personal device location shares and audit records are unreadable by every browser client", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    const adminDb = context.firestore();
+    await setDoc(doc(adminDb, "deviceLocationShares", "location-owner"), {
+      enabled: true, purpose: "active_service_safety",
+      latitude: 23.75, longitude: 90.41
+    });
+    await setDoc(doc(adminDb, "deviceLocationAudit", "consent-audit"), {
+      actorUid: "location-owner", action: "consent_enabled"
+    });
+  });
+
+  const ownerDb = env.authenticatedContext("location-owner").firestore();
+  const ordinaryDb = env.authenticatedContext("ordinary-user").firestore();
+  const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+
+  await assertFails(getDoc(doc(ownerDb, "deviceLocationShares", "location-owner")));
+  await assertFails(getDoc(doc(ordinaryDb, "deviceLocationAudit", "consent-audit")));
+  await assertFails(getDoc(doc(superDb, "deviceLocationShares", "location-owner")));
+  await assertFails(getDoc(doc(superDb, "deviceLocationAudit", "consent-audit")));
+
+  for (const db of [ownerDb, ordinaryDb, superDb]) {
+    await assertFails(setDoc(doc(db, "deviceLocationShares", "forged-share"), {
+      enabled: true, purpose: "active_service_safety",
+      latitude: 23.75, longitude: 90.41
+    }));
+    await assertFails(setDoc(doc(db, "deviceLocationAudit", "forged-audit"), {
+      actorUid: "forged", action: "read"
+    }));
+  }
 });

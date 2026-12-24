@@ -55,6 +55,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <input id="email" type="email" placeholder="Admin Email">
 <input id="password" type="password" placeholder="Password">
 <button id="loginBtn">Login</button>
+ <button id="resetPasswordBtn" type="button">Password Reset Email পাঠান</button>
 <p id="message"></p>
 </div>
 
@@ -82,6 +83,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <button id="createAdminBtn" class="approveBtn">নতুন Admin ID তৈরি করুন</button>
  <p id="adminCreateMessage" class="small"></p>
  <h3>তৈরি করা Admin Account</h3><div id="adminAccountList">লোড হচ্ছে...</div>
+ <h3>সাম্প্রতিক Admin Login History</h3><button id="refreshAdminLoginHistory" type="button">History Refresh</button><div id="adminLoginHistory">লোড হচ্ছে...</div>
 </div>
 
 
@@ -99,6 +101,22 @@ button:disabled{opacity:.5;cursor:not-allowed}
  <button id="publishOfferBtn" class="approveBtn">অফার Publish করুন</button><p id="offerAdminStatus" class="small"></p>
  <h3>প্রকাশিত অফার</h3><div id="adminOffersList">লোড হচ্ছে...</div>
 
+</div>
+
+<div class="card" id="superAdminMonitoringCenter">
+ <h2>📊 Super Admin Monitoring Center</h2>
+ <p class="small">শুধু Super Admin-এর জন্য। BLAZING-WAY-এর ভবিষ্যৎ স্থায়িত্ব, অপারেশন, নিরাপত্তা ও launch readiness পর্যবেক্ষণের কেন্দ্র। Gmail access/monitoring নেই। Gallery থেকে কেবল ব্যবহারকারী নিজে নির্দিষ্ট ছবি নির্বাচন করে Support বা evidence হিসেবে শেয়ার করতে পারবেন; background বা bulk Gallery access নয়।</p>
+ <div class="grid">
+  <div class="application"><h3>Platform Health</h3><p id="monitorPlatformHealth">পরীক্ষা হচ্ছে...</p></div>
+  <div class="application"><h3>Operations</h3><p>Ride • Food • Parcel • SOS — operational signals</p><p id="monitorOperations">ডেটা যাচাই pending</p></div>
+  <div class="application"><h3>Security</h3><p>Login • Account State • Admin Scope</p><p id="monitorSecurity">Fail-closed monitoring</p></div>
+  <div class="application"><h3>Business Growth</h3><p>ব্যবহারকারী, completed service ও trend metrics</p><p id="monitorGrowth">ডেটা যাচাই pending</p></div>
+  <div class="application"><h3>Launch Readiness</h3><p>দেশ • service • safety • compliance readiness</p><p id="monitorLaunch">Review required</p></div>
+  <div class="application"><h3>Device Diagnostics</h3><p>শুধু অনুমতিসাপেক্ষ BLAZING-WAY app/device diagnostics</p><p id="monitorDevice">Consent-based</p></div>
+  <div class="application"><h3>Gallery Evidence</h3><p>Support বা service evidence-এর জন্য ব্যবহারকারী নিজে বেছে দেওয়া নির্দিষ্ট ছবি</p><p id="monitorGallery">User-selected only • No background/bulk access</p></div>
+ </div>
+ <button id="refreshMonitoringBtn">Monitoring Refresh</button>
+ <p id="monitoringCenterStatus" class="small"></p>
 </div>
 
 <div class="card" id="emergencyIntakeReviewCard">
@@ -383,7 +401,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-
 import {getFunctions,httpsCallable,connectFunctionsEmulator} from "https://www.gstatic.com/firebasejs/12.0.0/firebase-functions.js";
 
 import {
- getAuth,onAuthStateChanged,signInWithEmailAndPassword,
+ getAuth,onAuthStateChanged,signInWithEmailAndPassword,sendPasswordResetEmail,
  createUserWithEmailAndPassword,signOut,connectAuthEmulator
 } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
 
@@ -564,10 +582,13 @@ function getRideCommissionRate(vehicleType){
  return Number(rideCommissionRates[vehicleType]??0.05);
 }
 
-function loadRideCommissionSettings(){
+async function loadRideCommissionSettings(){
  if(stopCommissionSettings)stopCommissionSettings();
- stopCommissionSettings=onSnapshot(doc(db,"platformSettings","rideCommission"),snapshot=>{
-  const rates=snapshot.exists()?snapshot.data():{};
+ stopCommissionSettings=null;
+ $("commissionSettingsMessage").textContent="নিরাপদ Commission Settings লোড হচ্ছে...";
+ try{
+  const response=await httpsCallable(functions,"getRideCommissionRates")({});
+  const rates=response.data||{};
   rideCommissionRates={
    bike:Number.isFinite(Number(rates.bike))?Math.max(0.05,Number(rates.bike)):0.05,
    car:Number.isFinite(Number(rates.car))?Math.max(0.05,Number(rates.car)):0.05
@@ -577,10 +598,10 @@ function loadRideCommissionSettings(){
   $("commissionSettingsMessage").textContent="বর্তমান হার: Bike "+(rideCommissionRates.bike*100)+"% | Car "+(rideCommissionRates.car*100)+"% | ন্যূনতম ৫%";
   if(latestBookingDocs.length)renderRideBookings(latestBookingDocs);
   renderPaymentManagement();
- },error=>{
+ }catch(error){
   console.error(error);
-  $("commissionSettingsMessage").textContent="কমিশন সেটিংস পড়া যায়নি: "+error.code;
- });
+  $("commissionSettingsMessage").textContent="কমিশন সেটিংস পড়া যায়নি: "+(error.code||error.message);
+ }
 }
 
 
@@ -613,16 +634,21 @@ $("saveCountryRegistry").onclick=async()=>{
  finally{button.disabled=false;}
 };
 
-function loadGlobalOperationsControl(){
+async function loadGlobalOperationsControl(){
  if(stopGlobalOperations)stopGlobalOperations();
- stopGlobalOperations=onSnapshot(doc(db,"platformSettings","globalOperations"),snapshot=>{
-  const c=snapshot.exists()?snapshot.data():{};
+ stopGlobalOperations=null;
+ $("globalOperationsMessage").textContent="নিরাপদ Global Control লোড হচ্ছে...";
+ try{
+  const response=await httpsCallable(functions,"getGlobalPlatformControl")({});
+  const c=response.data||{};
   $("globalPlatformEnabled").checked=c.platformEnabled!==false;
   $("globalEmergencyStop").checked=c.emergencyStop===true;
   const keys={globalBikeRide:"bike_ride",globalCarRide:"car_ride",globalFood:"food",globalFoodDelivery:"food_delivery",globalParcel:"parcel",globalBusinessDelivery:"business_delivery"};
   Object.entries(keys).forEach(([id,key])=>{$(id).checked=!(c.serviceEnabled&&c.serviceEnabled[key]===false);});
-  $("globalOperationsMessage").textContent="Global Control-এর বর্তমান অবস্থা Firebase থেকে লোড হয়েছে।";
- },error=>{$("globalOperationsMessage").textContent="Global Control পড়া যায়নি: "+(error.message||error.code);});
+  $("globalOperationsMessage").textContent="Global Control নিরাপদ Server Callable থেকে লোড হয়েছে।";
+ }catch(error){
+  $("globalOperationsMessage").textContent="Global Control পড়া যায়নি: "+(error.message||error.code);
+ }
 }
 $("saveGlobalOperations").onclick=async()=>{
  const button=$("saveGlobalOperations");
@@ -645,10 +671,13 @@ $("saveGlobalOperations").onclick=async()=>{
  }finally{button.disabled=false;}
 };
 
-function loadRideOperationsSettings(){
+async function loadRideOperationsSettings(){
  if(stopRideOperationsSettings)stopRideOperationsSettings();
- stopRideOperationsSettings=onSnapshot(doc(db,"platformSettings","rideOperations"),snapshot=>{
-  const s=snapshot.exists()?snapshot.data():{};
+ stopRideOperationsSettings=null;
+ $("rideOperationsSettingsMessage").textContent="নিরাপদ Ride Settings লোড হচ্ছে...";
+ try{
+  const response=await httpsCallable(functions,"getRideOperationsSettings")({});
+  const s=response.data||{};
   $("rideBikeBaseFare").value=s.bikeBaseFare??0;
   $("rideBikePerKm").value=s.bikePerKm??0;
   $("rideCarBaseFare").value=s.carBaseFare??0;
@@ -660,11 +689,11 @@ function loadRideOperationsSettings(){
   $("rideSurgeEnabled").checked=s.surgeEnabled===true;
   $("rideGpsEnabled").checked=s.liveGpsEnabled!==false;
   $("rideSosEnabled").checked=s.sosEnabled!==false;
-  $("rideOperationsSettingsMessage").textContent="Ride Settings Firebase থেকে লোড হয়েছে।";
- },error=>{
+  $("rideOperationsSettingsMessage").textContent="Ride Settings নিরাপদ Server Callable থেকে লোড হয়েছে।";
+ }catch(error){
   console.error(error);
-  $("rideOperationsSettingsMessage").textContent="Settings লোড হয়নি: "+error.code;
- });
+  $("rideOperationsSettingsMessage").textContent="Settings লোড হয়নি: "+(error.code||error.message);
+ }
 }
 
 $("saveRideOperationsSettings").onclick=async()=>{
@@ -735,6 +764,7 @@ $("loginBtn").onclick=async()=>{
 
  try{
   await signInWithEmailAndPassword(auth,email,password);
+  try{await httpsCallable(functions,"recordAdminLogin")({});}catch(historyError){console.warn("Admin login history was not recorded:",historyError.code||historyError.message);}
   $("message").textContent="Login সফল। Admin অনুমতি যাচাই হচ্ছে...";
  }catch(error){
   console.error("BLAZING-WAY admin login failed:",error);
@@ -743,6 +773,18 @@ $("loginBtn").onclick=async()=>{
   button.disabled=false;
   button.textContent=originalText;
  }
+};
+
+$("resetPasswordBtn").onclick=async()=>{
+ const email=$("email").value.trim();
+ if(!email){$("message").textContent="Password Reset-এর জন্য Admin Email লিখুন।";return;}
+ const button=$("resetPasswordBtn");button.disabled=true;
+ try{
+  await sendPasswordResetEmail(auth,email);
+  $("message").textContent="যদি এই Email-এ account থাকে, Firebase Password Reset নির্দেশনা পাঠাবে। Inbox/Spam দেখুন।";
+ }catch(error){
+  $("message").textContent="Reset request পাঠানো যায়নি: "+(error.code||"unknown");
+ }finally{button.disabled=false;}
 };
 
 // SUPER ADMIN: CREATE AND LIST SERVICE ADMIN ACCOUNTS
@@ -764,56 +806,78 @@ $("createAdminBtn").onclick=async()=>{
   $("adminCreateMessage").textContent="তৈরি হয়নি: "+(error.message||error.code);
  }finally{button.disabled=false;}
 };
-function loadAdminAccounts(){
- stopAdminAccounts=onSnapshot(collection(db,"adminAccounts"),snapshot=>{
-  const area=$("adminAccountList");area.replaceChildren();
-  if(snapshot.empty){area.textContent="এখনো কোনো Service Admin তৈরি হয়নি।";return;}
-  snapshot.forEach(item=>{
-   const d=item.data();const card=foodCard(d.displayName||d.email||item.id,[
-    ["Email",d.email||"—"],["Role",d.role||"—"],["UID",item.id],["Status",d.status||"active"]
+async function loadAdminAccounts(){
+ const area=$("adminAccountList");
+ if(!area)return;
+ area.textContent="নিরাপদ Admin account list লোড হচ্ছে...";
+ try{
+  const response=await httpsCallable(functions,"listServiceAdminAccounts")({});
+  const accounts=Array.isArray(response.data?.accounts)?response.data.accounts:[];
+  area.replaceChildren();
+  if(!accounts.length){area.textContent="এখনো কোনো Service Admin তৈরি হয়নি।";return;}
+  accounts.forEach(d=>{
+   const card=foodCard("Service Admin — "+(d.uid||"unknown"),[
+    ["Role",d.role||"unknown"],["UID",d.uid||"—"],["Status",d.status||"unknown"]
    ]);
-   if(currentIsSuperAdmin && d.status!=="disabled"){
+   if(d.accessScope){
     const scopeInfo=document.createElement("p");
     scopeInfo.className="small";
-    scopeInfo.textContent="Assigned Scope: "+(d.accessScope?JSON.stringify(d.accessScope):"Not assigned");
+    scopeInfo.textContent="Assigned Scope: "+JSON.stringify(d.accessScope);
     card.appendChild(scopeInfo);
+   }else{
+    const scopeInfo=document.createElement("p");
+    scopeInfo.className="small";
+    scopeInfo.textContent="Assigned Scope: Not assigned";
+    card.appendChild(scopeInfo);
+   }
+   if(currentIsSuperAdmin && d.status!=="disabled"){
     const scopeButton=document.createElement("button");
     scopeButton.textContent="Country / Service / Area Permission";
     scopeButton.onclick=async()=>{
      const serviceDefaults={ride:["bike_ride","car_ride"],food:["food"],food_rider:["food_delivery"],parcel:["parcel","business_delivery","emergency_medicine","emergency_grocery","emergency_products"],support:["customer_support"],system:["system"]};
      scopeButton.disabled=true;
      try{
-      const response=await httpsCallable(functions,"getCountryServiceRegistry")({});
-      const countries=Object.values(response.data?.registry?.countries||{}).filter(country=>country.status==="active"&&country.countryCode);
+      const registryResponse=await httpsCallable(functions,"getCountryServiceRegistry")({});
+      const countries=Object.values(registryResponse.data?.registry?.countries||{}).filter(country=>country.status==="active"&&country.countryCode);
       if(!countries.length)throw new Error("Country Registry-তে কোনো Active Country নেই। আগে Super Admin-এর Country Registry সম্পূর্ণ করুন।");
       const roleServices=serviceDefaults[d.role]||[];
-      // Never preselect a country or area for a human administrator.
-      // An accidental prompt confirmation must not grant an arbitrary market.
-      const example=d.accessScope||{
-       countryCodes:[],
-       serviceKeys:[],
-       serviceAreas:{}
-      };
+      const example=d.accessScope||{countryCodes:[],serviceKeys:[],serviceAreas:{}};
       const available=countries.map(country=>{
        const areas=(country.serviceAreas||[]).filter(area=>area.status==="active");
        return country.countryCode+" — "+(country.countryName||country.name||country.countryCode)+": "+(areas.length?areas.map(area=>area.areaId).join(", "):"কোনো Active Area নেই");
       }).join("\n");
-      const raw=prompt(
-       "Registry থেকে পাওয়া Active Country/Area ID দেখে দায়িত্ব অনুযায়ী Scope নিজে নির্বাচন করুন। কোনো Country বা Area স্বয়ংক্রিয়ভাবে নির্বাচন করা হয়নি। Role-এর বাইরে Service দেওয়া যাবে না।\n\nRole-এর অনুমোদিত Service: "+roleServices.join(", ")+"\n\nAvailable Registry:\n"+available+"\n\nAccess Scope JSON:",
-       JSON.stringify(example,null,2)
-      );
+      const raw=prompt("Registry-এর Active Country/Area ID দেখে দায়িত্ব অনুযায়ী Scope নির্বাচন করুন। কোনো Country বা Area স্বয়ংক্রিয়ভাবে নির্বাচন করা হয়নি।\n\nRole-এর অনুমোদিত Service: "+roleServices.join(", ")+"\n\nAvailable Registry:\n"+available+"\n\nAccess Scope JSON:",JSON.stringify(example,null,2));
       if(raw===null)return;
       let accessScope;
       try{accessScope=JSON.parse(raw);}catch(e){throw new Error("JSON সঠিক নয়।");}
-      if(!confirm("এই Admin-কে নিচের নির্দিষ্ট Country/Service/Area Scope দেবেন?\n\n"+JSON.stringify(accessScope,null,2)+"\n\nভুল Scope দিলে Admin ভুল এলাকার ডেটা দেখতে পারে।"))return;
-      await httpsCallable(functions,"setServiceAdminAccessScope")({uid:item.id,accessScope});
-      alert("Scope সংরক্ষিত হয়েছে। Country/Service/Area অনুমতি Server Registry দিয়ে যাচাই করা হয়েছে।");
+      if(!confirm("এই Admin-কে নির্দিষ্ট Country/Service/Area Scope দেবেন?\n\n"+JSON.stringify(accessScope,null,2)))return;
+      await httpsCallable(functions,"setServiceAdminAccessScope")({uid:d.uid,accessScope});
+      alert("Scope সংরক্ষিত হয়েছে।");
+      await loadAdminAccounts();
      }catch(e){alert("Scope সংরক্ষণ হয়নি: "+(e.message||e.code));}
      finally{scopeButton.disabled=false;}
     };
     card.appendChild(scopeButton);
    }
-   if(d.status!=="disabled"){
+   if(currentIsSuperAdmin){
+    const statusSelect=document.createElement("select");
+    ["active","held","suspended","disabled"].forEach(status=>{
+     const option=document.createElement("option");option.value=status;option.textContent=status;option.selected=status===(d.status||"unknown");statusSelect.appendChild(option);
+    });
+    const statusButton=document.createElement("button");statusButton.textContent="Account Status সংরক্ষণ";statusButton.className="rejectBtn";
+    statusButton.onclick=async()=>{
+     if(!confirm("এই Admin account-এর status "+statusSelect.value+" করবেন? Non-active status হলে login বন্ধ হবে।"))return;
+     statusButton.disabled=true;
+     try{
+      await httpsCallable(functions,"setServiceAdminStatus")({uid:d.uid,status:statusSelect.value});
+      alert("Admin account status আপডেট হয়েছে।");
+      await loadAdminAccounts();
+     }catch(e){alert("Status পরিবর্তন হয়নি: "+(e.message||e.code));}
+     finally{statusButton.disabled=false;}
+    };
+    card.append(statusSelect,statusButton);
+   }
+   if(d.status==="active"){
     const roleSelect=document.createElement("select");
     ["ride","food","food_rider","parcel","support","system"].forEach(role=>{
      const option=document.createElement("option");option.value=role;option.textContent=role;option.selected=role===d.role;roleSelect.appendChild(option);
@@ -821,26 +885,29 @@ function loadAdminAccounts(){
     const change=document.createElement("button");change.textContent="Role পরিবর্তন";change.onclick=async()=>{
      change.disabled=true;
      try{
-      const nextRole=roleSelect.value;
-      await httpsCallable(functions,"changeServiceAdminRole")({uid:item.id,role:nextRole});
-      alert("Admin Role পরিবর্তন হয়েছে।");
-     }catch(e){alert("Role পরিবর্তন হয়নি: "+e.message);}
+      await httpsCallable(functions,"changeServiceAdminRole")({uid:d.uid,role:roleSelect.value});
+      alert("Admin Role পরিবর্তনের অনুরোধ সম্পন্ন হয়েছে।");
+      await loadAdminAccounts();
+     }catch(e){alert("Role পরিবর্তন হয়নি: "+(e.message||e.code));}
      finally{change.disabled=false;}
     };
     const disable=document.createElement("button");disable.textContent="Admin ID বন্ধ করুন";disable.className="rejectBtn";disable.onclick=async()=>{
      if(!confirm("এই Admin ID নিষ্ক্রিয় করবেন?"))return;
      disable.disabled=true;
      try{
-      await httpsCallable(functions,"disableServiceAdmin")({uid:item.id});
+      await httpsCallable(functions,"disableServiceAdmin")({uid:d.uid});
       alert("Admin ID নিষ্ক্রিয় হয়েছে।");
-     }catch(e){alert("বন্ধ করা যায়নি: "+e.message);}
+      await loadAdminAccounts();
+     }catch(e){alert("বন্ধ করা যায়নি: "+(e.message||e.code));}
      finally{disable.disabled=false;}
     };
     card.append(roleSelect,change,disable);
    }
    area.appendChild(card);
   });
- },error=>{$("adminAccountList").textContent="Admin list load হয়নি: "+error.code;});
+ }catch(error){
+  area.textContent="নিরাপদ Admin list লোড হয়নি: "+(error.message||error.code||"unknown error");
+ }
 }
 
 function setCardVisible(id,visible){
@@ -850,6 +917,20 @@ function setCardVisible(id,visible){
  // inline style does not reveal it. Explicitly restore its block layout.
  node.style.display=visible?(id==="dashboard"?"block":""):"none";
 }
+function refreshSuperAdminMonitoring(){
+ if(!currentIsSuperAdmin)return;
+ const set=(id,value)=>{const node=$(id);if(node)node.textContent=String(value);};
+ set("monitorPlatformHealth","Live Firebase/Worker uptime connector সংযুক্ত নয়; live health অজানা।");
+ set("monitorOperations","Loaded dashboard snapshots — Ride: "+latestBookingDocs.length+", Food: "+latestFoodOrderDocs.length+". এগুলো পূর্ণ operational totals নয়।");
+ set("monitorSecurity","Admin role checks সক্রিয়; automated live alert feed এখনো সংযুক্ত নয়।");
+ set("monitorGrowth","Historical retention ও cohort data connector অনুপস্থিত; growth forecast প্রকাশ করা হচ্ছে না।");
+ set("monitorLaunch","Country Registry, regulatory approvals এবং service-area gates আলাদাভাবে যাচাই করতে হবে।");
+ set("monitorDevice","শুধু BLAZING-WAY app-scoped, consent-based diagnostics; personal content নয়।");
+ set("monitoringCenterStatus","Snapshot refresh: "+new Date().toLocaleString("bn-BD")+"। Live uptime, CI ও business forecast এখনো connected নয়।");
+}
+const monitoringRefreshButton=$("refreshMonitoringBtn");
+if(monitoringRefreshButton)monitoringRefreshButton.onclick=refreshSuperAdminMonitoring;
+
 function applyAdminRoleVisibility(){
  const ride=currentIsSuperAdmin||currentAdminRoles.includes("ride");
  const food=currentIsSuperAdmin||currentAdminRoles.includes("food");
@@ -863,6 +944,7 @@ function applyAdminRoleVisibility(){
  setCardVisible("rideMonitoringSummary",ride);
  setCardVisible("rideBookingsCard",ride);
  ["commissionSettings","rideOperationsSettings","globalOperationsControl","countryRegistryControl","adminAccountManagement"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
+ setCardVisible("superAdminMonitoringCenter",currentIsSuperAdmin);
  setCardVisible("foodDeliverySummary",currentIsSuperAdmin);
  setCardVisible("foodCustomerSummary",currentIsSuperAdmin);
  setCardVisible("merchantSummary",currentIsSuperAdmin);
@@ -912,10 +994,10 @@ function loadSecurityReviewQueue(){
     select.setAttribute("aria-label","Support প্রতিনিধি নির্বাচন");
     const empty=document.createElement("option");empty.value="";empty.textContent="Support প্রতিনিধি নির্বাচন";select.append(empty);
     activeSecuritySupportAdmins.forEach(admin=>{
-     const option=document.createElement("option");option.value=admin.uid;option.textContent=(admin.name||admin.email||admin.uid)+" — "+admin.uid;select.append(option);
+     const option=document.createElement("option");option.value=admin.uid;option.textContent=(admin.name||admin.uid)+" — "+admin.uid;select.append(option);
     });
     const assign=document.createElement("button");assign.className="assignBtn";assign.textContent="Assign করুন";
-    assign.onclick=async()=>{if(!select.value){alert("সক্রিয় Support প্রতিনিধি নির্বাচন করুন।");return;}assign.disabled=true;try{await httpsCallable(functions,"assignSecurityReviewRequest")({ticketId,supportUid:select.value});}catch(e){alert("Assign হয়নি: "+(e.message||e.code));}finally{assign.disabled=false;}};
+    assign.onclick=async()=>{if(!select.value){alert("সক্রিয় Support প্রতিনিধি নির্বাচন করুন।");return;}assign.disabled=true;try{await httpsCallable(functions,"assignSecurityReviewRequest")({ticketId,supportUid:select.value});alert("Appeal Assign হয়েছে।");loadSecurityReviewQueue();}catch(e){alert("Assign হয়নি: "+(e.message||e.code));}finally{assign.disabled=false;}};
     row.append(select,assign);
    }
    if(currentIsSuperAdmin||(ticket.assignedSupportUid===auth.currentUser?.uid)){
@@ -923,7 +1005,7 @@ function loadSecurityReviewQueue(){
     const actions=document.createElement("div");
     [["restore","অ্যাকাউন্ট চালু করুন"],["monitor","Monitoring-এ রাখুন"],["keep_restricted","Restriction বহাল রাখুন"]].forEach(([decision,label])=>{
      const button=document.createElement("button");button.textContent=label;button.className=decision==="keep_restricted"?"rejectBtn":"approveBtn";
-     button.onclick=async()=>{if(note.value.trim().length<2){alert("Review নোট লিখুন।");return;}button.disabled=true;try{await httpsCallable(functions,"reviewSecurityReviewRequest")({ticketId,decision,note:note.value.trim()});alert("Security Review সংরক্ষিত হয়েছে।");}catch(e){alert("Review হয়নি: "+(e.message||e.code));}finally{button.disabled=false;}};
+     button.onclick=async()=>{if(note.value.trim().length<2){alert("Review নোট লিখুন।");return;}button.disabled=true;try{await httpsCallable(functions,"reviewSecurityReviewRequest")({ticketId,decision,note:note.value.trim()});alert("Security Review সংরক্ষিত হয়েছে।");loadSecurityReviewQueue();}catch(e){alert("Review হয়নি: "+(e.message||e.code));}finally{button.disabled=false;}};
      actions.append(button);
     });
     row.append(note,actions);
@@ -932,15 +1014,35 @@ function loadSecurityReviewQueue(){
   });
  };
  if(currentIsSuperAdmin){
-  stopSecurityReviewAdmins=onSnapshot(query(collection(db,"adminAccounts"),where("role","==","support"),where("status","==","active")),snap=>{
-   activeSecuritySupportAdmins=snap.docs.map(d=>({uid:d.id,...d.data()}));
+  activeSecuritySupportAdmins=[];
+  httpsCallable(functions,"listServiceAdminAccounts")({}).then(response=>{
+   const accounts=Array.isArray(response.data?.accounts)?response.data.accounts:[];
+   activeSecuritySupportAdmins=accounts.filter(admin=>admin.role==="support"&&admin.status==="active");
    if(latestSecurityReviewDocs.length)render(latestSecurityReviewDocs);
-  },err=>{console.warn("Support roster unavailable",err.code);});
-  stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Appeal Queue পড়া যায়নি: "+(err.code||err.message);});
+  }).catch(err=>{console.warn("Support roster unavailable",err.code||err.message);});
+  httpsCallable(functions,"listPendingSecurityReviewQueue")({}).then(response=>{const tickets=Array.isArray(response.data?.tickets)?response.data.tickets:[];render(tickets.map(ticket=>({id:ticket.ticketId,data:()=>ticket})));}).catch(err=>{box.textContent="Appeal Queue পড়া যায়নি: "+(err.code||err.message);});
  }else{
-  stopSecurityReviewQueue=onSnapshot(query(collection(db,"securityReviewTickets"),where("assignedSupportUid","==",auth.currentUser.uid),where("status","==","pending"),orderBy("createdAt","desc"),limit(100)),snap=>render(snap.docs),err=>{box.textContent="Assigned Appeal পড়া যায়নি: "+(err.code||err.message);});
+  httpsCallable(functions,"listAssignedSecurityReviewQueue")({}).then(response=>{
+   const tickets=Array.isArray(response.data?.tickets)?response.data.tickets:[];
+   render(tickets.map(ticket=>({id:ticket.ticketId,data:()=>ticket})));
+  }).catch(err=>{box.textContent="Assigned Appeal পড়া যায়নি: "+(err.code||err.message);});
  }
 }
+
+$("refreshAdminLoginHistory").onclick=async()=>{
+ const box=$("adminLoginHistory");box.textContent="Login History লোড হচ্ছে...";
+ try{
+  const response=await httpsCallable(functions,"listAdminLoginHistory")({limit:50});
+  const entries=Array.isArray(response.data?.entries)?response.data.entries:[];
+  box.replaceChildren();
+  if(!entries.length){box.textContent="এখনো কোনো Login History নেই।";return;}
+  entries.forEach(entry=>{
+   const row=document.createElement("p");row.className="small";
+   row.textContent=(entry.role||"Admin")+" • UID: "+(entry.uid||"—")+" • "+(entry.createdAt?new Date(entry.createdAt).toLocaleString():"সময় পাওয়া যায়নি");
+   box.appendChild(row);
+  });
+ }catch(error){box.textContent="Login History লোড হয়নি: "+(error.code||error.message);}
+};
 
 // AUTH CHECK
 onAuthStateChanged(auth,async user=>{
@@ -1018,6 +1120,7 @@ onAuthStateChanged(auth,async user=>{
    setCardVisible("login",false);
    setCardVisible("dashboard",true);
    applyAdminRoleVisibility();
+   if(currentIsSuperAdmin){refreshSuperAdminMonitoring();$("refreshAdminLoginHistory")?.click();}
 
    // Provider profiles and GPS presence use exact Country/Service/Area queries.
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
@@ -1259,74 +1362,48 @@ function loadScopedSupportTickets(){
  });
  stopScopedSupportTickets.push(()=>messageStops.forEach(stop=>stop()));
 }
-function loadSuperAdminSupportTickets(){
+async function loadSuperAdminSupportTickets(){
  if(stopSuperAdminSupportTickets)stopSuperAdminSupportTickets();
- const box=$("adminCustomerMessages");box.replaceChildren();
- box.textContent="সব দেশের Support Ticket লোড হচ্ছে...";
- const messageStops=new Map();
- const stop=onSnapshot(query(collection(db,"supportTickets"),orderBy("updatedAt","desc"),limit(100)),snap=>{
-  messageStops.forEach(unsub=>unsub());messageStops.clear();box.replaceChildren();
-  if(snap.empty){box.textContent="এখনো কোনো Support Ticket নেই।";return;}
-  snap.docs.forEach(ticketDoc=>{
-   const ticket=ticketDoc.data(),ticketId=ticketDoc.id;
+ const box=$("adminCustomerMessages");
+ box.replaceChildren();
+ box.textContent="Support Ticket-এর নিরাপদ তালিকা লোড হচ্ছে...";
+ stopSuperAdminSupportTickets=null;
+ try{
+  const response=await httpsCallable(functions,"listSuperAdminSupportTicketQueue")({});
+  const tickets=Array.isArray(response.data?.tickets)?response.data.tickets:[];
+  box.replaceChildren();
+  if(!tickets.length){box.textContent="এখনো কোনো Support Ticket নেই।";return;}
+  tickets.forEach(ticket=>{
    const row=document.createElement("section");row.className="application";
    const heading=document.createElement("strong");
-   heading.textContent="Ticket: "+ticketId+" | "+(ticket.serviceKey||"")+" | "+(ticket.countryCode||"")+"/"+(ticket.serviceAreaId||"");
-   const state=document.createElement("p");state.textContent="অবস্থা: "+(ticket.status||"unknown")+" | Customer: "+(ticket.customerId||"");
-   const messages=document.createElement("div");messages.textContent="বার্তা লোড হচ্ছে...";
-   const reply=document.createElement("button");reply.textContent="Reply দিন";reply.className="approveBtn";reply.disabled=ticket.status!=="open";
-   reply.onclick=async()=>{
-    const value=prompt("Customer-কে উত্তর লিখুন:");if(!value||value.trim().length<2)return;
-    reply.disabled=true;
-    try{await httpsCallable(functions,"sendSupportTicketMessage")({ticketId,body:value.trim().slice(0,1000)});alert("Support Reply পাঠানো হয়েছে।");}
-    catch(e){alert("Reply পাঠানো যায়নি: "+(e.code||e.message));}
-    finally{reply.disabled=ticket.status!=="open";}
-   };
-   row.append(heading,state,messages,reply);box.appendChild(row);
-   const stopMessages=onSnapshot(query(collection(db,"supportTickets",ticketId,"messages"),orderBy("createdAt","asc")),messageSnap=>{
-    messages.replaceChildren();
-    if(messageSnap.empty){messages.textContent="এখনো কোনো বার্তা নেই।";return;}
-    messageSnap.forEach(messageDoc=>{const line=document.createElement("p");line.textContent=(messageDoc.data().senderRole||"user")+": "+(messageDoc.data().body||"");messages.appendChild(line);});
-   },err=>{messages.textContent="Message access error: "+(err.code||"unknown");});
-   messageStops.set(ticketId,stopMessages);
+   heading.textContent="Ticket: "+(ticket.ticketId||"—")+" | "+(ticket.serviceKey||"—")+" | "+(ticket.countryCode||"—")+"/"+(ticket.serviceAreaId||"—");
+   const state=document.createElement("p");
+   state.textContent="অবস্থা: "+(ticket.status||"unknown")+" | সর্বশেষ বার্তা: "+(ticket.lastMessageBy||"unknown");
+   const privacy=document.createElement("p");privacy.className="small";
+   privacy.textContent="গোপনীয়তার জন্য Customer পরিচয়, ফোন, ঠিকানা, GPS ও বার্তার বিষয়বস্তু এই তালিকায় দেখানো হয় না।";
+   row.append(heading,state,privacy);
+   if(ticket.status==="open"){
+    const reply=document.createElement("button");reply.textContent="Customer-কে Reply দিন";reply.className="approveBtn";
+    reply.onclick=async()=>{
+     const value=prompt("Customer-কে উত্তর লিখুন:");
+     if(!value||value.trim().length<2)return;
+     reply.disabled=true;
+     try{
+      await httpsCallable(functions,"sendSupportTicketMessage")({ticketId:ticket.ticketId,body:value.trim().slice(0,1000)});
+      alert("Support Reply পাঠানো হয়েছে।");
+      await loadSuperAdminSupportTickets();
+     }catch(e){alert("Reply পাঠানো যায়নি: "+(e.code||e.message));}
+     finally{reply.disabled=false;}
+    };
+    row.appendChild(reply);
+   }
+   box.appendChild(row);
   });
- },err=>{box.textContent="Super Admin Support Ticket লোড করা যায়নি: "+(err.code||err.message);});
- stopSuperAdminSupportTickets=()=>{stop();messageStops.forEach(unsub=>unsub());messageStops.clear();stopSuperAdminSupportTickets=null;};
+ }catch(error){
+  box.textContent="Super Admin Support Ticket তালিকা লোড হয়নি: "+(error.code||error.message||"unknown error");
+ }
 }
-function loadCustomerSupportInbox(){
- if(stopCustomerMessages)stopCustomerMessages();
- stopCustomerMessages=onSnapshot(query(collectionGroup(db,"messages"),where("senderRole","==","customer")),snap=>{
-  const box=$("adminCustomerMessages");box.replaceChildren();
-  const docs=snap.docs.slice().sort((a,b)=>(b.data().createdAt?.toMillis?.()||0)-(a.data().createdAt?.toMillis?.()||0));
-  if(!docs.length){box.textContent="নতুন Customer Message নেই।";return;}
-  docs.forEach(d=>{
-   const uid=d.ref.parent.parent.id,data=d.data(),row=document.createElement("div");row.className="application";
-   const who=document.createElement("strong");who.textContent="Customer UID: "+uid;
-   const body=document.createElement("p");body.textContent=data.body||"";
-   const time=document.createElement("p");time.className="small";time.textContent=data.createdAt?.toDate?data.createdAt.toDate().toLocaleString("bn-BD"):"";
-   const reply=document.createElement("button");reply.textContent="Reply দিন";reply.className="approveBtn";
-   reply.onclick=async()=>{const value=prompt("Customer-কে উত্তর লিখুন:");if(!value||value.trim().length<2)return;reply.disabled=true;try{await addDoc(collection(db,"customerInbox",uid,"messages"),{senderUid:auth.currentUser.uid,senderRole:"admin",body:value.trim().slice(0,1000),read:false,createdAt:serverTimestamp()});alert("উত্তর পাঠানো হয়েছে।");}catch(e){alert("উত্তর পাঠানো যায়নি: "+(e.code||e.message));}finally{reply.disabled=false;}};
-   row.append(who,body,time,reply);box.appendChild(row);
-  });
- },e=>{console.error("Customer Support Inbox query failed:",e);$("adminCustomerMessages").textContent="Inbox Error: "+(e.code||"unknown")+" — "+(e.message||"বিস্তারিত পাওয়া যায়নি");});
-}
-
-
-$("publishOfferBtn").addEventListener("click",async()=>{
- const title=$("newOfferTitle").value.trim(),description=$("newOfferDescription").value.trim();
- const discount=$("newOfferDiscount").value.trim(),code=$("newOfferCode").value.trim(),end=$("newOfferEnd").value;
- const status=$("offerAdminStatus"),btn=$("publishOfferBtn");
- if(title.length<2||description.length<2){status.textContent="শিরোনাম ও বিস্তারিত লিখুন।";return;}
- btn.disabled=true;status.textContent="অফার প্রকাশ হচ্ছে...";
- try{
-  await addDoc(collection(db,"platformOffers"),{title,description,discount,code,active:true,publishedAt:serverTimestamp(),startAt:new Date(),endAt:end?new Date(end+"T23:59:59"):null,createdBy:auth.currentUser.uid});
-  $("newOfferTitle").value="";$("newOfferDescription").value="";$("newOfferDiscount").value="";$("newOfferCode").value="";$("newOfferEnd").value="";
-  status.textContent="অফার Customer App-এ প্রকাশ হয়েছে।";
- }catch(e){console.error(e);status.textContent="অফার প্রকাশ হয়নি: "+(e.code||e.message);}
- finally{btn.disabled=false;}
-});
-
-// DRIVER APPLICATIONS
+/* Legacy global customer-message collectionGroup reader removed. */
 function loadApplications(){
  $("applications").textContent="আবেদন লোড হচ্ছে...";
  stopApplications=subscribeAdminMarketProfiles("driverApplications",["bike_ride","car_ride"],"driver",docs=>{
@@ -1346,9 +1423,6 @@ function loadApplications(){
    const name=document.createElement("h3");
    name.textContent=d.fullName||"নাম নেই";
 
-   const email=document.createElement("p");
-   email.textContent="Gmail: "+(d.email||"নেই");
-
    const phone=document.createElement("p");
    phone.textContent="মোবাইল: "+(d.phone||"নেই");
 
@@ -1361,7 +1435,7 @@ function loadApplications(){
    status.textContent="আবেদনের অবস্থা: "+(d.status||"অজানা");
    status.className=d.status||"";
 
-   card.append(name,email,phone,vehicle,status);
+   card.append(name,phone,vehicle,status);
 
    if(d.status==="pending"){
 
@@ -2513,7 +2587,7 @@ function renderFoodProfiles(docs,areaId,collectionName,kind){
   const title=kind==="merchant"?(d.businessName||"Merchant"):(d.fullName||"Food Rider");
   const card=foodCard(title,[
    ["UID",item.id],["Owner/নাম",d.ownerName||d.fullName||"—"],
-   ["Email",d.email||"—"],["মোবাইল",d.phone||"—"],["অবস্থা",d.status||"approved"],
+   ["মোবাইল",d.phone||"—"],["অবস্থা",d.status||"approved"],
    ["আবেদনের সময়",d.createdAt?.toDate?d.createdAt.toDate().toLocaleString("bn-BD"):"—"]
   ]);
   if(d.status!=="approved"){
@@ -2537,7 +2611,7 @@ function renderFoodCustomers(){
  latestFoodCustomerDocs.forEach(item=>{
   const d=item.data();
   area.appendChild(foodCard(d.fullName||"Food Customer",[
-   ["Customer UID",item.id],["Email",d.email||"—"],["মোবাইল",d.phone||"—"],
+   ["Customer UID",item.id],["মোবাইল",d.phone||"—"],
    ["Registration",d.createdAt?.toDate?d.createdAt.toDate().toLocaleString("bn-BD"):"—"]
   ]));
  });
@@ -2643,6 +2717,8 @@ function loadFinanceRideData(){
   latestCompletedRideDocs=s.filter(x=>x.data().status==="completed");renderPaymentManagement();
  },e=>console.error("Finance completed rides:",e));
 }
+
+// Monitoring refresh is wired once above; keep live health explicitly unconnected until a trusted connector exists.
 
 // LOGOUT
 $("logoutBtn").onclick=()=>signOut(auth);

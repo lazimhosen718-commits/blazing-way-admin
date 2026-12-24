@@ -147,6 +147,9 @@ const functions=getFunctions(app,"asia-south1");
 const updateDriverPresenceCall=httpsCallable(functions,"updateDriverPresence");
 let stopRideOffers=null;
 let presenceWatchId=null;
+let presenceHeartbeatTimer=null;
+let presenceHeartbeatBusy=false;
+let lastPresenceWriteAt=0;
 
 const money=n=>"৳"+Number(n||0).toFixed(2);
 
@@ -212,12 +215,35 @@ async function checkDriver(user){
 
 function startPresenceGps(){
  if(presenceWatchId!==null||!navigator.geolocation||!currentDriver)return;
+ // Keep the trusted presence timestamp fresh even when the vehicle is stationary.
+ if(presenceHeartbeatTimer===null){
+  presenceHeartbeatTimer=setInterval(async()=>{
+   if(!currentOnline||!currentDriver||presenceHeartbeatBusy||Date.now()-lastPresenceWriteAt<5000)return;
+   presenceHeartbeatBusy=true;
+   try{
+    const position=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{
+     enableHighAccuracy:true,maximumAge:15000,timeout:20000
+    }));
+    await updateDriverPresenceCall({
+     online:true,lat:position.coords.latitude,lng:position.coords.longitude,
+     accuracy:Math.round(position.coords.accuracy||0)
+    });
+    lastPresenceWriteAt=Date.now();
+   }catch(error){
+    console.warn("Presence heartbeat failed",error);
+   }finally{
+    presenceHeartbeatBusy=false;
+   }
+  },30000);
+ }
  presenceWatchId=navigator.geolocation.watchPosition(async pos=>{
+  if(Date.now()-lastPresenceWriteAt<5000)return;
   try{
    await updateDriverPresenceCall({
     online:true,lat:pos.coords.latitude,lng:pos.coords.longitude,
     accuracy:Math.round(pos.coords.accuracy||0)
    });
+   lastPresenceWriteAt=Date.now();
    showError("statusMessage","GPS সক্রিয় — আপনার Online অবস্থান আপডেট হচ্ছে।");
   }catch(error){console.error("Presence GPS update failed",error);showError("statusMessage","GPS সংরক্ষণ হয়নি: "+(error.code||error.message));}
  },error=>{
@@ -229,6 +255,10 @@ function startPresenceGps(){
 function stopPresenceGps(){
  if(presenceWatchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(presenceWatchId);
  presenceWatchId=null;
+ if(presenceHeartbeatTimer!==null)clearInterval(presenceHeartbeatTimer);
+ presenceHeartbeatTimer=null;
+ presenceHeartbeatBusy=false;
+ lastPresenceWriteAt=0;
 }
 
 function updateOnlineDisplay(){
@@ -262,6 +292,7 @@ $("onlineBtn").onclick=async()=>{
     online:true,lat:position.coords.latitude,lng:position.coords.longitude,
     accuracy:Math.round(position.coords.accuracy||0)
    });
+   lastPresenceWriteAt=Date.now();
   }else{
    await updateDriverPresenceCall({online:false});
   }

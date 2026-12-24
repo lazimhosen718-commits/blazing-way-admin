@@ -1,0 +1,39 @@
+name: Device Location Sharing Validation
+
+on:
+  pull_request:
+    paths:
+      - "functions/**"
+      - "driver-dashboard.html"
+      - "scripts/check-driver-dashboard-inline.js"
+      - ".github/workflows/device-location-sharing.yml"
+  push:
+    branches:
+      - "feature/super-admin-monitoring-center"
+    paths:
+      - "functions/**"
+      - "driver-dashboard.html"
+      - "scripts/check-driver-dashboard-inline.js"
+      - ".github/workflows/device-location-sharing.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  functions-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check Functions syntax
+        working-directory: functions
+        run: npm run lint
+      - name: Check Driver dashboard inline module syntax
+        run: node scripts/check-driver-dashboard-inline.js
+      - name: Run Functions unit tests
+        working-directory: functions
+        run: npm test

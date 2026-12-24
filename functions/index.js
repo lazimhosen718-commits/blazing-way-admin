@@ -18,6 +18,9 @@ const { buildMarketLedgerFields } = require("./market-ledger");
 const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-control");
 const { resolveRoadDistanceKm } = require("./route-distance");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
+const { validateLocationConsent, validateCoordinates, canPublishLocation } = require("./device-location-sharing");
+const { getDriverPresenceWriteDecision } = require("./driver-presence-policy");
+const { sanitizeAdminAccount, sanitizeSecurityReviewTicket, sanitizeSuperAdminSupportTicket, isAdminAccountStatus } = require("./super-admin-monitoring");
 
 initializeApp();
 const db = getFirestore();
@@ -116,6 +119,46 @@ exports.updateGlobalPlatformControl = onCall(async (request) => {
     emergencyStop: next.emergencyStop, serviceEnabled: next.serviceEnabled } };
 });
 
+/**
+ * Read-only Super Admin projections for private platform settings.
+ * Browser Firestore reads are intentionally avoided; each read is authenticated
+ * against the immutable Super Admin identity and emits an audit event.
+ */
+exports.getGlobalPlatformControl = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const snap = await db.collection("platformSettings").doc("globalOperations").get();
+  const data = snap.exists ? snap.data() || {} : {};
+  const serviceEnabled = {};
+  for (const key of VALID_SERVICE_KEYS) {
+    serviceEnabled[key] = !(data.serviceEnabled && data.serviceEnabled[key] === false);
+  }
+  await db.collection("adminAuditLogs").add({
+    actorUid, action: "global_platform_control_read",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return {
+    platformEnabled: data.platformEnabled !== false,
+    emergencyStop: data.emergencyStop === true,
+    serviceEnabled
+  };
+});
+
+exports.getRideCommissionRates = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const snap = await db.collection("platformSettings").doc("rideCommission").get();
+  const data = snap.exists ? snap.data() || {} : {};
+  const bike = Number(data.bike), car = Number(data.car);
+  const rates = {
+    bike: Number.isFinite(bike) ? Math.min(0.5, Math.max(0.05, bike)) : 0.05,
+    car: Number.isFinite(car) ? Math.min(0.5, Math.max(0.05, car)) : 0.05
+  };
+  await db.collection("adminAuditLogs").add({
+    actorUid, action: "ride_commission_rates_read",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return rates;
+});
+
 exports.updateRideCommissionRates = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const bike = Number(request.data?.bike);
@@ -140,6 +183,53 @@ exports.updateRideCommissionRates = onCall(async (request) => {
  * Existing production flows must be migrated to consume each field before
  * the corresponding operational feature is considered live.
  */
+exports.getPublishedRidePricing = onCall(async (request) => {
+  await requireUser(request);
+  const snap = await db.collection("platformSettings").doc("rideOperations").get();
+  const data = snap.exists ? snap.data() || {} : {};
+  const numericOr = (key, fallback) => {
+    const value = Number(data[key]);
+    return Number.isFinite(value) ? value : fallback;
+  };
+  return {
+    bikeBaseFare: numericOr("bikeBaseFare", 0),
+    bikePerKm: numericOr("bikePerKm", 0),
+    carBaseFare: numericOr("carBaseFare", 0),
+    carPerKm: numericOr("carPerKm", 0),
+    minimumFare: numericOr("minimumFare", 0),
+    surgeEnabled: data.surgeEnabled === true,
+    surgeMultiplier: numericOr("surgeMultiplier", 1)
+  };
+});
+
+exports.getRideOperationsSettings = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const snap = await db.collection("platformSettings").doc("rideOperations").get();
+  const data = snap.exists ? snap.data() || {} : {};
+  const numericOr = (key, fallback) => {
+    const value = Number(data[key]);
+    return Number.isFinite(value) ? value : fallback;
+  };
+  const settings = {
+    bikeBaseFare: numericOr("bikeBaseFare", 0),
+    bikePerKm: numericOr("bikePerKm", 0),
+    carBaseFare: numericOr("carBaseFare", 0),
+    carPerKm: numericOr("carPerKm", 0),
+    minimumFare: numericOr("minimumFare", 0),
+    requestTimeoutSeconds: numericOr("requestTimeoutSeconds", 30),
+    driverSearchRadiusKm: numericOr("driverSearchRadiusKm", 5),
+    surgeEnabled: data.surgeEnabled === true,
+    surgeMultiplier: numericOr("surgeMultiplier", 1),
+    liveGpsEnabled: data.liveGpsEnabled !== false,
+    sosEnabled: data.sosEnabled !== false
+  };
+  await db.collection("adminAuditLogs").add({
+    actorUid, action: "ride_operations_settings_read",
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return settings;
+});
+
 exports.updateRideOperationsSettings = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const input = request.data || {};
@@ -387,10 +477,21 @@ exports.updateDriverPresence = onCall(async (request) => {
   await assertPlatformServiceEnabled(serviceKey);
   let market;
   await db.runTransaction(async (tx) => {
-    const currentProfileSnap = await tx.get(profileRef);
+    const [currentProfileSnap, currentPresenceSnap] = await Promise.all([
+      tx.get(profileRef), tx.get(ref)
+    ]);
     if (!currentProfileSnap.exists || currentProfileSnap.data()?.status !== "approved" ||
         currentProfileSnap.data()?.vehicleType !== profileSnap.data()?.vehicleType) {
       throw new HttpsError("permission-denied", "অনুমোদিত Driver Profile পরিবর্তিত হয়েছে; আবার Login করুন।");
+    }
+    const previousUpdatedAt = currentPresenceSnap.data()?.updatedAt;
+    const previousUpdatedAtMs = typeof previousUpdatedAt?.toMillis === "function"
+      ? previousUpdatedAt.toMillis() : null;
+    const writeDecision = getDriverPresenceWriteDecision({
+      lastUpdatedAtMs: previousUpdatedAtMs, nowMs: Date.now()
+    });
+    if (!writeDecision.allowed) {
+      throw new HttpsError("resource-exhausted", "GPS Presence খুব দ্রুত আপডেট হচ্ছে। কয়েক সেকেন্ড পর আবার চেষ্টা করুন।");
     }
     const loaded = await readCountryRegistry(tx, db);
     if (!loaded.exists || loaded.valid === false) {
@@ -434,7 +535,6 @@ exports.submitProviderApplication = onCall(async (request) => {
   const lng = Number(input.lng);
   const accuracy = Number(input.accuracy);
   const phone = String(input.phone || "").trim();
-  const email = String(request.auth.token.email || "").trim().toLowerCase();
   const collectionByType = {
     driver: "driverApplications",
     food_rider: "foodRiderProfiles",
@@ -442,7 +542,7 @@ exports.submitProviderApplication = onCall(async (request) => {
     parcel_rider: "parcelRiderProfiles"
   };
   const collectionName = collectionByType[providerType];
-  if (!collectionName || !email ||
+  if (!collectionName ||
       !Number.isFinite(lat) || lat < -90 || lat > 90 ||
       !Number.isFinite(lng) || lng < -180 || lng > 180 ||
       !Number.isFinite(accuracy) || accuracy < 0 ||
@@ -482,7 +582,7 @@ exports.submitProviderApplication = onCall(async (request) => {
     const profile = {
       uid,
       ...(providerType === "merchant" ? { businessName, ownerName } : { fullName }),
-      email, phone,
+      phone,
       role: providerType === "driver" ? "driver" : providerType,
       status: "pending",
       ...(providerType === "driver" ? { vehicleType, submittedAt: FieldValue.serverTimestamp() } : { createdAt: FieldValue.serverTimestamp() }),
@@ -2286,7 +2386,7 @@ exports.createServiceAdmin = onCall(async (request) => {
       adminRoles: [role]
     });
     await db.collection("adminAccounts").doc(user.uid).set({
-      uid: user.uid, email, displayName, role, status: "active",
+      uid: user.uid, displayName, role, status: "active",
       createdBy: actorUid, createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
     });
@@ -2294,7 +2394,7 @@ exports.createServiceAdmin = onCall(async (request) => {
       actorUid, targetUid: user.uid, action: "admin_created", role,
       createdAt: FieldValue.serverTimestamp()
     });
-    return { success: true, uid: user.uid, email, role };
+    return { success: true, uid: user.uid, role };
   } catch (error) {
     if (user?.uid) {
       await getAuth().deleteUser(user.uid).catch(() => {});
@@ -2321,14 +2421,14 @@ exports.changeServiceAdminRole = onCall(async (request) => {
     throw new HttpsError("not-found", "এই UID-এর Service Admin account পাওয়া যায়নি।");
   }
   const user = await getAuth().getUser(uid);
-  if (user.customClaims?.admin === true || isSuperAdminUid(uid)) {
+  if (isSuperAdminUid(uid)) {
     throw new HttpsError("failed-precondition", "Super Admin-এর Role এখানে পরিবর্তন করা যাবে না।");
   }
   await getAuth().setCustomUserClaims(uid, {
     ...(user.customClaims || {}), admin: false, superAdmin: false, adminRoles: [role]
   });
   await adminRef.set({
-    uid, email: user.email || "", displayName: user.displayName || "",
+    uid, displayName: user.displayName || "",
     role, status: user.disabled ? "disabled" : "active",
     accessScope: FieldValue.delete(),
     scopeUpdatedBy: FieldValue.delete(),
@@ -2364,6 +2464,64 @@ exports.setServiceAdminAccessScope = onCall(async (request) => {
   });
 });
 
+exports.recordAdminLogin = onCall(async (request) => {
+  const uid = await requireUser(request);
+  const isRoot = isSuperAdminUid(uid);
+  const snap = isRoot ? null : await db.collection("adminAccounts").doc(uid).get();
+  if (!isRoot && (!snap?.exists || snap.data()?.status !== "active" || !ADMIN_ROLES.includes(snap.data()?.role))) {
+    throw new HttpsError("permission-denied", "Active Admin account প্রয়োজন।");
+  }
+  await db.collection("adminLoginHistory").add({
+    uid, role: isRoot ? "super_admin" : snap.data().role,
+    event: "login", createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true };
+});
+
+exports.listAdminLoginHistory = onCall(async (request) => {
+  requireSuperAdmin(request);
+  const limitCount = Math.min(Math.max(Number(request.data?.limit) || 50, 1), 100);
+  const snap = await db.collection("adminLoginHistory").orderBy("createdAt", "desc").limit(limitCount).get();
+  return { entries: snap.docs.map(doc => {
+    const d = doc.data();
+    return { uid: d.uid, role: d.role, event: d.event, createdAt: d.createdAt?.toMillis?.() || null };
+  }) };
+});
+
+exports.setServiceAdminStatus = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const uid = String(request.data?.uid || "").trim();
+  const status = String(request.data?.status || "").trim();
+  if (!uid || uid === actorUid) throw new HttpsError("invalid-argument", "নিজের ID বা ফাঁকা UID পরিবর্তন করা যাবে না।");
+  if (!isAdminAccountStatus(status)) throw new HttpsError("invalid-argument", "Admin status সঠিক নয়।");
+  const adminRef = db.collection("adminAccounts").doc(uid);
+  const adminSnap = await adminRef.get();
+  if (!adminSnap.exists || !ADMIN_ROLES.includes(adminSnap.data()?.role)) {
+    throw new HttpsError("not-found", "এই UID-এর Service Admin account পাওয়া যায়নি।");
+  }
+  const user = await getAuth().getUser(uid);
+  if (isSuperAdminUid(uid)) {
+    throw new HttpsError("failed-precondition", "Super Admin ID-এর status পরিবর্তন করা যাবে না।");
+  }
+  const role = adminSnap.data().role;
+  const active = status === "active";
+  await getAuth().updateUser(uid, { disabled: !active });
+  await getAuth().setCustomUserClaims(uid, {
+    ...(user.customClaims || {}),
+    admin: active,
+    superAdmin: false,
+    adminRoles: active ? [role] : []
+  });
+  await adminRef.set({
+    status, updatedBy: actorUid, updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+  await db.collection("adminAuditLogs").add({
+    actorUid, targetUid: uid, action: "admin_status_changed",
+    status, createdAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, uid, status };
+});
+
 exports.disableServiceAdmin = onCall(async (request) => {
   const actorUid = requireSuperAdmin(request);
   const uid = String(request.data?.uid || "").trim();
@@ -2374,7 +2532,7 @@ exports.disableServiceAdmin = onCall(async (request) => {
     throw new HttpsError("not-found", "এই UID-এর Service Admin account পাওয়া যায়নি।");
   }
   const user = await getAuth().getUser(uid);
-  if (user.customClaims?.admin === true || isSuperAdminUid(uid)) {
+  if (isSuperAdminUid(uid)) {
     throw new HttpsError("failed-precondition", "Super Admin ID নিষ্ক্রিয় করা যাবে না।");
   }
   await getAuth().updateUser(uid, { disabled: true });
@@ -2590,6 +2748,24 @@ exports.sendSupportTicketMessage = onCall(async (request) => {
 });
 
 
+// Super Admin receives only support-ticket routing/status metadata.
+// Customer identity, message bodies, phone, email, address and GPS remain private.
+exports.listSuperAdminSupportTicketQueue = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const snapshot = await db.collection("supportTickets")
+    .orderBy("updatedAt", "desc")
+    .limit(100)
+    .get();
+  const tickets = snapshot.docs.map(doc => sanitizeSuperAdminSupportTicket(doc.id, doc.data()));
+  await db.collection("adminAuditLogs").add({
+    actorUid,
+    action: "list_super_admin_support_ticket_queue",
+    resultCount: tickets.length,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { tickets, count: tickets.length };
+});
+
 /**
  * Security review workflow. VPN, foreign IP and paid networks alone never
  * create restrictions. Only Super Admin can impose a restriction; customers
@@ -2635,6 +2811,51 @@ exports.setSecurityRestriction = onCall(async (request) => {
     });
   });
   return { success: true, targetUid, status: nextStatus };
+});
+
+// Super Admin reads pending appeals through a minimal, audited server projection.
+// The Firestore client rules intentionally do not grant global browser reads.
+exports.listPendingSecurityReviewQueue = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const snapshot = await db.collection("securityReviewTickets")
+    .where("status", "==", "pending")
+    .orderBy("createdAt", "desc")
+    .limit(100)
+    .get();
+  const tickets = snapshot.docs.map(doc => sanitizeSecurityReviewTicket(doc.id, doc.data()));
+  await db.collection("adminAuditLogs").add({
+    actorUid, action: "list_pending_security_review_queue",
+    resultCount: tickets.length, createdAt: FieldValue.serverTimestamp()
+  });
+  return { tickets, count: tickets.length };
+});
+
+// Assigned Support Admins receive only their own pending security-review tickets.
+// Firestore browser queries are not used for this queue; scope is checked server-side.
+exports.listAssignedSecurityReviewQueue = onCall(async (request) => {
+  const reviewerUid = await requireUser(request);
+  if (isSuperAdminUid(reviewerUid)) {
+    throw new HttpsError("failed-precondition", "Super Admin-এর জন্য Global Review Queue ব্যবহার করুন।");
+  }
+  const adminSnap = await db.collection("adminAccounts").doc(reviewerUid).get();
+  const account = adminSnap.exists ? adminSnap.data() : null;
+  if (!account || account.role !== "support" || account.status !== "active") {
+    throw new HttpsError("permission-denied", "শুধু সক্রিয় Support Admin নিজের Assign করা Appeal দেখতে পারবেন।");
+  }
+  const snapshot = await db.collection("securityReviewTickets")
+    .where("assignedSupportUid", "==", reviewerUid)
+    .where("status", "==", "pending")
+    .orderBy("createdAt", "desc")
+    .limit(100)
+    .get();
+  const tickets = snapshot.docs.map(doc => sanitizeSecurityReviewTicket(doc.id, doc.data()));
+  await db.collection("adminAuditLogs").add({
+    actorUid: reviewerUid,
+    action: "list_assigned_security_review_queue",
+    resultCount: tickets.length,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { tickets, count: tickets.length };
 });
 
 exports.assignSecurityReviewRequest = onCall(async (request) => {
@@ -2700,3 +2921,36 @@ exports.reviewSecurityReviewRequest = onCall(async (request) => {
   return { success: true, ticketId, decision };
 });
 
+
+
+// Super Admin account listing exposes only operational identifiers and role/scope.
+// Login email, phone, private profile fields and device/location data are never returned.
+exports.listServiceAdminAccounts = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const snapshot = await db.collection("adminAccounts").get();
+  const accounts = snapshot.docs.map(doc => sanitizeAdminAccount(doc.id, doc.data()));
+  await db.collection("adminAuditLogs").add({
+    actorUid,
+    action: "list_service_admin_accounts",
+    targetCollection: "adminAccounts",
+    resultCount: accounts.length,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  return { accounts, count: accounts.length };
+});
+
+// -----------------------------------------------------------------------------
+// Personal-device location sharing is disabled by the BLAZING-WAY privacy policy.
+// Android location permission is used only for the active service flow and never
+// grants Super Admin access to a person's device location.
+exports.setDeviceLocationSharingConsent = onCall(async () => {
+  throw new HttpsError("permission-denied", "Personal device location sharing is disabled.");
+});
+
+exports.publishDeviceLocation = onCall(async () => {
+  throw new HttpsError("permission-denied", "Personal device location sharing is disabled.");
+});
+
+exports.getSuperAdminDeviceLocationShares = onCall(async () => {
+  throw new HttpsError("permission-denied", "Personal device location viewing is disabled.");
+});

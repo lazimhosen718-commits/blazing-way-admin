@@ -629,15 +629,15 @@ document.getElementById("sendCustomerMessageBtn").addEventListener("click",async
 });
 
 let ridePricingConfig={bikeBaseFare:0,bikePerKm:0,carBaseFare:0,carPerKm:0,minimumFare:0,surgeEnabled:false,surgeMultiplier:1};
-onSnapshot(doc(db,"platformSettings","rideOperations"),snapshot=>{
- const s=snapshot.exists()?snapshot.data():{};
+httpsCallable(functions,"getPublishedRidePricing")({}).then(response=>{
+ const s=response.data||{};
  ridePricingConfig={
   bikeBaseFare:Number(s.bikeBaseFare??0),bikePerKm:Number(s.bikePerKm??0),
   carBaseFare:Number(s.carBaseFare??0),carPerKm:Number(s.carPerKm??0),
   minimumFare:Number(s.minimumFare??0),surgeEnabled:s.surgeEnabled===true,
   surgeMultiplier:Number(s.surgeMultiplier??1)
  };
-},error=>console.warn("Ride pricing settings unavailable; using default fare settings.",error));
+}).catch(error=>console.warn("Published ride pricing unavailable; using default fare settings.",error));
 
 
 const activeTrackers=new Map();

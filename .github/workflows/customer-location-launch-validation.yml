@@ -1,0 +1,51 @@
+name: Customer Location-on-Launch Android Validation
+
+on:
+  pull_request:
+    branches: [platform/v3-clean-foundation]
+    paths:
+      - "android-apk/**"
+      - "customer-app.html"
+      - "food-customer.html"
+      - "passenger-dashboard.html"
+      - "emergency-service.html"
+      - "scripts/check-no-blocking-gps-overlay.js"
+      - ".github/workflows/customer-location-launch-validation.yml"
+  push:
+    branches: [feature/super-admin-monitoring-center]
+    paths:
+      - "android-apk/**"
+      - "customer-app.html"
+      - "food-customer.html"
+      - "passenger-dashboard.html"
+      - "emergency-service.html"
+      - "scripts/check-no-blocking-gps-overlay.js"
+      - ".github/workflows/customer-location-launch-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  customer-debug-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prevent blocking GPS interstitial from returning
+        run: node scripts/check-no-blocking-gps-overlay.js
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Compile Customer debug APK (validation only)
+        working-directory: android-apk
+        run: gradle --no-daemon clean assembleDebug
