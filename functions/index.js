@@ -19,6 +19,7 @@ const { VALID_SERVICE_KEYS, getPlatformServiceDecision } = require("./platform-c
 const { resolveRoadDistanceKm } = require("./route-distance");
 const { SUPPORT_ORDER_COLLECTIONS, validateSupportOrder, canSupportAdminAccessTicket, normalizeSupportMessage } = require("./support-inbox");
 const { validateLocationConsent, validateCoordinates, canPublishLocation } = require("./device-location-sharing");
+const { getDriverPresenceWriteDecision } = require("./driver-presence-policy");
 const { sanitizeAdminAccount, sanitizeSecurityReviewTicket, sanitizeSuperAdminSupportTicket, isAdminAccountStatus } = require("./super-admin-monitoring");
 
 initializeApp();
@@ -476,10 +477,21 @@ exports.updateDriverPresence = onCall(async (request) => {
   await assertPlatformServiceEnabled(serviceKey);
   let market;
   await db.runTransaction(async (tx) => {
-    const currentProfileSnap = await tx.get(profileRef);
+    const [currentProfileSnap, currentPresenceSnap] = await Promise.all([
+      tx.get(profileRef), tx.get(ref)
+    ]);
     if (!currentProfileSnap.exists || currentProfileSnap.data()?.status !== "approved" ||
         currentProfileSnap.data()?.vehicleType !== profileSnap.data()?.vehicleType) {
       throw new HttpsError("permission-denied", "অনুমোদিত Driver Profile পরিবর্তিত হয়েছে; আবার Login করুন।");
+    }
+    const previousUpdatedAt = currentPresenceSnap.data()?.updatedAt;
+    const previousUpdatedAtMs = typeof previousUpdatedAt?.toMillis === "function"
+      ? previousUpdatedAt.toMillis() : null;
+    const writeDecision = getDriverPresenceWriteDecision({
+      lastUpdatedAtMs: previousUpdatedAtMs, nowMs: Date.now()
+    });
+    if (!writeDecision.allowed) {
+      throw new HttpsError("resource-exhausted", "GPS Presence খুব দ্রুত আপডেট হচ্ছে। কয়েক সেকেন্ড পর আবার চেষ্টা করুন।");
     }
     const loaded = await readCountryRegistry(tx, db);
     if (!loaded.exists || loaded.valid === false) {
