@@ -19,14 +19,14 @@ Pull request: #12 (Draft; not merged)
 
 ## CI status
 
-The latest PR head `ecd247728a6ea6540e4e799b3a7ed3058947aec2` completed all five required pull-request workflows successfully (run IDs `51104772903`, `51104773174`, `51104772921`, `51104772905`, `51104773055`):
-- Admin Scope validation — SUCCESS
+The latest PR head `c7167585565991368e526c4e85a8540f1c71c939` completed all five required pull-request workflows successfully (run IDs `51626730720`, `51626730599`, `51626730705`, `51626730587`, `51626730590`):
 - Cloud Functions validation — SUCCESS
+- Admin Scope validation — SUCCESS
 - Customer/Admin Dashboard JavaScript validation — SUCCESS
 - Firestore Rules Security Tests — SUCCESS
 - Firestore Rules validation — SUCCESS
 
-These CI results include the extracted SOS policy and its unit tests. They prove repository checks only, not deployment or live end-to-end readiness.
+The latest head also adds fail-closed validation for corrupted, missing, or future-dated persisted SOS rate-limit state, with regression tests. These CI results prove repository checks only, not deployment or live end-to-end readiness.
 
 ## Not deployed / not live-verified
 
