@@ -21,4 +21,22 @@ function getRideSosEligibilityDecision({ ride, customer, driver, uid } = {}) {
   return { allowed: true, driverId };
 }
 
-module.exports = { getSosAccuracyDecision, getRideSosEligibilityDecision };
+function getSosRateLimitDecision({ state, now = Date.now(), maxRequests = 5, windowMs = 10 * 60 * 1000 } = {}) {
+  if (!Number.isFinite(now) || !Number.isInteger(maxRequests) || maxRequests < 1
+      || !Number.isFinite(windowMs) || windowMs < 1) {
+    return { allowed: false, reason: "rate_limit_config_invalid" };
+  }
+  const previousStart = Number(state?.windowStartMs);
+  const previousCount = Number(state?.count);
+  const inWindow = Number.isFinite(previousStart) && previousStart > 0
+    && now >= previousStart && now - previousStart < windowMs;
+  const count = inWindow && Number.isInteger(previousCount) && previousCount >= 0
+    ? previousCount : 0;
+  const windowStartMs = inWindow ? previousStart : now;
+  if (count >= maxRequests) {
+    return { allowed: false, reason: "rate_limited", retryAfterMs: Math.max(1, windowMs - (now - windowStartMs)) };
+  }
+  return { allowed: true, state: { windowStartMs, count: count + 1 } };
+}
+
+module.exports = { getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision };
