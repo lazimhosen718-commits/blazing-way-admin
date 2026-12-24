@@ -1,10 +1,13 @@
 # Android Device Monitoring Implementation Readiness
 
-This repository currently has two native Android projects on this branch:
-- `android-apk`: Customer WebView wrapper.
-- `super-admin-android`: Super Admin WebView wrapper.
+This branch contains the following Android WebView wrapper projects:
+- `android-apk`: Customer.
+- `super-admin-android`: Super Admin.
+- `android-ride-rider`: Ride Driver.
+- `android-food-rider`: Food Rider.
+- `android-parcel-rider`: Parcel Rider.
 
-No native Ride Rider, Food Rider, or Parcel Rider Android project was found in the branch tree at the time of this review. Their packaging source must be located before claiming that device monitoring is installed in those APKs.
+These are WebView wrappers, not evidence of full native service implementations or Play Store release signing.
 
 ## Current verified native behavior
 
@@ -21,6 +24,16 @@ No native Ride Rider, Food Rider, or Parcel Rider Android project was found in t
 ### Super Admin wrapper
 - Hosts the admin WebView.
 - Does not implement a device-location viewer or selected-gallery evidence viewer.
+
+## Operational Ride Driver presence (separate from personal-device monitoring)
+
+- An approved Ride Driver explicitly switches Online and grants foreground GPS access for dispatch.
+- While Online, the Driver dashboard sends a GPS heartbeat every 30 seconds, including when the device is stationary.
+- The trusted `updateDriverPresence` callable resolves service market metadata from the server-managed registry; clients cannot choose Country/Service/Area identifiers.
+- The Super Admin dispatch view treats presence older than 120 seconds as stale and excludes stale drivers from assignment.
+- The callable now limits successful Online presence writes to one per five seconds per Driver and rejects future/corrupt persisted timestamps. This protects Firestore from rapid repeated client writes.
+- Going Offline or signing out stops the client heartbeat. Server deployment and physical-device testing are still required.
+- This operational dispatch location is not personal-device monitoring. The privacy decision below still prohibits sharing a user's personal GPS with Super Admin outside an active, disclosed service purpose.
 
 ## Implementation boundary
 
