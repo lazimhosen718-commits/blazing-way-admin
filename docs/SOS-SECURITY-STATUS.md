@@ -13,7 +13,9 @@ Pull request: #12 (Draft; not merged)
 - SOS GPS accuracy accepts any finite non-negative numeric value; no arbitrary accuracy cutoff is applied.
 - Customer may cancel their own open/acknowledged alert. Only the assigned approved driver may acknowledge and resolve. Customer identity, phone, GPS, driver assignment and creation time remain immutable.
 - Super Admin has read-only oversight of private Ride SOS. Support Admin Public SOS scope does not grant access to private Ride SOS.
-- Policy unit tests cover Customer ownership, active Ride states, approved Bike/Car driver eligibility, and rejection of unapproved/Food/Parcel drivers.
+- Policy unit tests cover Customer ownership, active Ride states, approved Bike/Car driver eligibility, rejection of unapproved/Food/Parcel drivers, and SOS rate-limit boundaries.
+- Public SOS and Ride SOS now share an atomic per-Customer rate limit: at most 5 accepted SOS submissions per rolling 10-minute window. The counter is updated in the same Firestore transaction as SOS creation; Firestore's default-deny rule blocks direct client access to `sosRateLimits`.
+- Rate limiting is a spam/abuse control, not a substitute for staffed emergency response; users who hit the limit must still be able to contact Support through an independent verified channel.
 
 ## CI status
 
@@ -37,7 +39,7 @@ These CI results include the extracted SOS policy and its unit tests. They prove
 
 ## Release gates
 
-1. Select and security-review a Spark-compatible trusted backend before enabling SOS. Never expose a service-account private key to browser/APK clients or open direct Firestore writes to bypass the callable boundary.
+1. Select and security-review a Spark-compatible trusted backend before enabling SOS. The current Callable Functions implementation is still not deployed; the rate-limit code is not active in production. Never expose a service-account private key to browser/APK clients or open direct Firestore writes to bypass the callable boundary.
 2. Configure a least-privilege server credential only in the chosen backend's secret store; verify token validation, App Check, origin, rate limiting, audit logging and Firestore transaction behavior.
 3. Configure and verify real Country/Service/Area registry records and keep unapproved markets inactive.
 4. Publish Rules/indexes only after review and owner approval.
