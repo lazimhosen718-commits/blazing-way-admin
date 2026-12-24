@@ -623,7 +623,7 @@ function loadAdminAccounts(){
    }
    if(currentIsSuperAdmin && d.role==="support" && d.status!=="disabled"){
     const sectorButton=document.createElement("button");
-    sectorButton.textContent="Support Sector Access নির্ধারণ";
+    sectorButton.textContent="Support Sector + Country + Area নির্ধারণ";
     sectorButton.onclick=async()=>{
      const groups={
        RIDE:["bike_ride","car_ride"],
@@ -635,32 +635,52 @@ function loadAdminAccounts(){
       };
       const choices=[...new Set(Object.values(groups).flat())];
       const current=(d.supportSectorScope?.serviceKeys||[]).join(",");
-      const answer=prompt("সব দেশের জন্য Sector দিন।\nগ্রুপ: RIDE, FOOD, SOS, PARCEL, BUSINESS_DELIVERY, EMERGENCY, ALL\nRIDE = Bike + Car; FOOD = Food + Food Delivery; SOS = SOS Support।\nএকাধিক দিতে কমা ব্যবহার করুন।",current||"RIDE,FOOD,SOS");
+      const answer=prompt("অনুমোদিত Sector দিন।\nগ্রুপ: RIDE, FOOD, SOS, PARCEL, BUSINESS_DELIVERY, EMERGENCY, ALL\nএকাধিক দিতে কমা ব্যবহার করুন।",current);
       if(answer===null)return;
       const tokens=answer.split(",").map(x=>x.trim().toUpperCase()).filter(Boolean);
       const keys=[...new Set(tokens.flatMap(token=>token==="ALL"?choices:(groups[token]||[token.toLowerCase()])))];
       if(!keys.length||keys.some(key=>!choices.includes(key))){
-       alert("ভুল Sector দেওয়া হয়েছে। RIDE, FOOD, SOS, PARCEL, BUSINESS_DELIVERY, EMERGENCY অথবা ALL লিখুন।");
+       alert("ভুল Sector। RIDE, FOOD, SOS, PARCEL, BUSINESS_DELIVERY, EMERGENCY অথবা ALL লিখুন।");
        return;
       }
+      const currentCountries=(d.supportSectorScope?.countryCodes||[]).filter(x=>x!=="*").join(",");
+      const countryAnswer=prompt("অনুমোদিত Country Code দিন (যেমন BD)। একাধিক হলে কমা দিন। সব দেশ দিতে হলে স্পষ্টভাবে * লিখুন।",currentCountries);
+      if(countryAnswer===null)return;
+      const countryCodes=[...new Set(countryAnswer.split(",").map(x=>x.trim().toUpperCase()).filter(Boolean))];
+      if(!countryCodes.length||countryCodes.some(x=>x!=="*"&&!/^[A-Z]{2}$/.test(x))||(countryCodes.includes("*")&&countryCodes.length!==1)){
+       alert("সঠিক দুই অক্ষরের Country Code দিন, অথবা সব দেশের জন্য শুধু * লিখুন।");
+       return;
+      }
+      const currentAreaScope=d.supportSectorScope?.serviceAreas||{};
+      const currentAreaText=countryCodes.length===1?(currentAreaScope[countryCodes[0]]||currentAreaScope["*"]||[]).filter(x=>x!=="*").join(","):"";
+      const areaAnswer=prompt("অনুমোদিত Service Area ID দিন (যেমন dhaka_north)। একাধিক হলে কমা দিন। সব Area দিতে হলে স্পষ্টভাবে * লিখুন।",currentAreaText);
+      if(areaAnswer===null)return;
+      const areaIds=[...new Set(areaAnswer.split(",").map(x=>x.trim()).filter(Boolean))];
+      if(!areaIds.length||(areaIds.includes("*")&&areaIds.length!==1)||areaIds.some(x=>x.length>100||/[\\/]/.test(x))){
+       alert("সঠিক Service Area ID দিন, অথবা সব Area-র জন্য শুধু * লিখুন।");
+       return;
+      }
+      const serviceAreas=Object.fromEntries(countryCodes.map(code=>[code,areaIds]));
+      if(countryCodes.includes("*"))serviceAreas["*"]=areaIds;
      sectorButton.disabled=true;
      try{
       const adminRef=doc(db,"adminAccounts",item.id);
       const auditRef=doc(collection(db,"adminAuditLogs"));
       await runTransaction(db,async tx=>{
        tx.update(adminRef,{
-        supportSectorScope:{scopeType:"global_support_sectors",countryCodes:["*"],serviceKeys:keys,serviceAreas:{"*":["*"]},assignedBy:auth.currentUser.uid,assignedAt:serverTimestamp()},
+        supportSectorScope:{scopeType:"global_support_sectors",countryCodes,serviceKeys:keys,serviceAreas,assignedBy:auth.currentUser.uid,assignedAt:serverTimestamp()},
         scopeUpdatedBy:auth.currentUser.uid,scopeUpdatedAt:serverTimestamp()
        });
-       tx.set(auditRef,{actorUid:auth.currentUser.uid,targetUid:item.id,action:"support_sector_scope_assigned",countryPolicy:"all_countries",serviceKeys:keys,createdAt:serverTimestamp()});
+       tx.set(auditRef,{actorUid:auth.currentUser.uid,targetUid:item.id,action:"support_sector_scope_assigned",countryCodes,serviceKeys:keys,serviceAreas,createdAt:serverTimestamp()});
       });
-      alert("Support Admin-এর Global Sector Access সংরক্ষিত হয়েছে: "+keys.join(", "));
+      alert("Support Admin-এর নির্দিষ্ট Scope সংরক্ষিত হয়েছে। Country: "+countryCodes.join(", ")+" | Area: "+areaIds.join(", ")+" | Sector: "+keys.join(", "));
      }catch(e){alert("Sector Permission পরিবর্তন হয়নি: "+(e.message||e.code));}
      finally{sectorButton.disabled=false;}
     };
     card.appendChild(sectorButton);
     const assigned=document.createElement("p");assigned.className="small";
-    assigned.textContent="অনুমোদিত Sector (সব দেশ): "+((d.supportSectorScope?.serviceKeys||[]).join(", ")||"এখনো নির্ধারণ হয়নি");
+    const scope=d.supportSectorScope||{};
+    assigned.textContent="অনুমোদিত Scope — Country: "+((scope.countryCodes||[]).join(", ")||"নির্ধারিত নয়")+" | Area: "+Object.entries(scope.serviceAreas||{}).map(([country,areas])=>country+": "+areas.join(", ")).join("; ")+" | Sector: "+((scope.serviceKeys||[]).join(", ")||"নির্ধারিত নয়");
     card.appendChild(assigned);
    }
    if(d.status!=="disabled"){
