@@ -9,7 +9,7 @@ const SUPPORTED_PROVIDERS = new Set(["sslcommerz", "bkash", "nagad"]);
  * credits a wallet, marks an order paid, or represents collected funds.
  */
 function resolvePaymentReadiness(config = {}) {
-  const mode = config.mode === "disabled" ? "disabled" : "sandbox";
+  const mode = ["disabled", "sandbox", "live"].includes(config.mode) ? config.mode : "sandbox";
   const provider = SUPPORTED_PROVIDERS.has(config.provider) ? config.provider : null;
   const merchantConfigured = config.merchantConfigured === true;
   const adapterVerified = config.adapterVerified === true;
