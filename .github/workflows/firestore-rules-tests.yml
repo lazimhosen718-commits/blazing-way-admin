@@ -2,7 +2,7 @@ name: Firestore Rules Security Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, security/ride-sos-response]
     paths:
       - "firestore.rules"
       - "tests/firestore-rules.test.mjs"
