@@ -730,6 +730,9 @@ test("Only the assigned approved Ride driver can acknowledge a private SOS", asy
   await assertFails(updateDoc(doc(customer, "rideSosAlerts", "sos-response-test"), {
     status: "acknowledged", acknowledgedAt: serverTimestamp(), updatedAt: serverTimestamp()
   }));
+  await assertFails(updateDoc(doc(superAdmin, "rideSosAlerts", "sos-response-test"), {
+    status: "resolved", resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
 });
 
 test("Assigned Ride driver cannot change SOS customer identity or GPS while acknowledging", async () => {
