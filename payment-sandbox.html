@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BLAZING-WAY Pay — Sandbox</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f7f5;color:#17352a;font-family:Arial,sans-serif}.wrap{max-width:520px;margin:28px auto;padding:16px}.card{background:#fff;border-radius:16px;padding:22px;box-shadow:0 5px 24px #1232}.brand{font-weight:800;color:#087443;font-size:22px}.warning{background:#fff4d6;border:1px solid #e6c66a;padding:12px;border-radius:10px;color:#654900;line-height:1.5;margin:16px 0}.field{margin:14px 0}label{display:block;font-weight:700;margin-bottom:7px}input,select{width:100%;padding:13px;border:1px solid #b9c9c1;border-radius:9px;font-size:16px}button{width:100%;padding:14px;background:#087443;color:white;border:0;border-radius:9px;font-weight:700;font-size:16px;margin-top:10px}button:disabled{opacity:.55}.result{display:none;margin-top:16px;padding:14px;border-radius:10px;background:#eaf5ee;line-height:1.55;overflow-wrap:anywhere}.muted{color:#61756b;font-size:13px}a{color:#087443}
+</style>
+</head>
+<body><main class="wrap"><section class="card">
+<div class="brand">BLAZING-WAY Pay</div><h2>Sandbox Checkout</h2>
+<div class="warning"><b>শুধু পরীক্ষামূলক Demo</b><br>এটি কোনো ব্যাংক, bKash, Nagad বা SSLCOMMERZ-এর সঙ্গে সংযুক্ত নয়। কোনো টাকা নেওয়া হবে না, Wallet-এ টাকা যোগ হবে না এবং অর্ডার Paid হবে না।</div>
+<form id="sandboxForm">
+<div class="field"><label for="amount">পরীক্ষার পরিমাণ (৳ BDT)</label><input id="amount" type="number" min="1" max="10000000" step="0.01" value="100" required></div>
+<div class="field"><label for="purpose">পরীক্ষার ধরন</label><select id="purpose"><option>Demo checkout</option><option>Wallet top-up flow test</option><option>Order payment flow test</option></select></div>
+<button id="simulate" type="submit">Sandbox Simulation চালান</button>
+</form>
+<div id="result" class="result" role="status" aria-live="polite"></div>
+<p class="muted">Status: SANDBOX ONLY · Real funds collected: NO · Wallet credited: NO</p>
+<p><a href="passenger-dashboard.html">← Customer Home-এ ফিরুন</a></p>
+</section></main>
+<script>
+"use strict";
+const form=document.getElementById("sandboxForm");
+const result=document.getElementById("result");
+form.addEventListener("submit",event=>{
+ event.preventDefault();
+ const amount=Number(document.getElementById("amount").value);
+ if(!Number.isFinite(amount)||amount<=0||amount>10000000){result.style.display="block";result.textContent="সঠিক BDT পরিমাণ দিন (৳1–৳10,000,000)।";return;}
+ const bytes=new Uint8Array(16);
+ if(window.crypto&&crypto.getRandomValues) crypto.getRandomValues(bytes);
+ else for(let i=0;i<bytes.length;i++) bytes[i]=Math.floor(Math.random()*256);
+ const ref="DEMO-"+Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();
+ result.style.display="block";
+ result.innerHTML="";
+ const heading=document.createElement("strong");heading.textContent="SIMULATION COMPLETE — এটি Payment নয়";
+ const detail=document.createElement("p");detail.textContent="পরিমাণ: ৳"+amount.toFixed(2)+" BDT · Ref: "+ref;
+ const status=document.createElement("p");status.textContent="Provider request: পাঠানো হয়নি · Real funds: সংগ্রহ হয়নি · Wallet credit: হয়নি · Order status: অপরিবর্তিত";
+ const note=document.createElement("p");note.textContent="এই Demo ফলাফল শুধু এই পেজে দেখানো হয়েছে; কোনো লেনদেন সংরক্ষণ বা নিশ্চিত করা হয়নি।";
+ result.append(heading,detail,status,note);
+});
+</script></body></html>
