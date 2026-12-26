@@ -10,7 +10,7 @@ const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { resolveOrderMarketForPoint } = require("./order-market-scope");
-const { getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision } = require("./sos-policy");
+const { getVerifiedSosPhoneDecision, getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision } = require("./sos-policy");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
   hasValidGpsCoordinates,
@@ -954,9 +954,13 @@ exports.createPublicSosRequest = onCall(async (request) => {
   if (!customerSnap.exists || customerSnap.data().role !== "passenger") {
     throw new HttpsError("permission-denied", "Customer অ্যাকাউন্ট প্রয়োজন।");
   }
-  const profilePhone = String(customerSnap.data().phone || customerSnap.data().mobile || "").trim();
-  if (!profilePhone || profilePhone !== customerPhone) {
-    throw new HttpsError("permission-denied", "Customer Profile-এর যাচাইকৃত ফোন নম্বর ব্যবহার করুন।");
+  const phoneDecision = getVerifiedSosPhoneDecision({
+    profilePhone: String(customerSnap.data().phone || customerSnap.data().mobile || "").trim(),
+    authPhone: typeof request.auth.token.phone_number === "string" ? request.auth.token.phone_number : ""
+  });
+  if (!phoneDecision.allowed
+      || !getVerifiedSosPhoneDecision({ profilePhone: customerPhone, authPhone: phoneDecision.phone || "" }).allowed) {
+    throw new HttpsError("permission-denied", "Firebase-এ যাচাইকৃত এবং Customer Profile-এর সঙ্গে মেলা ফোন নম্বর প্রয়োজন।");
   }
   if (!registrySnap.exists) throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়।");
   const market = resolveOrderMarketForPoint(registrySnap.data(), ["customer_support"], pickupLat, pickupLng);
@@ -1038,10 +1042,14 @@ exports.createRideSosAlert = onCall(async (request) => {
       throw new HttpsError("failed-precondition", "শুধু নিজের Active Ride-এর অনুমোদিত Bike/Car Driver-এর জন্য SOS পাঠানো যাবে।");
     }
 
-    const customerPhone = String(customerSnap.data().phone || customerSnap.data().mobile || "").trim();
-    if (!/^(01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(customerPhone)) {
-      throw new HttpsError("failed-precondition", "Customer Profile-এ সঠিক ফোন নম্বর নেই।");
+    const phoneDecision = getVerifiedSosPhoneDecision({
+      profilePhone: String(customerSnap.data().phone || customerSnap.data().mobile || "").trim(),
+      authPhone: typeof request.auth.token.phone_number === "string" ? request.auth.token.phone_number : ""
+    });
+    if (!phoneDecision.allowed) {
+      throw new HttpsError("failed-precondition", "Ride SOS-এর জন্য Firebase-এ যাচাইকৃত এবং Profile-এর সঙ্গে মেলা ফোন নম্বর প্রয়োজন।");
     }
+    const customerPhone = phoneDecision.phone;
 
     const rateDecision = getSosRateLimitDecision({ state: rateSnap.exists ? rateSnap.data() : null });
     if (!rateDecision.allowed) {
