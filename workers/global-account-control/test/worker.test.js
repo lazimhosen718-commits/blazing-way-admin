@@ -201,9 +201,10 @@ test("password reset resolves the destination server-side and never returns the 
       })
     }), await serviceAccountEnv());
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { success: true, requestAccepted: true });
+    const responseBody = await response.json();
+    assert.deepEqual(responseBody, { success: true, requestAccepted: true });
+    assert.equal(JSON.stringify(responseBody).includes("@"), false);
     assert.equal(resetDestination, "actual@example.test");
-    assert.equal(JSON.stringify(await response.clone().json()).includes("@"), false);
   } finally {
     globalThis.fetch = previousFetch;
   }
