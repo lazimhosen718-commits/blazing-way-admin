@@ -2,10 +2,10 @@
 
 function normalizeSosPhoneNumber(value) {
   if (typeof value !== "string") return "";
-  const compact = value.trim().replace(/[\\s().-]/g, "");
-  if (/^01[3-9]\\d{8}$/.test(compact)) return `+880${compact.slice(1)}`;
-  if (/^8801[3-9]\\d{8}$/.test(compact)) return `+${compact}`;
-  if (/^\\+[1-9]\\d{7,14}$/.test(compact)) return compact;
+  const compact = value.trim().replace(/[\s().-]/g, "");
+  if (/^01[3-9]\d{8}$/.test(compact)) return `+880${compact.slice(1)}`;
+  if (/^8801[3-9]\d{8}$/.test(compact)) return `+${compact}`;
+  if (/^\+[1-9]\d{7,14}$/.test(compact)) return compact;
   return "";
 }
 
