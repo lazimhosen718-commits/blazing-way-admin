@@ -55,3 +55,12 @@ The latest head also aligns the emulator fixtures with the approved assigned-dri
 6. Confirm staffed support operations, escalation and incident response before any public launch.
 
 No PR merge, Firebase Rules/index publication, billing-plan change or production deployment is authorized by this status document.
+
+## Verified-phone enforcement and latest CI — 26 Dec 2026
+
+- Both `createPublicSosRequest` and `createRideSosAlert` now require the Firebase Authentication ID-token `phone_number` claim and compare its normalized value with the Customer Profile phone.
+- Public SOS also compares the submitted contact number with that same verified canonical number; Ride SOS stores the canonical verified number rather than a client-supplied value.
+- Bangladesh local `01XXXXXXXXX`, `8801XXXXXXXXX`, and E.164 `+...` values are normalized before comparison. Missing, invalid or mismatched values fail closed.
+- Unit tests cover local/international normalization and missing/invalid/mismatched verified numbers.
+- Latest branch head: `92e7c546b1b3eafe61697acb03b74d37406d271d`. All five PR workflows completed successfully: Cloud Functions (51980144454), Admin Scope (51980144424), Customer/Admin JavaScript (51980144539), Firestore Rules Security Tests (51980144392), and Firestore Rules Validation (51980144461).
+- These are repository CI results only. Existing accounts without a Firebase Auth verified phone claim cannot submit SOS until phone verification is completed. No live Firebase deployment, Rules/index publication, merge, billing change, or production activation has occurred.
