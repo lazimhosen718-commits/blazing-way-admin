@@ -150,7 +150,7 @@ test("projects only allowlisted roles from known account profile collections", a
   ]), ["customer", "food_customer", "food_rider", "merchant", "parcel_rider", "ride_rider", "support_admin"]);
 });
 
-test("rejects malformed Super Admin password reset targets", async () => {
+test("rejects password reset requests for the protected Super Admin UID", async () => {
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({ users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1" }] });
   try {
@@ -161,19 +161,18 @@ test("rejects malformed Super Admin password reset targets", async () => {
         authorization: "Bearer test-firebase-id-token",
         "content-type": "application/json"
       },
-      body: JSON.stringify({ action: "sendPasswordReset", uid: "ordinary-user", email: "not-an-email" })
-    }), { ...env, FIREBASE_WEB_API_KEY: "test-api-key" });
+      body: JSON.stringify({ action: "sendPasswordReset", uid: "fINwRzYnqVUy6to1ZBvHzvACyqm1" })
+    }), await serviceAccountEnv());
     assert.equal(response.status, 400);
-    assert.match((await response.json()).error, /email is invalid/);
   } finally {
     globalThis.fetch = previousFetch;
   }
 });
 
-test("password reset requires the requested UID and email to identify the same account", async () => {
+test("password reset resolves the destination server-side and never returns the email", async () => {
   const previousFetch = globalThis.fetch;
-  let resetRequested = false;
-  globalThis.fetch = async (input) => {
+  let resetDestination = "";
+  globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
     if (url.includes("accounts:lookup")) return Response.json({ users: [{ localId: "fINwRzYnqVUy6to1ZBvHzvACyqm1" }] });
     if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "test-access-token" });
@@ -181,9 +180,10 @@ test("password reset requires the requested UID and email to identify the same a
       users: [{ localId: "target-user", email: "actual@example.test" }]
     });
     if (url.includes("accounts:sendOobCode")) {
-      resetRequested = true;
-      return Response.json({ email: "other@example.test" });
+      resetDestination = JSON.parse(init.body).email;
+      return Response.json({ email: "actual@example.test" });
     }
+    if (url.includes("documents")) return Response.json({ name: "auditEvents/reset-1" });
     throw new Error("Unexpected test fetch: " + url);
   };
   try {
@@ -197,12 +197,13 @@ test("password reset requires the requested UID and email to identify the same a
       body: JSON.stringify({
         action: "sendPasswordReset",
         uid: "target-user",
-        email: "other@example.test"
+        email: "attacker-controlled@example.test"
       })
     }), await serviceAccountEnv());
-    assert.equal(response.status, 400);
-    assert.match((await response.json()).error, /UID and email do not match/);
-    assert.equal(resetRequested, false);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true, requestAccepted: true });
+    assert.equal(resetDestination, "actual@example.test");
+    assert.equal(JSON.stringify(await response.clone().json()).includes("@"), false);
   } finally {
     globalThis.fetch = previousFetch;
   }
