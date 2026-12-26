@@ -99,7 +99,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 
 <div class="card" id="publicSosInboxCard" style="display:none">
  <h2>🆘 Public SOS — Support Team</h2>
- <p class="small">শুধু সক্রিয় Support Admin এবং Super Admin এই Inbox দেখতে পারবেন। SOS গ্রহণ করলে Customer Status আপডেট হবে।</p>
+ <p class="small">শুধু সক্রিয় ও নির্ধারিত Scope-যুক্ত Support Admin এই Inbox দেখতে পারবেন। SOS গ্রহণ করলে Customer Status আপডেট হবে।</p>
  <div id="publicSosInbox">SOS লোড হচ্ছে...</div>
  <h3 id="rideSosAdminHeading" style="display:none">Ride-linked SOS — Super Admin View</h3>
  <div id="rideSosAdminInbox" style="display:none">Ride SOS লোড হচ্ছে...</div>
@@ -726,7 +726,7 @@ function applyAdminRoleVisibility(){
  setCardVisible("foodWalletReport",foodFinance);
  setCardVisible("parcelRiderManagement",parcel);
  setCardVisible("customerSupportInboxCard",currentIsSuperAdmin);
- setCardVisible("publicSosInboxCard",currentIsSuperAdmin||supportSos);
+ setCardVisible("publicSosInboxCard",supportSos);
  setCardVisible("systemAdminPanel",!currentIsSuperAdmin&&currentAdminRoles.includes("system"));
 
  const welcome=document.querySelector("#dashboard > .card h2");
@@ -824,8 +824,6 @@ onAuthStateChanged(auth,async user=>{
     $("customerCommunicationAdmin").style.display="block";
     loadCustomerCommunicationAdmin();
     loadCustomerSupportInbox();
-    loadPublicSosInbox(false);
-    loadRideSosAdminInbox();
    }else{
     $("customerCommunicationAdmin").style.display="none";
     if(currentAdminRoles.includes("support") && currentSupportSectorKeys.includes("customer_support")) loadPublicSosInbox(true);
