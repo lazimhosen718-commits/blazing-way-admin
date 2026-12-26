@@ -21,9 +21,9 @@ function resolvePaymentReadiness(config = {}) {
     && adapterVerified && webhookVerified && reconciliationEnabled && liveApproval;
 
   return Object.freeze({
-    mode: liveReady ? "live" : mode,
+    mode: liveReady ? "live" : (mode === "live" ? "disabled" : mode),
     provider,
-    sandboxSimulationAllowed: mode === "sandbox",
+    sandboxSimulationAllowed: mode === "sandbox" && !liveReady,
     livePaymentsAllowed: liveReady,
     walletTopUpAllowed: liveReady,
     providerRefundsAllowed: liveReady,
