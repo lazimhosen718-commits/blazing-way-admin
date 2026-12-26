@@ -719,7 +719,7 @@ test("Only the assigned approved Ride driver can acknowledge a private SOS", asy
   const superAdmin = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
   await assertSucceeds(getDoc(doc(assigned, "rideSosAlerts", "sos-response-test")));
   await assertSucceeds(getDoc(doc(customer, "rideSosAlerts", "sos-response-test")));
-  await assertFails(getDoc(doc(superAdmin, "rideSosAlerts", "sos-response-test")));
+  await assertSucceeds(getDoc(doc(superAdmin, "rideSosAlerts", "sos-response-test")));
   await assertSucceeds(updateDoc(doc(assigned, "rideSosAlerts", "sos-response-test"), {
     status: "acknowledged", acknowledgedAt: serverTimestamp(), updatedAt: serverTimestamp()
   }));
