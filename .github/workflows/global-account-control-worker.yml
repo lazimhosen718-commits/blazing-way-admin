@@ -1,0 +1,63 @@
+name: Global Account Control Worker Validation
+
+on:
+  push:
+    branches:
+      - feature/global-account-control-worker
+    paths:
+      - "workers/global-account-control/**"
+      - "admin.html"
+      - "account-control-client.js"
+      - "passenger-login.html"
+      - "customer-app.html"
+      - "food-customer.html"
+      - "driver-login.html"
+      - "driver-dashboard.html"
+      - "food-rider-login.html"
+      - "merchant-login.html"
+      - "parcel-rider.html"
+      - "scripts/check-login-modules.mjs"
+      - ".github/workflows/global-account-control-worker.yml"
+  pull_request:
+    paths:
+      - "workers/global-account-control/**"
+      - "admin.html"
+      - "account-control-client.js"
+      - "passenger-login.html"
+      - "customer-app.html"
+      - "food-customer.html"
+      - "driver-login.html"
+      - "driver-dashboard.html"
+      - "food-rider-login.html"
+      - "parcel-rider.html"
+      - "scripts/check-login-modules.mjs"
+      - ".github/workflows/global-account-control-worker.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  worker-validation:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/global-account-control
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Worker syntax
+        run: node --check src/index.js
+      - name: Check Firebase App Check verifier syntax
+        run: node --check src/app-check.js
+      - name: Check Super Admin dashboard module syntax
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; const html=fs.readFileSync("../../admin.html","utf8"); const match=html.match(/<script type="module">([\s\S]*?)<\/script>/); if(!match) throw new Error("Admin module script not found"); fs.writeFileSync("/tmp/admin-dashboard.js",match[1]);'
+          node --check /tmp/admin-dashboard.js
+      - name: Check shared account-control client syntax
+        run: node --input-type=module --check < ../../account-control-client.js
+      - name: Check app login module syntax
+        run: node ../../scripts/check-login-modules.mjs
+      - name: Run Worker security tests
+        run: node --test --test-reporter=spec test/*.test.js
