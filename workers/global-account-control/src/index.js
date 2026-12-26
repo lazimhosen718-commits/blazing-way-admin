@@ -284,13 +284,10 @@ function safeUser(user) {
   try { claims = JSON.parse(user.customAttributes || "{}"); } catch {}
   return {
     uid: user.localId,
-    email: user.email || null,
-    phoneNumber: user.phoneNumber || null,
     role: normalizeLegacyRole(claims.role || claims.accountRole || ""),
     disabled: Boolean(user.disabled),
     createdAt: user.createdAt || null,
-    lastLoginAt: user.lastLoginAt || null,
-    emailVerified: Boolean(user.emailVerified)
+    lastLoginAt: user.lastLoginAt || null
   };
 }
 
@@ -557,27 +554,27 @@ async function handle(request, env) {
 
     if (action === "sendPasswordReset") {
       const uid = String(body.uid || "");
-      const email = String(body.email || "").trim().toLowerCase();
-      if (!uid || uid === SUPER_ADMIN_UID || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        throw new Error("Target account email is invalid or protected");
+      if (!uid || uid === SUPER_ADMIN_UID) {
+        throw new Error("Target account UID is invalid or protected");
       }
       const token = await googleAccessToken(env);
       const target = await findAuthUserByUid(env.FIREBASE_PROJECT_ID, token, uid);
-      if (!target || String(target.email || "").trim().toLowerCase() !== email) {
-        throw new Error("Target account UID and email do not match");
+      // Resolve the destination only on the trusted server. Never accept or return
+      // an email address from/to the Super Admin browser client.
+      const email = typeof target?.email === "string" ? target.email.trim().toLowerCase() : "";
+      if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        const response = await fetch(AUTH_BASE + "/accounts:sendOobCode?key="
+          + encodeURIComponent(env.FIREBASE_WEB_API_KEY), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ requestType: "PASSWORD_RESET", email })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error?.message || "Password reset request could not be completed");
       }
-      const response = await fetch(AUTH_BASE + "/accounts:sendOobCode?key="
-        + encodeURIComponent(env.FIREBASE_WEB_API_KEY), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ requestType: "PASSWORD_RESET", email })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error?.message || "Password reset email could not be sent");
-      await audit(env, token, caller.localId, "password_reset_email_requested", uid, {
-        emailDomain: email.split("@")[1] || ""
-      });
-      return json({ success: true, emailSent: true }, 200, allowedOrigin || "*");
+      await audit(env, token, caller.localId, "password_reset_requested", uid);
+      // Deliberately generic: do not disclose whether an account has a recovery email.
+      return json({ success: true, requestAccepted: true }, 200, allowedOrigin || "*");
     }
 
     if (action === "setStatus") {
