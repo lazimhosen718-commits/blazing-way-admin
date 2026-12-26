@@ -322,7 +322,7 @@ service cloud.firestore {
     match /publicSosRequests/{requestId} {
       // All Public SOS creation must pass through createPublicSosRequest callable.
       allow create: if false;
-      allow read: if isSuperAdmin() || (signedIn() && resource.data.customerId == request.auth.uid) || (isSupportAdmin() && hasSupportMarketScope(resource.data));
+      allow read: if (signedIn() && resource.data.customerId == request.auth.uid) || (isSupportAdmin() && hasSupportMarketScope(resource.data));
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','handledBy','handledAt','resolvedBy','resolvedAt','cancelledAt','updatedAt'])
         && request.resource.data.updatedAt == request.time
@@ -348,8 +348,9 @@ service cloud.firestore {
     match /rideSosAlerts/{rideId} {
       // All private Ride SOS creation must pass through createRideSosAlert callable.
       allow create: if false;
-      // Super Admin has global read-only visibility for safety oversight.
-      allow read: if isSuperAdmin() || (signedIn()
+      // Emergency intake is private: only the Customer and assigned approved Driver may read it.
+      // Super Admin and other Admin roles have no direct document-read bypass.
+      allow read: if signedIn()
         && (
           resource.data.customerId == request.auth.uid
           || (
