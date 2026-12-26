@@ -349,7 +349,7 @@ service cloud.firestore {
       // All private Ride SOS creation must pass through createRideSosAlert callable.
       allow create: if false;
       // Emergency intake is private: only the Customer and assigned approved Driver may read it.
-      // Super Admin and other Admin roles have no direct document-read bypass.
+      // Super Admin receives read-only oversight; other Admin roles have no direct bypass.
       allow read: if isSuperAdmin()
         || (
           signedIn()
