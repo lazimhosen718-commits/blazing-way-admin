@@ -2,7 +2,25 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision } = require("./sos-policy");
+const { getVerifiedSosPhoneDecision, getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision } = require("./sos-policy");
+
+test("SOS phone verification requires a valid Firebase Auth phone claim matching the profile", () => {
+  assert.deepEqual(getVerifiedSosPhoneDecision({ profilePhone: "01712345678", authPhone: "+8801712345678" }), {
+    allowed: true, phone: "+8801712345678"
+  });
+  assert.deepEqual(getVerifiedSosPhoneDecision({ profilePhone: "+8801712345678", authPhone: "01712345678" }), {
+    allowed: true, phone: "+8801712345678"
+  });
+  assert.deepEqual(getVerifiedSosPhoneDecision({ profilePhone: "01712345678", authPhone: "+8801812345678" }), {
+    allowed: false, reason: "verified_phone_mismatch"
+  });
+  for (const input of [
+    { profilePhone: "01712345678", authPhone: "" },
+    { profilePhone: "", authPhone: "+8801712345678" },
+    { profilePhone: "not-a-phone", authPhone: "+8801712345678" },
+    { profilePhone: "01712345678", authPhone: "not-a-phone" }
+  ]) assert.equal(getVerifiedSosPhoneDecision(input).allowed, false);
+});
 
 test("SOS accepts every finite non-negative GPS accuracy without an arbitrary cutoff", () => {
   for (const accuracy of [0, 1, 100, 2500, 10000, 25000, 1000000000]) {
