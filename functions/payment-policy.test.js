@@ -27,15 +27,19 @@ test("live mode fails closed without every required approval and integration gat
   });
   assert.equal(readiness.livePaymentsAllowed, false);
   assert.equal(readiness.walletTopUpAllowed, false);
+  assert.equal(readiness.mode, "disabled");
+  assert.equal(readiness.sandboxSimulationAllowed, false);
 });
 
-test("live mode remains disabled without an approved provider adapter", () => {
+test("live mode is available only after every provider and owner approval gate passes", () => {
   const readiness = resolvePaymentReadiness({
     mode: "live", provider: "sslcommerz", merchantConfigured: true,
     adapterVerified: true, webhookVerified: true, reconciliationEnabled: true,
     liveApproval: true
   });
+  assert.equal(readiness.mode, "live");
   assert.equal(readiness.livePaymentsAllowed, true);
+  assert.equal(readiness.sandboxSimulationAllowed, false);
 });
 
 test("sandbox intent is explicitly simulated and cannot credit a wallet", () => {
