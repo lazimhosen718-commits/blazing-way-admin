@@ -1,5 +1,22 @@
 "use strict";
 
+function normalizeSosPhoneNumber(value) {
+  if (typeof value !== "string") return "";
+  const compact = value.trim().replace(/[\\s().-]/g, "");
+  if (/^01[3-9]\\d{8}$/.test(compact)) return `+880${compact.slice(1)}`;
+  if (/^8801[3-9]\\d{8}$/.test(compact)) return `+${compact}`;
+  if (/^\\+[1-9]\\d{7,14}$/.test(compact)) return compact;
+  return "";
+}
+
+function getVerifiedSosPhoneDecision({ profilePhone, authPhone } = {}) {
+  const profile = normalizeSosPhoneNumber(profilePhone);
+  const verified = normalizeSosPhoneNumber(authPhone);
+  if (!profile || !verified) return { allowed: false, reason: "verified_phone_missing_or_invalid" };
+  if (profile !== verified) return { allowed: false, reason: "verified_phone_mismatch" };
+  return { allowed: true, phone: verified };
+}
+
 function getSosAccuracyDecision(value) {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
     return { allowed: false, reason: "accuracy_invalid" };
@@ -48,4 +65,4 @@ function getSosRateLimitDecision({ state, now = Date.now(), maxRequests = 5, win
   return { allowed: true, state: { windowStartMs, count: count + 1 } };
 }
 
-module.exports = { getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision };
+module.exports = { normalizeSosPhoneNumber, getVerifiedSosPhoneDecision, getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision };
