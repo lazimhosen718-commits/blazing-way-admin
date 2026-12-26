@@ -84,3 +84,13 @@ No PR merge, Firebase Rules/index publication, billing-plan change or production
 - Payment activation is therefore prepared for implementation but is NOT live. No merchant credentials were requested or stored, no Firebase billing was changed, no payment gateway was connected, and no production transactions were enabled.
 - Required next steps: select the Bangladesh payment provider and merchant account; store secrets only in a server-side secret manager; implement signed webhook verification, idempotent payment intents, payment status state machine, reconciliation, refund/cancel, payout approval and immutable ledger tests; then run sandbox end-to-end tests and owner-approved live verification.
 - SOS and service-market activation remain blocked until the Country/Service/Area registry and trusted backend release gates are independently satisfied.
+
+
+## Sandbox payment switch — 26 Dec 2026
+
+- Added `functions/payment-policy.js` and unit tests. The default policy is sandbox simulation; real-money top-ups, provider refunds and payouts remain disabled unless all live gates are explicitly satisfied.
+- Sandbox intents are deterministic by idempotency key and marked `sandbox_simulated`; they carry no provider transaction ID, never collect real funds and never credit a wallet.
+- Supported provider identifiers are allow-listed (SSLCOMMERZ, bKash, Nagad), but no provider is selected or connected because the owner has no merchant account.
+- This is a safety policy/test module, not a connected checkout or deployed payment service. Existing wallet and withdrawal callables are not converted into provider-backed transactions by this change. Do not advertise them as real payment or payout.
+- Live activation remains blocked until merchant onboarding, server-side secret storage, verified adapter, signed webhook validation, reconciliation, refund/dispute controls, payout approval, end-to-end sandbox tests and explicit owner approval are complete.
+- No secrets, merchant credentials, billing changes, production deployment, PR merge or real-money movement occurred.
