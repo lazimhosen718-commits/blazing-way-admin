@@ -550,6 +550,9 @@ test("Customer SOS rejects invalid GPS coordinates", async () => {
 
 test("Only the assigned approved driver can read a customer's SOS alert", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "driverApplications", "driver-1"), {
+      uid: "driver-1", status: "approved", vehicleType: "bike"
+    });
     await setDoc(doc(context.firestore(), "rideSosAlerts", "sos-private"), {
       rideId: "ride-private", customerId: "sos-customer", assignedRiderId: "driver-1",
       customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
