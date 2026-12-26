@@ -706,6 +706,7 @@ test("Customer-created SOS cannot forge trusted market metadata or become Suppor
 test("Only the assigned approved Ride driver can acknowledge a private SOS", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
+    await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved", vehicleType: "bike" });
     await setDoc(doc(db, "driverApplications", "driver-2"), { status: "approved", vehicleType: "bike" });
     await setDoc(doc(db, "rideSosAlerts", "sos-response-test"), {
       rideId: "sos-response-test", customerId: "sos-customer", assignedRiderId: "driver-1",
