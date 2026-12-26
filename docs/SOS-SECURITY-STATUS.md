@@ -64,3 +64,12 @@ No PR merge, Firebase Rules/index publication, billing-plan change or production
 - Unit tests cover local/international normalization and missing/invalid/mismatched verified numbers.
 - Latest branch head: `92e7c546b1b3eafe61697acb03b74d37406d271d`. All five PR workflows completed successfully: Cloud Functions (51980144454), Admin Scope (51980144424), Customer/Admin JavaScript (51980144539), Firestore Rules Security Tests (51980144392), and Firestore Rules Validation (51980144461).
 - These are repository CI results only. Existing accounts without a Firebase Auth verified phone claim cannot submit SOS until phone verification is completed. No live Firebase deployment, Rules/index publication, merge, billing change, or production activation has occurred.
+
+## Registry / payment exclusion audit — 26 Dec 2026
+
+- Audited `functions/country-registry.js` and its unit tests on this branch.
+- The current country activation policy requires all six launch gates, including `payments: true`, a configured OTP provider reference, and at least one active payment method in the country's currency. The same payment readiness requirement is enforced again when resolving a GPS point to an active service area.
+- This is a real dependency for market activation, not merely a missing registry document. With the BLAZING-WAY Payment System excluded, do not invent an active payment method or mark the payment gate complete just to activate Ride/SOS.
+- No Bangladesh country/area has been activated by this audit. No boundary polygon, OTP secret reference, compliance approval, staffed support coverage, or payment method was fabricated.
+- Decision required before registry activation: confirm whether non-wallet services may launch with cash/manual settlement while BLAZING-WAY Pay remains disabled. If yes, the registry policy needs a reviewed separation between service-operational launch gates and optional platform-payment readiness, plus regression tests proving that disabling B-W Pay does not expose wallet/withdrawal/payment APIs. If no, keep market services and SOS disabled until a real payment method is approved.
+- This audit makes no code-policy change because either choice changes service launch and settlement behavior. It preserves fail-closed behavior until the owner decision and supporting tests are available.
