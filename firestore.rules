@@ -350,12 +350,15 @@ service cloud.firestore {
       allow create: if false;
       // Emergency intake is private: only the Customer and assigned approved Driver may read it.
       // Super Admin and other Admin roles have no direct document-read bypass.
-      allow read: if signedIn()
-        && (
-          resource.data.customerId == request.auth.uid
-          || (
-            resource.data.assignedRiderId == request.auth.uid
-            && isApprovedDriver(request.auth.uid)
+      allow read: if isSuperAdmin()
+        || (
+          signedIn()
+          && (
+            resource.data.customerId == request.auth.uid
+            || (
+              resource.data.assignedRiderId == request.auth.uid
+              && isApprovedDriver(request.auth.uid)
+            )
           )
         );
 
