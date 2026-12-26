@@ -488,14 +488,14 @@ test("Emergency Rider cannot self-assign an unassigned order", async () => {
 
 
 // Public SOS security coverage.
-test("Public SOS: owner and Super Admin can read globally; Support requires trusted matching market scope", async () => {
+test("Public SOS: owner and scoped Support can read; Super Admin and other roles are denied", async () => {
  const customer=env.authenticatedContext("public-sos-customer").firestore();
  await assertFails(setDoc(doc(customer,"publicSosRequests","public-sos-client-create-denied"),{customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,accuracy:250,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:serverTimestamp()}));
   await env.withSecurityRulesDisabled(async context=>{await setDoc(doc(context.firestore(),"publicSosRequests","public-sos-1"),{customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,accuracy:250,message:"Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",status:"open",createdAt:new Date()});});
  // Existing client-created SOS has no server-verified market tuple: Support must be denied.
  await assertFails(getDoc(doc(dbByRole.support,"publicSosRequests","public-sos-1")));
  const superDb=env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
- await assertSucceeds(getDoc(doc(superDb,"publicSosRequests","public-sos-1")));
+ await assertFails(getDoc(doc(superDb,"publicSosRequests","public-sos-1")));
  await assertFails(getDoc(doc(dbByRole.ride,"publicSosRequests","public-sos-1")));
  const stranger=env.authenticatedContext("public-sos-stranger").firestore();
  await assertFails(getDoc(doc(stranger,"publicSosRequests","public-sos-1")));
@@ -716,6 +716,10 @@ test("Only the assigned approved Ride driver can acknowledge a private SOS", asy
   const assigned = env.authenticatedContext("driver-1").firestore();
   const other = env.authenticatedContext("driver-2").firestore();
   const customer = env.authenticatedContext("sos-customer").firestore();
+  const superAdmin = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
+  await assertSucceeds(getDoc(doc(assigned, "rideSosAlerts", "sos-response-test")));
+  await assertSucceeds(getDoc(doc(customer, "rideSosAlerts", "sos-response-test")));
+  await assertFails(getDoc(doc(superAdmin, "rideSosAlerts", "sos-response-test")));
   await assertSucceeds(updateDoc(doc(assigned, "rideSosAlerts", "sos-response-test"), {
     status: "acknowledged", acknowledgedAt: serverTimestamp(), updatedAt: serverTimestamp()
   }));
