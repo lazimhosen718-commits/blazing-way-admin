@@ -552,7 +552,7 @@ test("Emergency Rider cannot self-assign an unassigned order", async () => {
 
 
 // Public SOS security coverage.
-test("Public SOS: owner and Super Admin can read globally; Support requires trusted matching market scope", async () => {
+test("Public SOS: owner can read; Super Admin denied; Support requires trusted matching market scope", async () => {
  await env.withSecurityRulesDisabled(async context => {
   await setDoc(doc(context.firestore(),"publicSosRequests","public-sos-1"),{
    customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,
@@ -564,7 +564,7 @@ test("Public SOS: owner and Super Admin can read globally; Support requires trus
  await assertSucceeds(getDoc(doc(customer,"publicSosRequests","public-sos-1")));
  await assertFails(getDoc(doc(dbByRole.support,"publicSosRequests","public-sos-1")));
  const superDb=env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
- await assertSucceeds(getDoc(doc(superDb,"publicSosRequests","public-sos-1")));
+ await assertFails(getDoc(doc(superDb,"publicSosRequests","public-sos-1")));
  await assertFails(getDoc(doc(dbByRole.ride,"publicSosRequests","public-sos-1")));
  const stranger=env.authenticatedContext("public-sos-stranger").firestore();
  await assertFails(getDoc(doc(stranger,"publicSosRequests","public-sos-1")));
