@@ -791,7 +791,12 @@ service cloud.firestore {
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
       allow update: if resource != null && (
-          (isSuperAdmin() || hasParcelAdminOrderScope(resource.data))
+          (isSuperAdmin() || (isParcelAdmin()
+            && resource.data.marketMetadataVersion == 1
+            && resource.data.marketMetadataSource == 'server_registry'
+            && resource.data.countryCode is string
+            && resource.data.serviceAreaId is string
+            && resource.data.serviceKey in ['parcel', 'business_delivery', 'emergency_medicine', 'emergency_grocery', 'emergency_products']))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
           && request.resource.data.assignedRiderId is string
@@ -822,7 +827,12 @@ service cloud.firestore {
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
       allow update: if resource != null && (
-          (isSuperAdmin() || hasParcelAdminOrderScope(resource.data))
+          (isSuperAdmin() || (isParcelAdmin()
+            && resource.data.marketMetadataVersion == 1
+            && resource.data.marketMetadataSource == 'server_registry'
+            && resource.data.countryCode is string
+            && resource.data.serviceAreaId is string
+            && resource.data.serviceKey in ['parcel', 'business_delivery', 'emergency_medicine', 'emergency_grocery', 'emergency_products']))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
           && request.resource.data.assignedRiderId is string
@@ -870,7 +880,12 @@ service cloud.firestore {
         || hasSupportMarketScope(resource.data);
       // Admin-only assignment for Spark-compatible Emergency Delivery.
       allow update: if (
-          (isSuperAdmin() || hasParcelAdminOrderScope(resource.data))
+          (isSuperAdmin() || (isParcelAdmin()
+            && resource.data.marketMetadataVersion == 1
+            && resource.data.marketMetadataSource == 'server_registry'
+            && resource.data.countryCode is string
+            && resource.data.serviceAreaId is string
+            && resource.data.serviceKey in ['parcel', 'business_delivery', 'emergency_medicine', 'emergency_grocery', 'emergency_products']))
           && resource.data.status == 'pending'
           && resource.data.assignedRiderId == null
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId', 'status', 'assignedAt', 'updatedAt'])
