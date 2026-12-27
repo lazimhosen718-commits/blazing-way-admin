@@ -94,3 +94,12 @@ No PR merge, Firebase Rules/index publication, billing-plan change or production
 - This is a safety policy/test module, not a connected checkout or deployed payment service. Existing wallet and withdrawal callables are not converted into provider-backed transactions by this change. Do not advertise them as real payment or payout.
 - Live activation remains blocked until merchant onboarding, server-side secret storage, verified adapter, signed webhook validation, reconciliation, refund/dispute controls, payout approval, end-to-end sandbox tests and explicit owner approval are complete.
 - No secrets, merchant credentials, billing changes, production deployment, PR merge or real-money movement occurred.
+
+
+## Current-head verification — 27 Dec 2026
+
+- Current PR #12 head: `147fe60586ef9b8448e86872ab561f6c6e683e10`.
+- All five workflows on this exact head completed successfully: Cloud Functions Validation, Admin Scope Validation, Customer/Admin Dashboard JavaScript, Firestore Rules Security Tests, and Firestore Rules Validation.
+- Added the customer-facing `payment-sandbox.html` demo and dashboard link. The page generates a display-only reference; it does not call a payment provider, persist a transaction, collect funds, credit a wallet, or mark an order paid.
+- This does not implement or deploy a provider-backed checkout. No merchant account is available, no provider credentials are configured, and live payments, wallet top-ups, refunds and payouts remain disabled.
+- PR #12 remains Draft and unmerged. No Firebase/Cloudflare deployment, production Rules/index publication, billing change, or live transaction was performed.
