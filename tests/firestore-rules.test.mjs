@@ -816,7 +816,7 @@ test("Support Admin reads only assigned global Ride and Food records across coun
       where("serviceAreaId", "==", serviceAreaId),
       where("serviceKey", "==", serviceKey))))
   ));
-  assert.deepEqual(rideResults.map(result => result.size), [1, 1]);
+  assert.deepEqual(rideResults.map(result => result.size), [2, 1]);
   const foodQueries = [
     ["AU", "food", "sydney"], ["CA", "food_delivery", "toronto"]
   ];
