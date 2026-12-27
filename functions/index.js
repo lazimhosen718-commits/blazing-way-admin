@@ -9,6 +9,8 @@ const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
+const { resolveOrderMarketForPoint } = require("./order-market-scope");
+const { getVerifiedSosPhoneDecision, getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision } = require("./sos-policy");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
   hasValidGpsCoordinates,
@@ -146,9 +148,10 @@ exports.dispatchRideRequest = onCall(async (request) => {
   const rideId = String(request.data?.rideId || "").trim();
   if (!rideId) throw new HttpsError("invalid-argument", "Ride ID প্রয়োজন।");
   const rideRef = db.collection("rideBookings").doc(rideId);
-  const [rideSnap, settingsSnap] = await Promise.all([
+  const [rideSnap, settingsSnap, registrySnap] = await Promise.all([
     rideRef.get(),
-    db.collection("platformSettings").doc("rideOperations").get()
+    db.collection("platformSettings").doc("rideOperations").get(),
+    db.collection("platformConfig").doc("countryServiceRegistry").get()
   ]);
   if (!rideSnap.exists) throw new HttpsError("not-found", "Ride পাওয়া যায়নি।");
   const ride = rideSnap.data();
@@ -158,6 +161,27 @@ exports.dispatchRideRequest = onCall(async (request) => {
   if (!hasValidGpsCoordinates(ride.pickupLat, ride.pickupLng)) {
     throw new HttpsError("failed-precondition", "সঠিক Pickup GPS ছাড়া Ride Dispatch করা যাবে না। ফোনের Location চালু করে আবার চেষ্টা করুন।");
   }
+  if (!registrySnap.exists) {
+    throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়; এই এলাকায় Ride চালু করা যায়নি।");
+  }
+  const rideServiceKey = ride.vehicleType === "bike" ? "bike_ride"
+    : ride.vehicleType === "car" ? "car_ride" : "";
+  if (!rideServiceKey) throw new HttpsError("failed-precondition", "Ride Vehicle Type সঠিক নয়।");
+  const rideMarket = resolveOrderMarketForPoint(
+    registrySnap.data(), [rideServiceKey], Number(ride.pickupLat), Number(ride.pickupLng)
+  );
+  if (!rideMarket.allowed) {
+    throw new HttpsError("failed-precondition", "Pickup GPS-এ Ride-এর সক্রিয় Country/Area পাওয়া যায়নি (" + rideMarket.reason + ")।");
+  }
+  await rideRef.update({
+    countryCode: rideMarket.countryCode,
+    serviceKey: rideMarket.serviceKey,
+    serviceAreaId: rideMarket.serviceAreaId,
+    currencyCode: rideMarket.currencyCode,
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry",
+    marketMetadataResolvedAt: FieldValue.serverTimestamp()
+  });
   const radiusKm = MAX_RIDE_DISPATCH_DISTANCE_KM;
   const presenceSnap = await db.collection("driverPresence").where("online", "==", true).get();
   const eligible = [];
@@ -510,99 +534,16 @@ exports.completeRideWithOtp = onCall(async (request) => {
 });
 
 /**
- * Drivers choose either a 24-hour payout cycle or instant-withdrawal preference.
- * This stores the preference only; actual transfers require a configured provider API.
+ * Customer Wallet payout features are out of scope and fail closed.
+ * Legacy balances/ledger remain historical records only.
  */
-exports.setDriverPayoutPreference = onCall(async (request) => {
-  const uid = requireUser(request);
-  const preference = String(request.data?.preference || "").trim();
-  const method = String(request.data?.method || "").trim().toLowerCase();
-  const accountNumber = String(request.data?.accountNumber || "").trim();
-  if (!["daily_24h", "instant"].includes(preference)) {
-    throw new HttpsError("invalid-argument", "২৪ ঘণ্টা অথবা Instant Withdrawal নির্বাচন করুন।");
-  }
-  if (!["bkash", "nagad", "rocket", "bank"].includes(method)
-      || accountNumber.length < 5 || accountNumber.length > 80) {
-    throw new HttpsError("invalid-argument", "সঠিক পেমেন্ট মাধ্যম ও অ্যাকাউন্ট নম্বর দিন।");
-  }
-  const profile = await db.collection("driverApplications").doc(uid).get();
-  if (!profile.exists || profile.data().status !== "approved") {
-    throw new HttpsError("permission-denied", "অনুমোদিত Driver অ্যাকাউন্ট প্রয়োজন।");
-  }
-  await db.collection("driverPayoutPreferences").doc(uid).set({
-    driverId: uid,
-    preference,
-    method,
-    accountNumber,
-    updatedAt: FieldValue.serverTimestamp(),
-    status: "saved"
-  }, { merge: true });
-  return { success: true, preference, method };
+exports.setDriverPayoutPreference = onCall(async () => {
+  throw new HttpsError("failed-precondition", "BLAZING-WAY Pay ও Wallet payout সুবিধা বন্ধ আছে।");
 });
 
-/**
- * Creates a withdrawal request. It does not send money automatically:
- * an administrator must review and pay it through the selected provider.
- * Driver withdrawals have no mandatory flat fee; passenger withdrawals
- * retain the existing BDT 5 fee until a separate passenger policy is approved.
- */
-exports.requestWalletWithdrawal = onCall(async (request) => {
-  const uid = requireUser(request);
-  const amount = money(request.data?.amount);
-  const method = String(request.data?.method || "").trim().toLowerCase();
-  const accountNumber = String(request.data?.accountNumber || "").trim();
-  const walletType = String(request.data?.walletType || "passenger").trim();
-
-  const methods = ["bkash", "nagad", "rocket", "bank"];
-  if (amount <= 0 || !methods.includes(method) || accountNumber.length < 5 || accountNumber.length > 80) {
-    throw new HttpsError("invalid-argument", "টাকার পরিমাণ, পেমেন্ট মাধ্যম ও অ্যাকাউন্ট নম্বর সঠিকভাবে দিন।");
-  }
-  if (!["passenger", "driver"].includes(walletType)) throw new HttpsError("invalid-argument", "অবৈধ walletType।");
-
-  const walletRef = db.collection(walletType === "driver" ? "driverWallets" : "passengerWallets").doc(uid);
-  const requestRef = db.collection("withdrawalRequests").doc();
-  const fee = walletType === "driver" ? 0 : 5;
-  const totalDebit = money(amount + fee);
-
-  await db.runTransaction(async (tx) => {
-    const walletSnap = await tx.get(walletRef);
-    if (!walletSnap.exists) throw new HttpsError("failed-precondition", "Wallet পাওয়া যায়নি।");
-    const balance = money(walletSnap.data().balance || 0);
-    if (balance < totalDebit) {
-      throw new HttpsError("failed-precondition", fee > 0
-        ? "উত্তোলনের টাকা ও ৫ টাকা চার্জ দেওয়ার মতো পর্যাপ্ত ব্যালেন্স নেই।"
-        : "উত্তোলনের জন্য পর্যাপ্ত ব্যালেন্স নেই।");
-    }
-
-    tx.update(walletRef, {
-      balance: money(balance - totalDebit),
-      updatedAt: FieldValue.serverTimestamp()
-    });
-    tx.set(requestRef, {
-      userId: uid,
-      walletType,
-      amount,
-      fee,
-      totalDebited: totalDebit,
-      method,
-      accountNumber,
-      status: "pending",
-      createdAt: FieldValue.serverTimestamp()
-    });
-    tx.set(db.collection("walletTransactions").doc(), {
-      userId: uid,
-      type: "withdrawal_requested",
-      amount,
-      fee,
-      totalDebited: totalDebit,
-      withdrawalRequestId: requestRef.id,
-      createdAt: FieldValue.serverTimestamp()
-    });
-  });
-
-  return { success: true, withdrawalRequestId: requestRef.id, amount, fee, totalDebited: totalDebit, status: "pending" };
+exports.requestWalletWithdrawal = onCall(async () => {
+  throw new HttpsError("failed-precondition", "BLAZING-WAY Pay ও Wallet withdrawal সুবিধা বন্ধ আছে।");
 });
-
 
 /**
  * FOOD DELIVERY: Merchant accepts a pending order.
@@ -909,6 +850,141 @@ exports.saveFoodMenuItem = onCall(async (request) => {
  * The order is pending; no service charge is marked as paid here.
  */
 /** Customer submits a GPS-verified emergency shopping/delivery request. */
+/** Customer creates a Public SOS through trusted server-side market stamping. */
+exports.createPublicSosRequest = onCall(async (request) => {
+  const uid = requireUser(request);
+  const input = request.data || {};
+  const pickupLat = Number(input.pickupLat);
+  const pickupLng = Number(input.pickupLng);
+  const customerPhone = String(input.customerPhone || "").trim();
+  const accuracyDecision = getSosAccuracyDecision(input.accuracy);
+  if (!Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
+      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180
+      || !accuracyDecision.allowed
+      || !/^(01[3-9][0-9]{8}|\+[1-9][0-9]{7,14})$/.test(customerPhone)) {
+    throw new HttpsError("invalid-argument", "সঠিক GPS ও ফোন নম্বর প্রয়োজন।");
+  }
+  const [customerSnap, registrySnap] = await Promise.all([
+    db.collection("passengerProfiles").doc(uid).get(),
+    db.collection("platformConfig").doc("countryServiceRegistry").get()
+  ]);
+  if (!customerSnap.exists || customerSnap.data().role !== "passenger") {
+    throw new HttpsError("permission-denied", "Customer অ্যাকাউন্ট প্রয়োজন।");
+  }
+  const phoneDecision = getVerifiedSosPhoneDecision({
+    profilePhone: String(customerSnap.data().phone || customerSnap.data().mobile || "").trim(),
+    authPhone: typeof request.auth.token.phone_number === "string" ? request.auth.token.phone_number : ""
+  });
+  if (!phoneDecision.allowed
+      || !getVerifiedSosPhoneDecision({ profilePhone: customerPhone, authPhone: phoneDecision.phone || "" }).allowed) {
+    throw new HttpsError("permission-denied", "Firebase-এ যাচাইকৃত এবং Customer Profile-এর সঙ্গে মেলা ফোন নম্বর প্রয়োজন।");
+  }
+  if (!registrySnap.exists) throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়।");
+  const market = resolveOrderMarketForPoint(registrySnap.data(), ["customer_support"], pickupLat, pickupLng);
+  if (!market.allowed) throw new HttpsError("failed-precondition", "এই GPS এলাকায় BLAZING-WAY Support SOS চালু নেই।");
+  const ref = db.collection("publicSosRequests").doc();
+  const rateRef = db.collection("sosRateLimits").doc(uid);
+  await db.runTransaction(async (tx) => {
+    const rateSnap = await tx.get(rateRef);
+    const rateDecision = getSosRateLimitDecision({ state: rateSnap.exists ? rateSnap.data() : null });
+    if (!rateDecision.allowed) {
+      throw new HttpsError("resource-exhausted", "অল্প সময়ে অতিরিক্ত SOS পাঠানো হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।");
+    }
+    tx.create(ref, {
+      customerId: uid, customerPhone, pickupLat, pickupLng,
+      accuracy: accuracyDecision.accuracy,
+      message: "Customer BLAZING-WAY Public SOS সহায়তা চেয়েছেন।",
+      status: "open", createdAt: FieldValue.serverTimestamp(),
+      countryCode: market.countryCode, serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      marketMetadataResolvedAt: FieldValue.serverTimestamp()
+    });
+    tx.set(rateRef, { ...rateDecision.state, updatedAt: FieldValue.serverTimestamp() });
+  });
+  return { success: true, requestId: ref.id, status: "open" };
+});
+
+/** Customer creates a private SOS only for their currently assigned approved Ride driver. */
+exports.createRideSosAlert = onCall(async (request) => {
+  const uid = requireUser(request);
+  const input = request.data || {};
+  const rideId = String(input.rideId || "").trim();
+  const pickupLat = Number(input.pickupLat);
+  const pickupLng = Number(input.pickupLng);
+  const accuracyDecision = getSosAccuracyDecision(input.accuracy);
+  if (!rideId || rideId.length > 160
+      || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
+      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180
+      || !accuracyDecision.allowed) {
+    throw new HttpsError("invalid-argument", "Ride ID ও সঠিক GPS প্রয়োজন।");
+  }
+
+  const rideRef = db.collection("rideBookings").doc(rideId);
+  const customerRef = db.collection("passengerProfiles").doc(uid);
+  const sosRef = db.collection("rideSosAlerts").doc(rideId);
+  const rateRef = db.collection("sosRateLimits").doc(uid);
+
+  // Re-read the Ride, Customer, existing SOS and rate limit in one transaction.
+  // This prevents a stale pre-transaction check from creating SOS after a
+  // Ride has completed, been cancelled, or had its assignment changed.
+  await db.runTransaction(async (tx) => {
+    const [rideSnap, customerSnap, existingSosSnap, rateSnap] = await Promise.all([
+      tx.get(rideRef),
+      tx.get(customerRef),
+      tx.get(sosRef),
+      tx.get(rateRef)
+    ]);
+    if (!rideSnap.exists || !customerSnap.exists || customerSnap.data().role !== "passenger") {
+      throw new HttpsError("permission-denied", "সঠিক Customer ও Ride পাওয়া যায়নি।");
+    }
+    if (existingSosSnap.exists) {
+      throw new HttpsError("already-exists", "এই Ride-এর জন্য SOS ইতিমধ্যে পাঠানো হয়েছে।");
+    }
+
+    const ride = rideSnap.data();
+    const driverId = typeof ride.driverId === "string" ? ride.driverId.trim() : "";
+    if (!driverId) {
+      throw new HttpsError("failed-precondition", "Assigned Ride Driver পাওয়া যায়নি।");
+    }
+    const driverRef = db.collection("driverApplications").doc(driverId);
+    const driverSnap = await tx.get(driverRef);
+    const eligibility = getRideSosEligibilityDecision({
+      ride,
+      customer: customerSnap.data(),
+      driver: driverSnap.exists ? driverSnap.data() : null,
+      uid
+    });
+    if (!eligibility.allowed) {
+      throw new HttpsError("failed-precondition", "শুধু নিজের Active Ride-এর অনুমোদিত Bike/Car Driver-এর জন্য SOS পাঠানো যাবে।");
+    }
+
+    const phoneDecision = getVerifiedSosPhoneDecision({
+      profilePhone: String(customerSnap.data().phone || customerSnap.data().mobile || "").trim(),
+      authPhone: typeof request.auth.token.phone_number === "string" ? request.auth.token.phone_number : ""
+    });
+    if (!phoneDecision.allowed) {
+      throw new HttpsError("failed-precondition", "Ride SOS-এর জন্য Firebase-এ যাচাইকৃত এবং Profile-এর সঙ্গে মেলা ফোন নম্বর প্রয়োজন।");
+    }
+    const customerPhone = phoneDecision.phone;
+
+    const rateDecision = getSosRateLimitDecision({ state: rateSnap.exists ? rateSnap.data() : null });
+    if (!rateDecision.allowed) {
+      throw new HttpsError("resource-exhausted", "অল্প সময়ে অতিরিক্ত SOS পাঠানো হয়েছে। Support-এর সঙ্গে যোগাযোগ করুন।");
+    }
+    tx.create(sosRef, {
+      rideId, customerId: uid, assignedRiderId: driverId, customerPhone,
+      pickupLat, pickupLng,
+      accuracy: accuracyDecision.accuracy,
+      message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open",
+      createdAt: FieldValue.serverTimestamp()
+    });
+    tx.set(rateRef, { ...rateDecision.state, updatedAt: FieldValue.serverTimestamp() });
+  });
+
+  return { success: true, rideId, status: "open" };
+});
+
 exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
   const uid = requireUser(request);
   const input = request.data || {};
@@ -928,9 +1004,19 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "GPS, পণ্যের বিবরণ, ঠিকানা ও সঠিক মোবাইল নম্বর দিন।");
   }
   const customerRef = db.collection("passengerProfiles").doc(uid);
-  const customerSnap = await customerRef.get();
+  const registryRef = db.collection("platformConfig").doc("countryServiceRegistry");
+  const [customerSnap, registrySnap] = await Promise.all([customerRef.get(), registryRef.get()]);
   if (!customerSnap.exists || customerSnap.data().role !== "passenger") {
     throw new HttpsError("permission-denied", "Customer অ্যাকাউন্ট প্রয়োজন।");
+  }
+  if (!registrySnap.exists) {
+    throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়; এই এলাকায় Emergency Service চালু করা যায়নি।");
+  }
+  const serviceKeys = serviceType === "Medicine" ? ["emergency_medicine"]
+    : serviceType === "Grocery" ? ["emergency_grocery"] : ["emergency_products"];
+  const market = resolveOrderMarketForPoint(registrySnap.data(), serviceKeys, pickupLat, pickupLng);
+  if (!market.allowed) {
+    throw new HttpsError("failed-precondition", "GPS অবস্থানে Emergency Service-এর সক্রিয় Country/Area পাওয়া যায়নি (" + market.reason + ")।");
   }
   const orderRef = db.collection("emergencyDeliveryOrders").doc();
   await orderRef.create({
@@ -942,6 +1028,13 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
     deliveryAddress,
     pickupLat,
     pickupLng,
+    countryCode: market.countryCode,
+    serviceKey: market.serviceKey,
+    serviceAreaId: market.serviceAreaId,
+    currencyCode: market.currencyCode,
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry",
+    marketMetadataResolvedAt: FieldValue.serverTimestamp(),
     notes: notes.slice(0, 500),
     status: "pending",
     assignedRiderId: null,
@@ -951,6 +1044,105 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
   });
   return { success: true, orderId: orderRef.id, status: "pending",
     message: "জরুরি অর্ডার জমা হয়েছে। Rider Dispatch সংযোগ এখনো সক্রিয় না থাকলে Admin-এর মাধ্যমে বরাদ্দ করতে হবে।" };
+});
+
+/** Customer submits a GPS-verified Parcel Delivery request. */
+exports.placeParcelOrder = onCall(async (request) => {
+  const uid = requireUser(request);
+  const input = request.data || {};
+  const pickupAddress = String(input.pickupAddress || "").trim();
+  const deliveryAddress = String(input.deliveryAddress || "").trim();
+  const receiverName = String(input.receiverName || "").trim();
+  const receiverPhone = String(input.receiverPhone || "").trim();
+  const parcelDescription = String(input.parcelDescription || "").trim();
+  const pickupLat = Number(input.pickupLat);
+  const pickupLng = Number(input.pickupLng);
+  if (!pickupAddress || pickupAddress.length > 500 || !deliveryAddress || deliveryAddress.length > 500
+      || receiverName.length < 2 || receiverName.length > 200
+      || !/^01[3-9][0-9]{8}$/.test(receiverPhone)
+      || parcelDescription.length < 2 || parcelDescription.length > 2000
+      || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
+      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180) {
+    throw new HttpsError("invalid-argument", "GPS, ঠিকানা, Receiver ও Parcel-এর তথ্য সঠিকভাবে দিন।");
+  }
+  const [profileSnap, registrySnap] = await Promise.all([
+    db.collection("passengerProfiles").doc(uid).get(),
+    db.collection("platformConfig").doc("countryServiceRegistry").get()
+  ]);
+  if (!profileSnap.exists || profileSnap.data().role !== "passenger") {
+    throw new HttpsError("permission-denied", "Customer অ্যাকাউন্ট প্রয়োজন।");
+  }
+  if (!registrySnap.exists) {
+    throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়; এই এলাকায় Parcel Service চালু করা যায়নি.");
+  }
+  const market = resolveOrderMarketForPoint(registrySnap.data(), ["parcel"], pickupLat, pickupLng);
+  if (!market.allowed) {
+    throw new HttpsError("failed-precondition", "GPS অবস্থানে Parcel Service-এর সক্রিয় Country/Area পাওয়া যায়নি (" + market.reason + ")।");
+  }
+  const orderRef = db.collection("parcelOrders").doc();
+  await orderRef.create({
+    customerId: uid,
+    customerName: String(profileSnap.data().fullName || "Customer"),
+    customerPhone: String(profileSnap.data().phone || ""),
+    pickupAddress, pickupLat, pickupLng, deliveryAddress,
+    receiverName, receiverPhone, parcelDescription,
+    countryCode: market.countryCode, serviceKey: market.serviceKey,
+    serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+    marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+    status: "pending", assignedRiderId: null,
+    createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, orderId: orderRef.id, status: "pending" };
+});
+
+/** Customer submits a GPS-verified Business Delivery request. */
+exports.placeBusinessDeliveryOrder = onCall(async (request) => {
+  const uid = requireUser(request);
+  const input = request.data || {};
+  const businessName = String(input.businessName || "").trim();
+  const contactName = String(input.contactName || "").trim();
+  const contactPhone = String(input.contactPhone || "").trim();
+  const pickupAddress = String(input.pickupAddress || "").trim();
+  const deliveryAddress = String(input.deliveryAddress || "").trim();
+  const productDescription = String(input.productDescription || "").trim();
+  const pickupLat = Number(input.pickupLat);
+  const pickupLng = Number(input.pickupLng);
+  if (businessName.length < 2 || businessName.length > 200 || contactName.length < 2 || contactName.length > 200
+      || !/^01[3-9][0-9]{8}$/.test(contactPhone)
+      || pickupAddress.length < 4 || pickupAddress.length > 500
+      || deliveryAddress.length < 4 || deliveryAddress.length > 500
+      || productDescription.length < 2 || productDescription.length > 2000
+      || !Number.isFinite(pickupLat) || pickupLat < -90 || pickupLat > 90
+      || !Number.isFinite(pickupLng) || pickupLng < -180 || pickupLng > 180) {
+    throw new HttpsError("invalid-argument", "GPS, Business, Contact ও Delivery তথ্য সঠিকভাবে দিন।");
+  }
+  const [profileSnap, registrySnap] = await Promise.all([
+    db.collection("passengerProfiles").doc(uid).get(),
+    db.collection("platformConfig").doc("countryServiceRegistry").get()
+  ]);
+  if (!profileSnap.exists || profileSnap.data().role !== "passenger") {
+    throw new HttpsError("permission-denied", "Customer অ্যাকাউন্ট প্রয়োজন।");
+  }
+  if (!registrySnap.exists) {
+    throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়; এই এলাকায় Business Delivery চালু করা যায়নি।");
+  }
+  const market = resolveOrderMarketForPoint(registrySnap.data(), ["business_delivery"], pickupLat, pickupLng);
+  if (!market.allowed) {
+    throw new HttpsError("failed-precondition", "GPS অবস্থানে Business Delivery-এর সক্রিয় Country/Area পাওয়া যায়নি (" + market.reason + ")।");
+  }
+  const orderRef = db.collection("businessDeliveryOrders").doc();
+  await orderRef.create({
+    customerId: uid, businessName, contactName, contactPhone,
+    pickupAddress, pickupLat, pickupLng, deliveryAddress, productDescription,
+    countryCode: market.countryCode, serviceKey: market.serviceKey,
+    serviceAreaId: market.serviceAreaId, currencyCode: market.currencyCode,
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+    marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+    status: "pending", assignedRiderId: null,
+    createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp()
+  });
+  return { success: true, orderId: orderRef.id, status: "pending" };
 });
 
 exports.placeFoodOrder = onCall(async (request) => {
@@ -987,13 +1179,16 @@ exports.placeFoodOrder = onCall(async (request) => {
 
   const customerRef = db.collection("foodCustomerProfiles").doc(uid);
   const merchantRef = db.collection("merchantProfiles").doc(merchantId);
+  const registryRef = db.collection("platformConfig").doc("countryServiceRegistry");
   const orderRef = db.collection("foodOrders").doc();
   let orderTotal = 0;
   let merchantName = "";
   const lineItems = [];
 
   await db.runTransaction(async (tx) => {
-    const [customerSnap, merchantSnap] = await Promise.all([tx.get(customerRef), tx.get(merchantRef)]);
+    const [customerSnap, merchantSnap, registrySnap] = await Promise.all([
+      tx.get(customerRef), tx.get(merchantRef), tx.get(registryRef)
+    ]);
     if (!customerSnap.exists || customerSnap.data().role !== "food_customer") {
       throw new HttpsError("permission-denied", "Food Customer অ্যাকাউন্ট প্রয়োজন।");
     }
@@ -1023,6 +1218,13 @@ exports.placeFoodOrder = onCall(async (request) => {
       });
     }
     merchantName = String(merchantSnap.data().businessName);
+    if (!registrySnap.exists) {
+      throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়; এই এলাকায় Food Service চালু করা যায়নি।");
+    }
+    const market = resolveOrderMarketForPoint(registrySnap.data(), ["food"], deliveryLat, deliveryLng);
+    if (!market.allowed) {
+      throw new HttpsError("failed-precondition", "GPS অবস্থানে Food Service-এর সক্রিয় Country/Area পাওয়া যায়নি (" + market.reason + ")।");
+    }
 
     tx.create(orderRef, {
       customerId: uid,
@@ -1037,6 +1239,13 @@ exports.placeFoodOrder = onCall(async (request) => {
       deliveryAddress,
       deliveryLat,
       deliveryLng,
+      countryCode: market.countryCode,
+      serviceKey: market.serviceKey,
+      serviceAreaId: market.serviceAreaId,
+      currencyCode: market.currencyCode,
+      marketMetadataVersion: 1,
+      marketMetadataSource: "server_registry",
+      marketMetadataResolvedAt: FieldValue.serverTimestamp(),
       status: "pending",
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp()
@@ -1220,6 +1429,7 @@ exports.changeServiceAdminRole = onCall(async (request) => {
     uid, email: user.email || "", displayName: user.displayName || "",
     role, status: user.disabled ? "disabled" : "active",
     accessScope: FieldValue.delete(),
+    supportSectorScope: FieldValue.delete(),
     scopeUpdatedBy: FieldValue.delete(),
     scopeUpdatedAt: FieldValue.delete(),
     updatedBy: actorUid, updatedAt: FieldValue.serverTimestamp()

@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getOrderAdminScopeDecision, buildAdminOrderQueryScopes } = require("./order-market-scope");
+const { getOrderAdminScopeDecision, buildAdminOrderQueryScopes, resolveOrderMarketForPoint } = require("./order-market-scope");
 
 const registry = {
   countries: {
@@ -64,4 +64,22 @@ test("builds a global service-only query plan", () => {
   assert.deepEqual(buildAdminOrderQueryScopes({ ...admin, role: "unknown" }), {
     allowed: false, reason: "admin_role_invalid", serviceKeys: []
   });
+});
+
+test("resolves GPS to the only active country/service area", () => {
+  assert.deepEqual(resolveOrderMarketForPoint(registry, ["food"], 23.5, 90.5), {
+    allowed: true, countryCode: "BD", serviceKey: "food",
+    serviceAreaId: "dhaka-north", currencyCode: "BDT"
+  });
+});
+
+test("fails closed when GPS is outside every active service area", () => {
+  assert.equal(resolveOrderMarketForPoint(registry, ["food"], 0, 0).reason, "outside_active_service_area");
+});
+
+test("fails closed when GPS matches overlapping active markets", () => {
+  const overlapping = structuredClone(registry);
+  overlapping.countries.BD.services.bike_ride = { enabled: true, status: "active" };
+  overlapping.countries.BD.serviceAreas[0].serviceKeys.push("bike_ride");
+  assert.equal(resolveOrderMarketForPoint(overlapping, ["food", "bike_ride"], 23.5, 90.5).reason, "service_market_ambiguous");
 });

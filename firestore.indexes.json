@@ -9,6 +9,50 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "publicSosRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "marketMetadataVersion",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "marketMetadataSource",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceKey",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "publicSosRequests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "marketMetadataVersion",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "marketMetadataSource",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceKey",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "countryCode",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceAreaId",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []
