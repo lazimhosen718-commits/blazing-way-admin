@@ -136,8 +136,15 @@ test("Service Admin cannot publish offers", async () => {
 });
 
 
-test("Emergency order list is available to Parcel Admin and Super Admin only", async () => {
-  await assertSucceeds(getDocs(collection(dbByRole.parcel, "emergencyDeliveryOrders")));
+test("Parcel Admin emergency list requires an exact trusted service-market tuple", async () => {
+  const scopedEmergency = query(collection(dbByRole.parcel, "emergencyDeliveryOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "emergency_medicine"));
+  await assertSucceeds(getDocs(scopedEmergency));
+  await assertFails(getDocs(collection(dbByRole.parcel, "emergencyDeliveryOrders")));
   await assertFails(getDocs(collection(dbByRole.support, "emergencyDeliveryOrders")));
   await assertFails(getDocs(collection(dbByRole.food, "emergencyDeliveryOrders")));
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
