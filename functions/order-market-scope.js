@@ -58,13 +58,32 @@ function getOrderAdminScopeDecision(order, admin, registry) {
  * queries by canonical service key and paginate; country/area filters are
  * optional market filters, not Admin authorization boundaries.
  */
-function buildAdminOrderQueryScopes(admin) {
-  if (!admin || admin.status !== "active") {
-    return { allowed: false, reason: "admin_inactive", serviceKeys: [] };
-  }
+function buildAdminOrderQueryScopes(admin, registry) {
+  const deny = (reason) => ({ allowed: false, reason, serviceKeys: [], partitions: [] });
+  if (!admin || admin.status !== "active") return deny("admin_inactive");
   const services = ROLE_SERVICE_KEYS[admin.role];
-  if (!services) return { allowed: false, reason: "admin_role_invalid", serviceKeys: [] };
-  return { allowed: true, serviceKeys: [...services], global: true };
+  if (!services) return deny("admin_role_invalid");
+  if (!registry || !registry.countries || typeof registry.countries !== "object") {
+    return deny("country_registry_unavailable");
+  }
+  const partitions = [];
+  for (const [countryCode, country] of Object.entries(registry.countries)) {
+    if (!country || country.status !== "active" || !Array.isArray(country.serviceAreas)) continue;
+    for (const serviceKey of services) {
+      for (const area of country.serviceAreas) {
+        if (!area || area.status !== "active" || !Array.isArray(area.serviceKeys) ||
+            !area.serviceKeys.includes(serviceKey)) continue;
+        const market = getCountryServiceDecision(registry, countryCode, serviceKey, area.areaId, country.currencyCode);
+        if (market.allowed) partitions.push({
+          countryCode: market.countryCode,
+          serviceKey: market.serviceKey,
+          serviceAreaId: market.serviceAreaId
+        });
+      }
+    }
+  }
+  const unique = new Map(partitions.map(item => [[item.countryCode,item.serviceKey,item.serviceAreaId].join("|"),item]));
+  return { allowed: true, serviceKeys: [...services], partitions: [...unique.values()] };
 }
 
 
