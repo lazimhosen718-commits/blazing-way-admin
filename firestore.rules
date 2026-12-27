@@ -961,11 +961,10 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
-    // Collection-group query support for the Super Admin and Customer Support Admin Inbox.
+    // Collection-group query support for the Super Admin Customer Inbox only.
     // Firestore collectionGroup("messages") rules must match the collection ID.
-    // Only authorized admins can read customer-authored messages through this query.
     match /{path=**}/messages/{messageId} {
-      allow read: if (isSuperAdmin() || isSupportAdmin()) && resource.data.senderRole == 'customer';
+      allow read: if isSuperAdmin() && resource.data.senderRole == 'customer';
     }
 
     // PRIVATE LOCALIZATION PREFERENCES: separate Customer and Rider settings.
