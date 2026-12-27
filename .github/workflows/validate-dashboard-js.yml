@@ -2,7 +2,7 @@ name: Validate Customer and Admin Dashboard JavaScript
 
 on:
   pull_request:
-    branches: [main, fix/support-query-partition-v3]
+    branches: [main, fix/support-query-partition-v3, security/admin-market-query-scopes]
     paths:
       - 'admin.html'
       - 'passenger-dashboard.html'
