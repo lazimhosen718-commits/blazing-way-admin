@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { getEmergencyRiderKind } = require("./emergency-admin-policy");
+const { getEmergencyRiderKind, getEmergencyAssignmentAdminDecision } = require("./emergency-admin-policy");
 
 test("Emergency assignment accepts only approved Bike/Car, Food, or Parcel riders", () => {
   assert.equal(getEmergencyRiderKind({ driverApplication: { status: "approved", vehicleType: "bike" } }), "ride");
@@ -20,4 +20,37 @@ test("Emergency assignment rejects pending, suspended, and wrong-service riders"
     { parcelRiderProfile: { role: "food_rider", status: "approved" } },
     {}
   ]) assert.equal(getEmergencyRiderKind(input), null);
+});
+
+test("Super Admin can assign without Service Admin metadata", () => {
+  assert.equal(getEmergencyAssignmentAdminDecision({
+    uid: "super", superAdminUid: "super", adminAccount: null, order: null
+  }).allowed, true);
+});
+
+test("Active Parcel Admin can assign only trusted Emergency market orders", () => {
+  const adminAccount = { status: "active", role: "parcel" };
+  const order = {
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+    countryCode: "BD", serviceAreaId: "dhaka", serviceKey: "emergency_medicine"
+  };
+  assert.equal(getEmergencyAssignmentAdminDecision({
+    uid: "parcel-admin", superAdminUid: "super", adminAccount, order
+  }).allowed, true);
+});
+
+test("Emergency assignment rejects other roles, inactive Parcel Admin and forged/unsupported market metadata", () => {
+  const base = {
+    uid: "actor", superAdminUid: "super",
+    adminAccount: { status: "active", role: "parcel" },
+    order: {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceAreaId: "dhaka", serviceKey: "emergency_medicine"
+    }
+  };
+  assert.equal(getEmergencyAssignmentAdminDecision({ ...base, adminAccount: { status: "active", role: "food" } }).allowed, false);
+  assert.equal(getEmergencyAssignmentAdminDecision({ ...base, adminAccount: { status: "suspended", role: "parcel" } }).allowed, false);
+  assert.equal(getEmergencyAssignmentAdminDecision({ ...base, order: { ...base.order, marketMetadataSource: "client" } }).allowed, false);
+  assert.equal(getEmergencyAssignmentAdminDecision({ ...base, order: { ...base.order, serviceKey: "food" } }).allowed, false);
+  assert.equal(getEmergencyAssignmentAdminDecision({ ...base, order: { ...base.order, countryCode: "bd" } }).allowed, false);
 });
