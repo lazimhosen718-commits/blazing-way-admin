@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, collection, getDocs, query, where, serverTimestamp, updateDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, collection, collectionGroup, getDocs, query, where, serverTimestamp, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "blazing-way-rules-test";
 let env;
@@ -302,6 +302,13 @@ test("Support Admin cannot send a Customer Inbox reply", async () => {
   await assertFails(setDoc(doc(dbByRole.support, "customerInbox", "customer-1", "messages", "support-reply"), {
     senderUid: "support-user", senderRole: "admin", body: "Support reply", read: false, createdAt: serverTimestamp()
   }));
+});
+
+test("Support Admin cannot query the Customer Inbox collection group", async () => {
+  await assertFails(getDocs(query(
+    collectionGroup(dbByRole.support, "messages"),
+    where("senderRole", "==", "customer")
+  )));
 });
 
 test("Unassigned Parcel Rider cannot read a pending Parcel order", async () => {
