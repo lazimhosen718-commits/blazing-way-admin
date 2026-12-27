@@ -525,14 +525,14 @@ test("Assigned Emergency Rider cannot change customer details while accepting", 
 });
 
 
-test("Customer can send SOS only for their active assigned ride", async () => {
+test("Customer cannot create Ride SOS directly; trusted callable with verified phone is required", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "rideBookings", "sos-active-ride"), {
       passengerId: "sos-customer", driverId: "driver-1", status: "accepted"
     });
   });
   const customerDb = env.authenticatedContext("sos-customer").firestore();
-  await assertSucceeds(setDoc(doc(customerDb, "rideSosAlerts", "sos-active-ride"), {
+  await assertFails(setDoc(doc(customerDb, "rideSosAlerts", "sos-active-ride"), {
     rideId: "sos-active-ride", customerId: "sos-customer", assignedRiderId: "driver-1",
     customerPhone: "01712345678", pickupLat: 23.8, pickupLng: 90.4, accuracy: 10,
     message: "Customer জরুরি সাহায্য চেয়েছেন।", status: "open", createdAt: serverTimestamp()
@@ -599,7 +599,7 @@ test("Customer cannot send SOS for another customer's ride", async () => {
 });
 
 
-test("Public SOS history is private, retained, and customer can only cancel own request", async () => {
+test("Public SOS history is private from Super Admin; customer can only cancel own request", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, "publicSosRequests", "public-sos-own"), {
@@ -637,7 +637,7 @@ test("Public SOS history is private, retained, and customer can only cancel own 
   await assertFails(import("firebase/firestore").then(({ deleteDoc }) =>
     deleteDoc(doc(ownerDb, "publicSosRequests", "public-sos-own"))));
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
-  await assertSucceeds(getDoc(doc(superDb, "publicSosRequests", "public-sos-other")));
+  await assertFails(getDoc(doc(superDb, "publicSosRequests", "public-sos-other")));
 });
 
 test("Customer cannot create Public SOS or forge server market metadata", async () => {
