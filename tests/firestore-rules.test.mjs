@@ -30,6 +30,16 @@ before(async () => {
       });
     }
     await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved" });
+    await setDoc(doc(db, "rideBookings", "ride-bike-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-north",
+      passengerId: "customer-1", status: "pending"
+    });
+    await setDoc(doc(db, "rideBookings", "ride-car-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "car_ride", serviceAreaId: "dhaka-north",
+      passengerId: "customer-1", status: "pending"
+    });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
     await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
     await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
@@ -123,6 +133,42 @@ test("Service Admin order list queries require exact trusted market tuple filter
     where("serviceAreaId", "==", "dhaka-north"),
     where("serviceKey", "==", "food_delivery"));
   await assertFails(getDocs(wrongService));
+});
+
+test("Ride Admin list queries require exact trusted service-market partitions", async () => {
+  const bikeQuery = query(collection(dbByRole.ride, "rideBookings"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "bike_ride"));
+  await assertSucceeds(getDocs(bikeQuery));
+  await assertFails(getDocs(collection(dbByRole.ride, "rideBookings")));
+  const wrongService = query(collection(dbByRole.ride, "rideBookings"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "food"));
+  await assertFails(getDocs(wrongService));
+});
+
+test("Parcel Admin list queries require exact Parcel and Business Delivery partitions", async () => {
+  const parcelQuery = query(collection(dbByRole.parcel, "parcelOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "parcel"));
+  await assertSucceeds(getDocs(parcelQuery));
+  await assertFails(getDocs(collection(dbByRole.parcel, "parcelOrders")));
+  const businessQuery = query(collection(dbByRole.parcel, "businessDeliveryOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "business_delivery"));
+  await assertSucceeds(getDocs(businessQuery));
 });
 
 test("Service Admin cannot create or change another Admin account", async () => {
