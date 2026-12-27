@@ -244,17 +244,25 @@ test("Approved driver can read only their own ride offers", async () => {
   await assertFails(getDoc(doc(db, "rideOffers", "offer-driver-2")));
 });
 
-test("Customer cannot create Ride booking without fresh pickup GPS", async () => {
+test("Customer cannot create Ride bookings directly; trusted callable is required", async () => {
   const db = env.authenticatedContext("gps-customer").firestore();
   await assertFails(setDoc(doc(db, "rideBookings", "ride-without-gps"), {
     passengerId: "gps-customer", pickup: "Dhaka", destination: "Airport",
     vehicleType: "bike", distanceKm: 10, estimatedFare: 150,
     status: "pending", createdAt: serverTimestamp()
   }));
-  await assertSucceeds(setDoc(doc(db, "rideBookings", "ride-with-gps"), {
+  await assertFails(setDoc(doc(db, "rideBookings", "ride-with-gps"), {
     passengerId: "gps-customer", pickup: "Dhaka", destination: "Airport",
     vehicleType: "bike", distanceKm: 10, estimatedFare: 150,
     pickupLat: 23.7806, pickupLng: 90.4070,
+    status: "pending", createdAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(db, "rideBookings", "ride-forged-market"), {
+    passengerId: "gps-customer", pickup: "Dhaka", destination: "Airport",
+    vehicleType: "bike", distanceKm: 10, estimatedFare: 150,
+    pickupLat: 23.7806, pickupLng: 90.4070,
+    countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry",
     status: "pending", createdAt: serverTimestamp()
   }));
 });
