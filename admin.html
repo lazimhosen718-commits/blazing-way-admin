@@ -282,7 +282,7 @@ Driver-এর আয় = সম্পন্ন ভাড়া − প্রযোজ
 <!-- FOOD DELIVERY SUPER ADMIN MANAGEMENT -->
 <div class="card" id="foodDeliverySummary">
  <h2>🍔 Food Delivery Management</h2>
- <p class="small">Food Customer, Merchant, Food Rider, Orders, Wallet Balance ও ৳১ নির্ধারিত Fee পর্যবেক্ষণ। Ride Sharing-এর হিসাব অপরিবর্তিত থাকবে।</p>
+ <p class="small">Food Customer, Merchant, Food Rider ও Orders পর্যবেক্ষণ। Payment/Wallet/Fee এখন বন্ধ। Ride Sharing-এর হিসাব অপরিবর্তিত থাকবে।</p>
  <div class="grid">
   <div class="paymentSummary" id="foodCustomerSummary"><h3>Food Customer</h3><p id="foodCustomerCount">লোড হচ্ছে...</p></div>
   <div class="paymentSummary" id="merchantSummary"><h3>Merchant</h3><p id="merchantCount">লোড হচ্ছে...</p></div>
@@ -321,14 +321,14 @@ Driver-এর আয় = সম্পন্ন ভাড়া − প্রযোজ
 </div>
 
 <div class="card" id="supportDeliveryOrdersCard" style="display:none"><h2>📦 Support — Parcel, Business & Emergency Delivery</h2><p class="small">শুধু আপনার নির্ধারিত Country / Service / Area-এর trusted records; এখানে কোনো assignment বা account-control সুবিধা নেই।</p><h3>Parcel Orders</h3><div id="supportParcelOrders">লোড হচ্ছে...</div><h3>Business Delivery Orders</h3><div id="supportBusinessOrders">লোড হচ্ছে...</div><h3>Emergency Delivery Orders</h3><div id="supportEmergencyOrders">লোড হচ্ছে...</div></div>
-<div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div><hr><h3>Parcel & Business Delivery Orders</h3><div id="parcelAdminOrders">লোড হচ্ছে...</div><hr><h3>🆘 Emergency Delivery Orders</h3><p class="small">Pending Emergency Order শুধু Super Admin/Parcel Admin অনুমোদিত Bike, Car, Food বা Parcel Rider-কে বরাদ্দ করতে পারবেন।</p><div id="emergencyAdminOrders">Emergency Order লোড হচ্ছে...</div></div>
+<div class="card" id="parcelRiderManagement" style="display:none"><h2>📦 Parcel Rider Applications</h2><p class="small">Parcel Rider আবেদন Approve/Reject/Suspend করুন।</p><div id="parcelRidersList">লোড হচ্ছে...</div><hr><h3>Parcel & Business Delivery Orders</h3><div id="parcelAdminOrders">লোড হচ্ছে...</div><hr><h3>🆘 Emergency Delivery Orders</h3><p class="small">Pending Emergency Order শুধু Super Admin/Parcel Admin অনুমোদিত Bike, Car, Food বা Parcel Rider-কে বরাদ্দ করতে পারবেন।</p><button id="refreshEmergencyOrdersBtn" class="approveBtn" type="button">Emergency Order Refresh</button><div id="emergencyAdminOrders">Emergency Order লোড হচ্ছে...</div></div>
 <div class="card" id="foodOrderMonitoring">
  <h2>📦 Food Order Monitoring</h2>
  <div id="foodOrders">লোড হচ্ছে...</div>
 </div>
 
 <div class="card" id="foodWalletReport">
- <h2>💳 Food Wallet & Platform Fee Report</h2>
+ <h2>Food Wallet & Platform Fee Report — বন্ধ</h2>
  <p class="small">প্রতি Merchant accepted order-এ ৳১ এবং প্রতি Food Rider accepted delivery-তে ৳১। এই ফি একবারই কাটা হয়। বাতিল অর্ডারের জন্য অতিরিক্ত ৫% কমিশন নেই।</p>
  <div class="grid">
   <div class="paymentSummary"><h3>Merchant Wallet Balance</h3><p id="merchantWalletTotal">৳0.00</p></div>
@@ -732,8 +732,8 @@ function applyAdminRoleVisibility(){
  ["driverApplicationsSummary","passengerManagementSummary","rideMonitoringSummary","onlineDriversCard","driverApplicationsCard"].forEach(id=>setCardVisible(id,ride));
  setCardVisible("rideBookingsCard",ride||supportRide);
  ["commissionSettings","rideOperationsSettings","adminAccountManagement","riderServiceSettings"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
- setCardVisible("driverPaymentManagement",rideFinance);
- setCardVisible("passengerDepositApproval",rideFinance);
+ setCardVisible("driverPaymentManagement",false);
+ setCardVisible("passengerDepositApproval",false);
  setCardVisible("foodDeliverySummary",currentIsSuperAdmin||food||foodRider);
  setCardVisible("foodCustomerSummary",food);
  setCardVisible("merchantSummary",food);
@@ -743,7 +743,7 @@ function applyAdminRoleVisibility(){
  setCardVisible("merchantManagement",food);
  setCardVisible("foodRiderManagement",foodRider);
  setCardVisible("foodOrderMonitoring",food||foodRider||supportFood);
- setCardVisible("foodWalletReport",foodFinance);
+ setCardVisible("foodWalletReport",false);
  setCardVisible("parcelRiderManagement",parcel);
  setCardVisible("customerSupportInboxCard",currentIsSuperAdmin);
  setCardVisible("publicSosInboxCard",currentIsSuperAdmin||supportSos);
@@ -827,15 +827,16 @@ onAuthStateChanged(auth,async user=>{
     loadSupportSectorRecords("rideBookings",currentSupportSectorKeys.filter(k=>["bike_ride","car_ride"].includes(k)),"rideBookings","Ride");
    }
    if(currentIsSuperAdmin){
-    // Finance/legacy settlement listeners remain Super Admin-only while Payment is out of scope.
-    loadPayments();loadDepositRequests();loadFinanceRideData();loadRideCommissionSettings();
+    // Payment, deposit approval and wallet settlement are intentionally out of scope.
+    // Ride commission settings remain available; no legacy payment listeners are started.
+    loadRideCommissionSettings();
    }
    if(currentIsSuperAdmin || currentAdminRoles.includes("parcel")){loadParcelRiderApplications();}
    if(currentIsSuperAdmin || currentAdminRoles.includes("food") || currentAdminRoles.includes("food_rider")){
     loadFoodDeliveryAdmin({
      food:currentIsSuperAdmin||currentAdminRoles.includes("food"),
      foodRider:currentIsSuperAdmin||currentAdminRoles.includes("food_rider"),
-     finance:currentIsSuperAdmin||currentAdminRoles.includes("food")
+     finance:false
     });
    }else if(currentAdminRoles.includes("support") && currentSupportSectorKeys.some(k=>["food","food_delivery"].includes(k))){
     loadSupportSectorRecords("foodOrders",currentSupportSectorKeys.filter(k=>["food","food_delivery"].includes(k)),"foodOrders","Food");
@@ -919,7 +920,7 @@ function loadParcelRiderApplications(){
     const select=document.createElement("select");const empty=document.createElement("option");empty.value="";empty.textContent="Approved Bike/Car/Food/Parcel Rider নির্বাচন";select.append(empty);
     emergencyRiders.forEach(r=>{const o=document.createElement("option");o.value=r.uid;o.textContent=r.name;select.append(o);});
     const assign=document.createElement("button");assign.textContent="Emergency Order Assign করুন";assign.className="approveBtn";
-    assign.onclick=async()=>{if(!select.value){alert("Approved eligible Rider নির্বাচন করুন।");return;}assign.disabled=true;try{await updateDoc(doc(db,"emergencyDeliveryOrders",d.id),{assignedRiderId:select.value,status:"assigned",assignedAt:serverTimestamp(),updatedAt:serverTimestamp()});}catch(e){alert("Assign হয়নি: "+(e.code||e.message));}finally{assign.disabled=false;}};
+    assign.onclick=async()=>{if(!select.value){alert("Approved eligible Rider নির্বাচন করুন।");return;}assign.disabled=true;try{await httpsCallable(functions,"assignEmergencyDeliveryOrder")({orderId:d.id,riderUid:select.value});await loadEmergencyOrders();}catch(e){alert("Emergency Assign হয়নি: "+(e.code||e.message));}finally{assign.disabled=false;}};
     card.append(select,assign);
    }
    box.append(card);
@@ -950,9 +951,21 @@ function loadParcelRiderApplications(){
   :subscribeAdminOrderPartitions("businessDeliveryOrders",["business_delivery"],docs=>{businessDocs=docs;drawParcelOrders();},businessError);
  const emergencyKeys=["emergency_medicine","emergency_grocery","emergency_products"];
  const emergencyError=e=>{$("emergencyAdminOrders").textContent="Emergency Order load error: "+(e.code||e.message);};
- stopEmergencyOrders=currentIsSuperAdmin
-  ?onSnapshot(collection(db,"emergencyDeliveryOrders"),s=>{emergencyDocs=s.docs;drawEmergencyOrders();},emergencyError)
-  :subscribeAdminOrderPartitions("emergencyDeliveryOrders",emergencyKeys,docs=>{emergencyDocs=docs;drawEmergencyOrders();},emergencyError);
+ async function loadEmergencyOrders(){
+  const box=$("emergencyAdminOrders");if(!box)return;
+  box.textContent="Emergency Order লোড হচ্ছে...";
+  try{
+   const result=await httpsCallable(functions,"listEmergencyDeliveryOrders")({});
+   emergencyDocs=(result.data?.orders||[]).map(order=>({id:order.id,data:()=>order}));
+   drawEmergencyOrders();
+  }catch(error){
+   box.textContent="Emergency Order নিরাপদ Super Admin Callable থেকে লোড হয়নি: "+(error.code||error.message)+". Functions deploy ও Super Admin UID যাচাই প্রয়োজন।";
+  }
+ }
+ const refreshEmergency=$("refreshEmergencyOrdersBtn");
+ if(refreshEmergency)refreshEmergency.onclick=loadEmergencyOrders;
+ if(currentIsSuperAdmin)loadEmergencyOrders();
+ else stopEmergencyOrders=subscribeAdminOrderPartitions("emergencyDeliveryOrders",emergencyKeys,docs=>{emergencyDocs=docs;drawEmergencyOrders();},emergencyError);
 }
 
 

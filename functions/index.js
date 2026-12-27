@@ -6,10 +6,11 @@ const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const crypto = require("node:crypto");
 const { calculateRideCommissionSplit } = require("./ride-settlement");
-const { isSuperAdminUid } = require("./admin-auth");
+const { isSuperAdminUid, SUPER_ADMIN_UID } = require("./admin-auth");
+const { getEmergencyRiderKind, getEmergencyAssignmentAdminDecision } = require("./emergency-admin-policy");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
-const { resolveOrderMarketForPoint, buildAdminOrderQueryScopes, buildSupportSectorQueryScopes } = require("./order-market-scope");
+const { resolveOrderMarketForPoint, getOrderAdminScopeDecision, buildAdminOrderQueryScopes, buildSupportSectorQueryScopes } = require("./order-market-scope");
 const { getVerifiedSosPhoneDecision, getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision } = require("./sos-policy");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
@@ -1196,6 +1197,98 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
   });
   return { success: true, orderId: orderRef.id, status: "pending",
     message: "জরুরি অর্ডার জমা হয়েছে। Rider Dispatch সংযোগ এখনো সক্রিয় না থাকলে Admin-এর মাধ্যমে বরাদ্দ করতে হবে।" };
+});
+
+/** Super Admin emergency queue access uses trusted Admin SDK reads to avoid stale client Rules deployments. */
+exports.listEmergencyDeliveryOrders = onCall(async (request) => {
+  requireSuperAdmin(request);
+  const snapshot = await db.collection("emergencyDeliveryOrders").limit(250).get();
+  const orders = snapshot.docs.map((doc) => {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      serviceType: String(data.serviceType || "Emergency"),
+      items: String(data.items || ""),
+      deliveryAddress: String(data.deliveryAddress || ""),
+      customerPhone: String(data.customerPhone || ""),
+      status: String(data.status || "pending"),
+      assignedRiderId: data.assignedRiderId || null,
+      createdAtMillis: data.createdAt?.toMillis ? data.createdAt.toMillis() : 0
+    };
+  });
+  orders.sort((a, b) => b.createdAtMillis - a.createdAtMillis);
+  return { success: true, orders };
+});
+
+/** Assign an Emergency order transactionally to an approved, service-eligible rider. */
+exports.assignEmergencyDeliveryOrder = onCall(async (request) => {
+  const actorUid = requireUser(request);
+  const orderId = String(request.data?.orderId || "").trim();
+  const riderUid = String(request.data?.riderUid || "").trim();
+  if (!orderId || orderId.includes("/") || !riderUid || riderUid.includes("/")) {
+    throw new HttpsError("invalid-argument", "Emergency Order ও Rider নির্বাচন সঠিক নয়।");
+  }
+  const orderRef = db.collection("emergencyDeliveryOrders").doc(orderId);
+  const driverRef = db.collection("driverApplications").doc(riderUid);
+  const foodRef = db.collection("foodRiderProfiles").doc(riderUid);
+  const parcelRef = db.collection("parcelRiderProfiles").doc(riderUid);
+  const adminRef = db.collection("adminAccounts").doc(actorUid);
+  const riderControlRef = db.collection("accountControlStates").doc(riderUid);
+  await db.runTransaction(async (tx) => {
+    const registryRef = db.collection("platformConfig").doc("countryServiceRegistry");
+    const [orderSnap, driverSnap, foodSnap, parcelSnap, adminSnap, riderControlSnap, registrySnap] = await Promise.all([
+      tx.get(orderRef), tx.get(driverRef), tx.get(foodRef), tx.get(parcelRef), tx.get(adminRef),
+      tx.get(riderControlRef), tx.get(registryRef)
+    ]);
+    if (!orderSnap.exists) throw new HttpsError("not-found", "Emergency Order পাওয়া যায়নি।");
+    const order = orderSnap.data();
+    const adminDecision = getEmergencyAssignmentAdminDecision({
+      uid: actorUid,
+      superAdminUid: SUPER_ADMIN_UID,
+      adminAccount: adminSnap.exists ? adminSnap.data() : null,
+      order
+    });
+    if (!adminDecision.allowed) {
+      throw new HttpsError("permission-denied", "শুধু Super Admin অথবা সক্রিয় Parcel Admin trusted Emergency market-এর Order বরাদ্দ করতে পারবেন।");
+    }
+    // Parcel Admin assignment must re-check the order against the current active
+    // Country/Service/Area Registry, not merely trust metadata stamped at order time.
+    if (actorUid !== SUPER_ADMIN_UID) {
+      if (!registrySnap.exists) {
+        throw new HttpsError("failed-precondition", "Country/Service Registry পাওয়া যায়নি; Emergency assignment বন্ধ।");
+      }
+      const marketDecision = getOrderAdminScopeDecision(order, adminSnap.data(), registrySnap.data());
+      if (!marketDecision.allowed) {
+        throw new HttpsError("permission-denied", "এই Emergency Order-এর Country/Service/Area এখন সক্রিয় নয় বা Parcel Admin scope-এর বাইরে।");
+      }
+    }
+    if (order.status !== "pending" || order.assignedRiderId) {
+      throw new HttpsError("failed-precondition", "এই Emergency Order আর Pending নেই।");
+    }
+    const riderKind = getEmergencyRiderKind({
+      driverApplication: driverSnap.exists ? driverSnap.data() : null,
+      foodRiderProfile: foodSnap.exists ? foodSnap.data() : null,
+      parcelRiderProfile: parcelSnap.exists ? parcelSnap.data() : null,
+      accountControlState: riderControlSnap.exists ? riderControlSnap.data() : null
+    });
+    if (!riderKind) throw new HttpsError("failed-precondition", "শুধু Approved Bike/Car, Food বা Parcel Rider-কে বরাদ্দ করা যাবে।");
+    tx.update(orderRef, {
+      assignedRiderId: riderUid,
+      assignedRiderType: riderKind,
+      status: "assigned",
+      assignedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    tx.create(db.collection("adminAuditLogs").doc(), {
+      actorUid,
+      action: "emergency_delivery_assigned",
+      orderId,
+      riderUid,
+      riderKind,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, orderId, riderUid, status: "assigned" };
 });
 
 /** Customer submits a GPS-verified Parcel Delivery request. */
