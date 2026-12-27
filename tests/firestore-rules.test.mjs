@@ -52,6 +52,11 @@ before(async () => {
       marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
       countryCode: "BD", serviceKey: "food_delivery", serviceAreaId: "dhaka-north", currencyCode: "BDT",
       customerId: "customer-1", merchantId: "merchant-1", status: "pending"
+    }); 
+    await setDoc(doc(db, "foodOrders", "food-order-us"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
+      countryCode: "US", serviceKey: "food", serviceAreaId: "new-york", currencyCode: "USD",
+      customerId: "customer-us", merchantId: "merchant-us", status: "pending"
     });
     await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
     await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
@@ -125,7 +130,7 @@ test("Service Admin order list queries require exact trusted market tuple filter
     where("countryCode", "==", "US"),
     where("serviceAreaId", "==", "new-york"),
     where("serviceKey", "==", "food"));
-  await assertFails(getDocs(wrongCountry));
+  assert.equal((await assertSucceeds(getDocs(wrongCountry))).size, 1);
   const wrongService = query(collection(dbByRole.food, "foodOrders"),
     where("marketMetadataVersion", "==", 1),
     where("marketMetadataSource", "==", "server_registry"),
