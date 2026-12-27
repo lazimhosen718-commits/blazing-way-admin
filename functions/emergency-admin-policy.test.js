@@ -22,6 +22,14 @@ test("Emergency assignment rejects pending, suspended, and wrong-service riders"
   ]) assert.equal(getEmergencyRiderKind(input), null);
 });
 
+test("Emergency assignment rejects riders held or suspended by Global Account Control", () => {
+  const approvedDriver = { driverApplication: { status: "approved", vehicleType: "bike" } };
+  assert.equal(getEmergencyRiderKind({ ...approvedDriver, accountControlState: { status: "held" } }), null);
+  assert.equal(getEmergencyRiderKind({ ...approvedDriver, accountControlState: { status: "suspended" } }), null);
+  assert.equal(getEmergencyRiderKind({ ...approvedDriver, accountControlState: { status: "active" } }), "ride");
+  assert.equal(getEmergencyRiderKind(approvedDriver), "ride"); // Legacy accounts without a control document.
+});
+
 test("Super Admin can assign without Service Admin metadata", () => {
   assert.equal(getEmergencyAssignmentAdminDecision({
     uid: "super", superAdminUid: "super", adminAccount: null, order: null
