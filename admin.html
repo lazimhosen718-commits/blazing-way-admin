@@ -826,7 +826,8 @@ onAuthStateChanged(auth,async user=>{
    }else if(currentAdminRoles.includes("support") && currentSupportSectorKeys.some(k=>["bike_ride","car_ride"].includes(k))){
     loadSupportSectorRecords("rideBookings",currentSupportSectorKeys.filter(k=>["bike_ride","car_ride"].includes(k)),"rideBookings","Ride");
    }
-   if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
+   if(currentIsSuperAdmin){
+    // Finance/legacy settlement listeners remain Super Admin-only while Payment is out of scope.
     loadPayments();loadDepositRequests();loadFinanceRideData();loadRideCommissionSettings();
    }
    if(currentIsSuperAdmin || currentAdminRoles.includes("parcel")){loadParcelRiderApplications();}
@@ -939,9 +940,19 @@ function loadParcelRiderApplications(){
    card.append(select,assign);box.append(card);
   });
  }
- stopParcelOrders=onSnapshot(collection(db,"parcelOrders"),s=>{parcelDocs=s.docs;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Parcel order load error: "+e.code;});
- stopBusinessOrders=onSnapshot(collection(db,"businessDeliveryOrders"),s=>{businessDocs=s.docs;drawParcelOrders();},e=>{$("parcelAdminOrders").textContent="Business order load error: "+e.code;});
- stopEmergencyOrders=onSnapshot(collection(db,"emergencyDeliveryOrders"),s=>{emergencyDocs=s.docs;drawEmergencyOrders();},e=>{$("emergencyAdminOrders").textContent="Emergency Order load error: "+e.code;});
+ const parcelError=e=>{$("parcelAdminOrders").textContent="Parcel order load error: "+(e.code||e.message);};
+ stopParcelOrders=currentIsSuperAdmin
+  ?onSnapshot(collection(db,"parcelOrders"),s=>{parcelDocs=s.docs;drawParcelOrders();},parcelError)
+  :subscribeAdminOrderPartitions("parcelOrders",["parcel"],docs=>{parcelDocs=docs;drawParcelOrders();},parcelError);
+ const businessError=e=>{$("parcelAdminOrders").textContent="Business order load error: "+(e.code||e.message);};
+ stopBusinessOrders=currentIsSuperAdmin
+  ?onSnapshot(collection(db,"businessDeliveryOrders"),s=>{businessDocs=s.docs;drawParcelOrders();},businessError)
+  :subscribeAdminOrderPartitions("businessDeliveryOrders",["business_delivery"],docs=>{businessDocs=docs;drawParcelOrders();},businessError);
+ const emergencyKeys=["emergency_medicine","emergency_grocery","emergency_products"];
+ const emergencyError=e=>{$("emergencyAdminOrders").textContent="Emergency Order load error: "+(e.code||e.message);};
+ stopEmergencyOrders=currentIsSuperAdmin
+  ?onSnapshot(collection(db,"emergencyDeliveryOrders"),s=>{emergencyDocs=s.docs;drawEmergencyOrders();},emergencyError)
+  :subscribeAdminOrderPartitions("emergencyDeliveryOrders",emergencyKeys,docs=>{emergencyDocs=docs;drawEmergencyOrders();},emergencyError);
 }
 
 
@@ -965,6 +976,35 @@ function loadCustomerCommunicationAdmin(){
   });
  },e=>{$("adminOffersList").textContent="Offers Rules পরীক্ষা করুন: "+e.code;});
 }
+function subscribeAdminOrderPartitions(collectionName,allowedServiceKeys,onDocs,onError){
+ const unsubscribers=[],snapshots=new Map();let cancelled=false,failed=false;
+ const stop=()=>{cancelled=true;unsubscribers.forEach(unsubscribe=>unsubscribe());};
+ (async()=>{
+  try{
+   const result=await httpsCallable(functions,"getAdminOrderQueryScopes")({});
+   if(cancelled)return;
+   const allowed=new Set(allowedServiceKeys);
+   const partitions=(result.data?.partitions||[]).filter(p=>allowed.has(p.serviceKey));
+   if(!partitions.length){onDocs([]);return;}
+   partitions.forEach(partition=>{
+    const partitionId=[partition.countryCode,partition.serviceKey,partition.serviceAreaId].join("|");
+    const scopedQuery=query(collection(db,collectionName),
+     where("marketMetadataVersion","==",1),
+     where("marketMetadataSource","==","server_registry"),
+     where("countryCode","==",partition.countryCode),
+     where("serviceAreaId","==",partition.serviceAreaId),
+     where("serviceKey","==",partition.serviceKey));
+    unsubscribers.push(onSnapshot(scopedQuery,snapshot=>{
+     snapshots.set(partitionId,snapshot.docs);
+     const records=new Map();snapshots.forEach(docs=>docs.forEach(d=>records.set(d.id,d)));
+     onDocs([...records.values()]);
+    },error=>{if(cancelled||failed)return;failed=true;stop();onError(error);}));
+   });
+  }catch(error){if(!cancelled)onError(error);}
+ })();
+ return stop;
+}
+
 async function loadSupportSectorRecords(collectionName,serviceKeys,targetId,label){
  const oldStop=supportQueryStops.get(collectionName);if(oldStop)oldStop();
  const target=$(targetId);if(!target)return;target.textContent=label+" records লোড হচ্ছে...";
@@ -1275,19 +1315,19 @@ function loadOnlineDrivers(){
 
 // RIDE BOOKINGS
 function loadRideBookings(){
-
  $("rideBookings").textContent="বুকিং লোড হচ্ছে...";
-
- stopBookings=onSnapshot(collection(db,"rideBookings"),snapshot=>{
-
-  latestBookingDocs=snapshot.docs;
+ const onOrders=docs=>{
+  latestBookingDocs=docs;
   renderRideBookings(latestBookingDocs);
   renderPaymentManagement();
-
- },error=>{
+ };
+ const onError=error=>{
   console.error(error);
   $("rideBookings").textContent="বুকিং লোড হয়নি। Rules পরীক্ষা করুন।";
- });
+ };
+ stopBookings=currentIsSuperAdmin
+  ?onSnapshot(collection(db,"rideBookings"),snapshot=>onOrders(snapshot.docs),onError)
+  :subscribeAdminOrderPartitions("rideBookings",["bike_ride","car_ride"],onOrders,onError);
 }
 
 // OLD BOOKING DRIVER DETAILS
@@ -2278,10 +2318,14 @@ function loadFoodDeliveryAdmin({food=false,foodRider=false,finance=false}={}){
   },e=>{$("foodRiders").textContent="Food Rider data load হয়নি: "+e.code;});
  }
  if(food||foodRider){
-  stopFoodOrders=onSnapshot(collection(db,"foodOrders"),s=>{
-   latestFoodOrderDocs=s.docs;const pending=s.docs.filter(x=>["pending","accepted","ready","rider_assigned","picked_up"].includes(x.data().status)).length;
-   $("foodOrderCount").textContent="মোট: "+s.size+" | চলমান: "+pending;renderFoodOrders();
-  },e=>{$("foodOrders").textContent="Food Order load হয়নি: "+e.code;});
+  const onOrders=docs=>{
+   latestFoodOrderDocs=docs;const pending=docs.filter(x=>["pending","accepted","ready","rider_assigned","picked_up"].includes(x.data().status)).length;
+   $("foodOrderCount").textContent="মোট: "+docs.length+" | চলমান: "+pending;renderFoodOrders();
+  };
+  const onError=e=>{$("foodOrders").textContent="Food Order load হয়নি: "+(e.code||e.message);};
+  stopFoodOrders=currentIsSuperAdmin
+   ?onSnapshot(collection(db,"foodOrders"),s=>onOrders(s.docs),onError)
+   :subscribeAdminOrderPartitions("foodOrders",food?["food"]:["food_delivery"],onOrders,onError);
  }
  if(finance){
   stopMerchantWallets=onSnapshot(collection(db,"merchantWallets"),s=>{

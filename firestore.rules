@@ -38,6 +38,45 @@ service cloud.firestore {
     function isFoodRiderAdmin() { return hasAdminRole('food_rider'); }
     function isParcelAdmin() { return hasAdminRole('parcel'); }
     function isSupportAdmin() { return hasAdminRole('support'); }
+
+    // Service Admin order access requires server-stamped market metadata and an
+    // exact service key. Clients must query one trusted Country/Service/Area tuple.
+    function hasAdminOrderMarketScope(record, requiredServiceKey) {
+      let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
+      return signedIn()
+        && exists(adminPath)
+        && get(adminPath).data.status == 'active'
+        && record.keys().hasAll([
+          'marketMetadataVersion', 'marketMetadataSource',
+          'countryCode', 'serviceKey', 'serviceAreaId'
+        ])
+        && record.marketMetadataVersion == 1
+        && record.marketMetadataSource == 'server_registry'
+        && record.countryCode is string
+        && record.serviceKey == requiredServiceKey
+        && record.serviceAreaId is string
+        && (
+          (requiredServiceKey in ['bike_ride', 'car_ride'] && get(adminPath).data.role == 'ride')
+          || (requiredServiceKey == 'food' && get(adminPath).data.role == 'food')
+          || (requiredServiceKey == 'food_delivery' && get(adminPath).data.role == 'food_rider')
+          || (requiredServiceKey in ['parcel', 'business_delivery', 'emergency_medicine', 'emergency_grocery', 'emergency_products']
+              && get(adminPath).data.role == 'parcel')
+        );
+    }
+
+    function hasParcelAdminOrderScope(record) {
+      return hasAdminRole('parcel')
+        && record.keys().hasAll([
+          'marketMetadataVersion', 'marketMetadataSource',
+          'countryCode', 'serviceKey', 'serviceAreaId'
+        ])
+        && record.marketMetadataVersion == 1
+        && record.marketMetadataSource == 'server_registry'
+        && record.countryCode is string
+        && record.serviceKey in ['parcel', 'business_delivery', 'emergency_medicine', 'emergency_grocery', 'emergency_products']
+        && record.serviceAreaId is string;
+    }
+
     // Support access is limited to trusted, server-stamped Country/Service/Area scope.
     // Legacy or client-supplied market metadata is not sufficient.
     function hasSupportMarketScope(record) {
@@ -251,60 +290,15 @@ service cloud.firestore {
     }
 
     match /rideBookings/{bookingId} {
-      allow read: if isRideAdmin()
+      allow read: if isSuperAdmin() || hasAdminOrderMarketScope(resource.data, 'bike_ride') || hasAdminOrderMarketScope(resource.data, 'car_ride')
         || (isSupportAdmin() && hasSupportMarketScope(resource.data))
         || (signedIn() && 'passengerId' in resource.data && resource.data.passengerId == request.auth.uid)
         || (signedIn() && 'driverId' in resource.data && resource.data.driverId == request.auth.uid && isApprovedDriver(request.auth.uid));
 
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll([
-          'passengerId', 'pickup', 'destination', 'vehicleType',
-          'distanceKm', 'estimatedFare', 'pickupLat', 'pickupLng', 'status', 'createdAt'
-        ])
-        && request.resource.data.keys().hasOnly([
-          'passengerId', 'pickup', 'destination', 'vehicleType',
-          'distanceKm', 'estimatedFare', 'pickupLat', 'pickupLng',
-          'destinationLat', 'destinationLng', 'routeDistanceKm', 'status', 'createdAt'
-        ])
-        && request.resource.data.pickupLat is number
-        && request.resource.data.pickupLat >= -90
-        && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number
-        && request.resource.data.pickupLng >= -180
-        && request.resource.data.pickupLng <= 180
-        && (
-          (!('destinationLat' in request.resource.data) && !('destinationLng' in request.resource.data))
-          || (
-            request.resource.data.destinationLat is number
-            && request.resource.data.destinationLat >= -90
-            && request.resource.data.destinationLat <= 90
-            && request.resource.data.destinationLng is number
-            && request.resource.data.destinationLng >= -180
-            && request.resource.data.destinationLng <= 180
-          )
-        )
-        && (!('routeDistanceKm' in request.resource.data)
-          || (request.resource.data.routeDistanceKm is number
-            && request.resource.data.routeDistanceKm > 0
-            && request.resource.data.routeDistanceKm <= 200))
-        && request.resource.data.passengerId == request.auth.uid
-        && request.resource.data.pickup is string
-        && request.resource.data.pickup.size() >= 2
-        && request.resource.data.pickup.size() <= 300
-        && request.resource.data.destination is string
-        && request.resource.data.destination.size() >= 2
-        && request.resource.data.destination.size() <= 300
-        && request.resource.data.vehicleType in ['bike', 'car']
-        && request.resource.data.distanceKm is number
-        && request.resource.data.distanceKm > 0
-        && request.resource.data.distanceKm <= 200
-        && request.resource.data.estimatedFare is number
-        && request.resource.data.estimatedFare > 0
-        && request.resource.data.estimatedFare <= 50000
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
+      // Ride creation is server-authoritative; the callable stamps trusted market metadata.
+      allow create: if false;
 
-      allow update: if isRideAdmin()
+      allow update: if (isSuperAdmin() || hasAdminOrderMarketScope(resource.data, 'bike_ride') || hasAdminOrderMarketScope(resource.data, 'car_ride'))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'driverId', 'assignedAt', 'driverName', 'driverPhone'
         ])
@@ -348,9 +342,9 @@ service cloud.firestore {
 
     // Public customer SOS, readable only by its owner and active Support Admins.
     match /publicSosRequests/{requestId} {
-      // Creation is callable-only: Admin SDK stamps trusted market scope after registry validation.
+      // All Public SOS creation must pass through createPublicSosRequest callable.
       allow create: if false;
-      allow read: if isSuperAdmin() || (signedIn() && resource.data.customerId == request.auth.uid) || (isSupportAdmin() && hasSupportMarketScope(resource.data));
+      allow read: if (signedIn() && resource.data.customerId == request.auth.uid) || (isSupportAdmin() && hasSupportMarketScope(resource.data));
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','handledBy','handledAt','resolvedBy','resolvedAt','cancelledAt','updatedAt'])
         && request.resource.data.updatedAt == request.time
@@ -374,37 +368,19 @@ service cloud.firestore {
     }
     // Private BLAZING-WAY ride SOS: customer and assigned approved driver only.
     match /rideSosAlerts/{rideId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasAll(['rideId','customerId','assignedRiderId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
-        && request.resource.data.keys().hasOnly(['rideId','customerId','assignedRiderId','customerPhone','pickupLat','pickupLng','accuracy','message','status','createdAt'])
-        && request.resource.data.rideId == rideId
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.assignedRiderId is string
-        && request.resource.data.customerPhone is string
-        && request.resource.data.customerPhone.matches('^(01[3-9][0-9]{8}|\\+[1-9][0-9]{7,14})$')
-        && request.resource.data.pickupLat is number
-        && request.resource.data.pickupLat >= -90 && request.resource.data.pickupLat <= 90
-        && request.resource.data.pickupLng is number
-        && request.resource.data.pickupLng >= -180 && request.resource.data.pickupLng <= 180
-        && request.resource.data.accuracy is number
-        && request.resource.data.accuracy >= 0
-        && request.resource.data.message == 'Customer জরুরি সাহায্য চেয়েছেন।'
-        && request.resource.data.status == 'open'
-        && request.resource.data.createdAt == request.time
-        && exists(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId))
-        && get(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId)).data.status == 'approved'
-        && get(/databases/$(database)/documents/driverApplications/$(request.resource.data.assignedRiderId)).data.vehicleType in ['bike','car']
-        && exists(/databases/$(database)/documents/rideBookings/$(rideId))
-        && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.passengerId == request.auth.uid
-        && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.driverId == request.resource.data.assignedRiderId
-        && get(/databases/$(database)/documents/rideBookings/$(rideId)).data.status in ['accepted','in_progress'];
-
-      allow read: if signedIn()
-        && (
-          resource.data.customerId == request.auth.uid
-          || (
-            resource.data.assignedRiderId == request.auth.uid
-            && isApprovedDriver(request.auth.uid)
+      // All private Ride SOS creation must pass through createRideSosAlert callable.
+      allow create: if false;
+      // Emergency intake is readable by the Customer, assigned approved Driver, and Super Admin.
+      // Super Admin is read-only; other Admin roles have no direct bypass.
+      allow read: if isSuperAdmin()
+        || (
+          signedIn()
+          && (
+            resource.data.customerId == request.auth.uid
+            || (
+              resource.data.assignedRiderId == request.auth.uid
+              && isApprovedDriver(request.auth.uid)
+            )
           )
         );
 
@@ -758,7 +734,7 @@ service cloud.firestore {
     // assigned approved rider, and Admin. Writes are intentionally closed
     // until the production order schema and server-side fee transaction exist.
     match /foodOrders/{orderId} {
-      allow read: if (isFoodAdmin() || isFoodRiderAdmin())
+      allow read: if (hasAdminOrderMarketScope(resource.data, 'food') || hasAdminOrderMarketScope(resource.data, 'food_delivery'))
         || (isSupportAdmin() && hasSupportMarketScope(resource.data))
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.merchantId == request.auth.uid && isApprovedMerchant(request.auth.uid))
@@ -808,14 +784,19 @@ service cloud.firestore {
 
     match /parcelOrders/{orderId} {
       allow create: if false; // Creation is server-authoritative via callable.
-      allow read: if isSuperAdmin() || isParcelAdmin()
+      allow read: if isSuperAdmin() || hasParcelAdminOrderScope(resource.data)
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid))
         || hasSupportMarketScope(resource.data);
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
       allow update: if resource != null && (
-          (isSuperAdmin() || isParcelAdmin())
+          (isSuperAdmin() || (isParcelAdmin()
+            && resource.data.marketMetadataVersion == 1
+            && resource.data.marketMetadataSource == 'server_registry'
+            && resource.data.countryCode is string
+            && resource.data.serviceAreaId is string
+            && resource.data.serviceKey in ['parcel', 'business_delivery', 'emergency_medicine', 'emergency_grocery', 'emergency_products']))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
           && request.resource.data.assignedRiderId is string
@@ -839,14 +820,19 @@ service cloud.firestore {
 
     match /businessDeliveryOrders/{orderId} {
       allow create: if false; // Creation is server-authoritative via callable.
-      allow read: if isSuperAdmin() || isParcelAdmin()
+      allow read: if isSuperAdmin() || hasParcelAdminOrderScope(resource.data)
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid))
         || hasSupportMarketScope(resource.data);
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
       allow update: if resource != null && (
-          (isSuperAdmin() || isParcelAdmin())
+          (isSuperAdmin() || (isParcelAdmin()
+            && resource.data.marketMetadataVersion == 1
+            && resource.data.marketMetadataSource == 'server_registry'
+            && resource.data.countryCode is string
+            && resource.data.serviceAreaId is string
+            && resource.data.serviceKey in ['parcel', 'business_delivery', 'emergency_medicine', 'emergency_grocery', 'emergency_products']))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
           && request.resource.data.assignedRiderId is string
@@ -887,14 +873,19 @@ service cloud.firestore {
 
     match /emergencyDeliveryOrders/{orderId} {
       allow create: if false; // Server-authoritative Callable Function only.
-      allow read: if isSuperAdmin() || isParcelAdmin()
+      allow read: if isSuperAdmin() || hasParcelAdminOrderScope(resource.data)
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid
             && isApprovedEmergencyRider(request.auth.uid))
         || hasSupportMarketScope(resource.data);
       // Admin-only assignment for Spark-compatible Emergency Delivery.
       allow update: if (
-          (isSuperAdmin() || isParcelAdmin())
+          (isSuperAdmin() || (isParcelAdmin()
+            && resource.data.marketMetadataVersion == 1
+            && resource.data.marketMetadataSource == 'server_registry'
+            && resource.data.countryCode is string
+            && resource.data.serviceAreaId is string
+            && resource.data.serviceKey in ['parcel', 'business_delivery', 'emergency_medicine', 'emergency_grocery', 'emergency_products']))
           && resource.data.status == 'pending'
           && resource.data.assignedRiderId == null
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId', 'status', 'assignedAt', 'updatedAt'])

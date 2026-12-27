@@ -56,14 +56,30 @@ test("denies malformed orders, missing registry and inactive or invalid admins",
   assert.equal(getOrderAdminScopeDecision(order, { ...admin, role: "unknown" }, registry).reason, "admin_admin_role_invalid");
 });
 
-test("builds a global service-only query plan", () => {
-  assert.deepEqual(buildAdminOrderQueryScopes(admin), { allowed: true, serviceKeys: ["food"], global: true });
-  assert.deepEqual(buildAdminOrderQueryScopes({ ...admin, status: "disabled" }), {
-    allowed: false, reason: "admin_inactive", serviceKeys: []
+test("builds Admin query partitions only from active registry country/service/areas", () => {
+  assert.deepEqual(buildAdminOrderQueryScopes(admin, registry), {
+    allowed: true,
+    serviceKeys: ["food"],
+    partitions: [
+      { countryCode: "BD", serviceKey: "food", serviceAreaId: "dhaka-north" },
+      { countryCode: "US", serviceKey: "food", serviceAreaId: "new-york" }
+    ]
   });
-  assert.deepEqual(buildAdminOrderQueryScopes({ ...admin, role: "unknown" }), {
-    allowed: false, reason: "admin_role_invalid", serviceKeys: []
+  assert.deepEqual(buildAdminOrderQueryScopes({ ...admin, status: "disabled" }, registry), {
+    allowed: false, reason: "admin_inactive", serviceKeys: [], partitions: []
   });
+  assert.deepEqual(buildAdminOrderQueryScopes({ ...admin, role: "unknown" }, registry), {
+    allowed: false, reason: "admin_role_invalid", serviceKeys: [], partitions: []
+  });
+  assert.equal(buildAdminOrderQueryScopes(admin, null).reason, "country_registry_unavailable");
+  const inactive = structuredClone(registry);
+  inactive.countries.US.serviceAreas[0].status = "paused";
+  assert.deepEqual(buildAdminOrderQueryScopes(admin, inactive).partitions, [
+    { countryCode: "BD", serviceKey: "food", serviceAreaId: "dhaka-north" }
+  ]);
+  const parcelPlan = buildAdminOrderQueryScopes({ status: "active", role: "parcel" }, registry);
+  assert.deepEqual(parcelPlan.serviceKeys, ["parcel", "business_delivery", "emergency_medicine", "emergency_grocery", "emergency_products"]);
+  assert.deepEqual(parcelPlan.partitions, []);
 });
 
 test("resolves GPS to the only active country/service area", () => {

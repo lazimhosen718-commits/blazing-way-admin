@@ -30,10 +30,34 @@ before(async () => {
       });
     }
     await setDoc(doc(db, "driverApplications", "driver-1"), { status: "approved" });
+    await setDoc(doc(db, "rideBookings", "ride-bike-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka-north",
+      passengerId: "customer-1", status: "pending"
+    });
+    await setDoc(doc(db, "rideBookings", "ride-car-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "car_ride", serviceAreaId: "dhaka-north",
+      passengerId: "customer-1", status: "pending"
+    });
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
     await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
     await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
-    await setDoc(doc(db, "foodOrders", "food-order-1"), { customerId: "customer-1", merchantId: "merchant-1", status: "pending" });
+    await setDoc(doc(db, "foodOrders", "food-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
+      countryCode: "BD", serviceKey: "food", serviceAreaId: "dhaka-north", currencyCode: "BDT",
+      customerId: "customer-1", merchantId: "merchant-1", status: "pending"
+    });
+    await setDoc(doc(db, "foodOrders", "food-delivery-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
+      countryCode: "BD", serviceKey: "food_delivery", serviceAreaId: "dhaka-north", currencyCode: "BDT",
+      customerId: "customer-1", merchantId: "merchant-1", status: "pending"
+    }); 
+    await setDoc(doc(db, "foodOrders", "food-order-us"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
+      countryCode: "US", serviceKey: "food", serviceAreaId: "new-york", currencyCode: "USD",
+      customerId: "customer-us", merchantId: "merchant-us", status: "pending"
+    });
     await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
     await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
@@ -67,7 +91,9 @@ const checks = [
   ["Food Admin reads Food customer", "food", "foodCustomerProfiles", "food-customer-1", true],
   ["Food Admin cannot read Ride application", "food", "driverApplications", "driver-1", false],
   ["Food Rider Admin reads Food Rider profile", "food_rider", "foodRiderProfiles", "food-rider-1", true],
-  ["Food Rider Admin reads Food order", "food_rider", "foodOrders", "food-order-1", true],
+  ["Food Rider Admin reads only Food Delivery order", "food_rider", "foodOrders", "food-delivery-order-1", true],
+  ["Food Rider Admin cannot read Food service order", "food_rider", "foodOrders", "food-order-1", false],
+  ["Food Admin cannot read Food Delivery service order", "food", "foodOrders", "food-delivery-order-1", false],
   ["Food Rider Admin cannot read Food wallet", "food_rider", "merchantWallets", "merchant-1", false],
   ["Food Admin reads Food wallet ledger", "food", "foodWalletTransactions", "fee-1", true],
   ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
@@ -89,6 +115,67 @@ for (const [name, role, collectionName, id, allowed] of checks) {
   });
 }
 
+test("Service Admin order list queries require exact trusted market tuple filters", async () => {
+  const foodQuery = query(collection(dbByRole.food, "foodOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "food"));
+  await assertSucceeds(getDocs(foodQuery));
+  await assertFails(getDocs(collection(dbByRole.food, "foodOrders")));
+  const wrongCountry = query(collection(dbByRole.food, "foodOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "US"),
+    where("serviceAreaId", "==", "new-york"),
+    where("serviceKey", "==", "food"));
+  assert.equal((await assertSucceeds(getDocs(wrongCountry))).size, 1);
+  const wrongService = query(collection(dbByRole.food, "foodOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "food_delivery"));
+  await assertFails(getDocs(wrongService));
+});
+
+test("Ride Admin list queries require exact trusted service-market partitions", async () => {
+  const bikeQuery = query(collection(dbByRole.ride, "rideBookings"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "bike_ride"));
+  await assertSucceeds(getDocs(bikeQuery));
+  await assertFails(getDocs(collection(dbByRole.ride, "rideBookings")));
+  const wrongService = query(collection(dbByRole.ride, "rideBookings"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "food"));
+  await assertFails(getDocs(wrongService));
+});
+
+test("Parcel Admin list queries require exact Parcel and Business Delivery partitions", async () => {
+  const parcelQuery = query(collection(dbByRole.parcel, "parcelOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "parcel"));
+  await assertSucceeds(getDocs(parcelQuery));
+  await assertFails(getDocs(collection(dbByRole.parcel, "parcelOrders")));
+  const businessQuery = query(collection(dbByRole.parcel, "businessDeliveryOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "business_delivery"));
+  await assertSucceeds(getDocs(businessQuery));
+});
+
 test("Service Admin cannot create or change another Admin account", async () => {
   await assertFails(setDoc(doc(dbByRole.ride, "adminAccounts", "new-admin"), { role: "food", status: "active" }));
 });
@@ -100,8 +187,15 @@ test("Service Admin cannot publish offers", async () => {
 });
 
 
-test("Emergency order list is available to Parcel Admin and Super Admin only", async () => {
-  await assertSucceeds(getDocs(collection(dbByRole.parcel, "emergencyDeliveryOrders")));
+test("Parcel Admin emergency list requires an exact trusted service-market tuple", async () => {
+  const scopedEmergency = query(collection(dbByRole.parcel, "emergencyDeliveryOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "emergency_medicine"));
+  await assertSucceeds(getDocs(scopedEmergency));
+  await assertFails(getDocs(collection(dbByRole.parcel, "emergencyDeliveryOrders")));
   await assertFails(getDocs(collection(dbByRole.support, "emergencyDeliveryOrders")));
   await assertFails(getDocs(collection(dbByRole.food, "emergencyDeliveryOrders")));
   const superDb = env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
@@ -311,17 +405,25 @@ test("Approved driver can read only their own ride offers", async () => {
   await assertFails(getDoc(doc(db, "rideOffers", "offer-driver-2")));
 });
 
-test("Customer cannot create Ride booking without fresh pickup GPS", async () => {
+test("Customer cannot create Ride bookings directly; trusted callable is required", async () => {
   const db = env.authenticatedContext("gps-customer").firestore();
   await assertFails(setDoc(doc(db, "rideBookings", "ride-without-gps"), {
     passengerId: "gps-customer", pickup: "Dhaka", destination: "Airport",
     vehicleType: "bike", distanceKm: 10, estimatedFare: 150,
     status: "pending", createdAt: serverTimestamp()
   }));
-  await assertSucceeds(setDoc(doc(db, "rideBookings", "ride-with-gps"), {
+  await assertFails(setDoc(doc(db, "rideBookings", "ride-with-gps"), {
     passengerId: "gps-customer", pickup: "Dhaka", destination: "Airport",
     vehicleType: "bike", distanceKm: 10, estimatedFare: 150,
     pickupLat: 23.7806, pickupLng: 90.4070,
+    status: "pending", createdAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(db, "rideBookings", "ride-forged-market"), {
+    passengerId: "gps-customer", pickup: "Dhaka", destination: "Airport",
+    vehicleType: "bike", distanceKm: 10, estimatedFare: 150,
+    pickupLat: 23.7806, pickupLng: 90.4070,
+    countryCode: "BD", serviceKey: "bike_ride", serviceAreaId: "dhaka",
+    marketMetadataVersion: 1, marketMetadataSource: "server_registry",
     status: "pending", createdAt: serverTimestamp()
   }));
 });
@@ -405,6 +507,8 @@ test("Parcel Admin can assign an Emergency order only to an approved Parcel Ride
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-to-assign"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "emergency_medicine", serviceAreaId: "dhaka-north",
       customerId: "emergency-customer", customerName: "Test Customer",
       customerPhone: "01712345678", serviceType: "Medicine",
       items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
@@ -452,6 +556,8 @@ test("Emergency assignment accepts an approved Bike/Car driver profile", async (
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-bike-assignment"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "emergency_medicine", serviceAreaId: "dhaka-north",
       customerId: "emergency-customer", customerName: "Test Customer",
       customerPhone: "01712345678", serviceType: "Medicine",
       items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
@@ -472,6 +578,8 @@ test("Emergency assignment accepts an approved Food Rider profile", async () => 
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-food-assignment"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "emergency_grocery", serviceAreaId: "dhaka-north",
       customerId: "emergency-customer", customerName: "Test Customer",
       customerPhone: "01712345678", serviceType: "Grocery",
       items: "Rice", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
@@ -491,6 +599,8 @@ test("Emergency assignment accepts an approved Food Rider profile", async () => 
 test("Emergency assignment rejects an unapproved Parcel Rider", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "emergencyDeliveryOrders", "emergency-unapproved-target"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "emergency_medicine", serviceAreaId: "dhaka-north",
       customerId: "emergency-customer", customerName: "Test Customer",
       customerPhone: "01712345678", serviceType: "Medicine",
       items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
@@ -512,6 +622,8 @@ test("Emergency assignment rejects an unapproved Parcel Rider", async () => {
 test("Emergency assignment cannot modify customer order details", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "emergencyDeliveryOrders", "emergency-immutable-details"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "emergency_medicine", serviceAreaId: "dhaka-north",
       customerId: "emergency-customer", customerName: "Test Customer",
       customerPhone: "01712345678", serviceType: "Medicine",
       items: "Medicine", deliveryAddress: "Original address", pickupLat: 23.8, pickupLng: 90.4,
@@ -544,7 +656,7 @@ test("Emergency Rider cannot self-assign an unassigned order", async () => {
 
 
 // Public SOS security coverage.
-test("Public SOS: owner and Super Admin can read globally; Support requires trusted matching market scope", async () => {
+test("Public SOS: owner can read; Super Admin denied; Support requires trusted matching market scope", async () => {
  await env.withSecurityRulesDisabled(async context => {
   await setDoc(doc(context.firestore(),"publicSosRequests","public-sos-1"),{
    customerId:"public-sos-customer",customerPhone:"01712345678",pickupLat:23.8,pickupLng:90.4,
@@ -556,7 +668,7 @@ test("Public SOS: owner and Super Admin can read globally; Support requires trus
  await assertSucceeds(getDoc(doc(customer,"publicSosRequests","public-sos-1")));
  await assertFails(getDoc(doc(dbByRole.support,"publicSosRequests","public-sos-1")));
  const superDb=env.authenticatedContext("fINwRzYnqVUy6to1ZBvHzvACyqm1").firestore();
- await assertSucceeds(getDoc(doc(superDb,"publicSosRequests","public-sos-1")));
+ await assertFails(getDoc(doc(superDb,"publicSosRequests","public-sos-1")));
  await assertFails(getDoc(doc(dbByRole.ride,"publicSosRequests","public-sos-1")));
  const stranger=env.authenticatedContext("public-sos-stranger").firestore();
  await assertFails(getDoc(doc(stranger,"publicSosRequests","public-sos-1")));
@@ -699,7 +811,7 @@ test("Support Admin reads only assigned global Ride and Food records across coun
       where("serviceAreaId", "==", serviceAreaId),
       where("serviceKey", "==", serviceKey))))
   ));
-  assert.deepEqual(rideResults.map(result => result.size), [1, 1]);
+  assert.deepEqual(rideResults.map(result => result.size), [2, 1]);
   const foodQueries = [
     ["AU", "food", "sydney"], ["CA", "food_delivery", "toronto"]
   ];
