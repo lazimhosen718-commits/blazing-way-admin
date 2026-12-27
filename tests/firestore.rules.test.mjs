@@ -26,11 +26,24 @@ before(async () => {
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
     await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
     await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
-    await setDoc(doc(db, "foodOrders", "food-order-1"), { customerId: "customer-1", merchantId: "merchant-1", status: "pending" });
+    await setDoc(doc(db, "foodOrders", "food-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), currencyCode: "BDT", marketMetadataResolvedAt: new Date(),
+      countryCode: "BD", serviceKey: "food", serviceAreaId: "dhaka", currencyCode: "BDT",
+      customerId: "customer-1", merchantId: "merchant-1", status: "pending"
+    });
+    await setDoc(doc(db, "foodOrders", "food-delivery-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
+      countryCode: "BD", serviceKey: "food_delivery", serviceAreaId: "dhaka", currencyCode: "BDT",
+      customerId: "customer-1", merchantId: "merchant-1", status: "pending"
+    });
     await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
     await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
-    await setDoc(doc(db, "parcelOrders", "parcel-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    await setDoc(doc(db, "parcelOrders", "parcel-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
+      countryCode: "BD", serviceKey: "parcel", serviceAreaId: "dhaka", currencyCode: "BDT",
+      customerId: "customer-1", assignedRiderId: null, status: "pending"
+    });
     await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
     for (const serviceKey of ["emergency_medicine", "emergency_grocery", "emergency_products"]) {
       await setDoc(doc(db, "emergencyDeliveryOrders", serviceKey), {
@@ -60,7 +73,9 @@ const checks = [
   ["Food Admin reads Food customer", "food", "foodCustomerProfiles", "food-customer-1", true],
   ["Food Admin cannot read Ride application", "food", "driverApplications", "driver-1", false],
   ["Food Rider Admin reads Food Rider profile", "food_rider", "foodRiderProfiles", "food-rider-1", true],
-  ["Food Rider Admin reads Food order", "food_rider", "foodOrders", "food-order-1", true],
+  ["Food Rider Admin reads Food Delivery order", "food_rider", "foodOrders", "food-delivery-order-1", true],
+  ["Food Rider Admin cannot read Food order", "food_rider", "foodOrders", "food-order-1", false],
+  ["Food Admin cannot read Food Delivery order", "food", "foodOrders", "food-delivery-order-1", false],
   ["Food Rider Admin cannot read Food wallet", "food_rider", "merchantWallets", "merchant-1", false],
   ["Food Admin reads Food wallet ledger", "food", "foodWalletTransactions", "fee-1", true],
   ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
