@@ -1203,12 +1203,20 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
 exports.listEmergencyDeliveryOrders = onCall(async (request) => {
   requireSuperAdmin(request);
   const snapshot = await db.collection("emergencyDeliveryOrders").limit(250).get();
-  const orders = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-  orders.sort((a, b) => {
-    const aTime = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
-    const bTime = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
-    return bTime - aTime;
+  const orders = snapshot.docs.map((doc) => {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      serviceType: String(data.serviceType || "Emergency"),
+      items: String(data.items || ""),
+      deliveryAddress: String(data.deliveryAddress || ""),
+      customerPhone: String(data.customerPhone || ""),
+      status: String(data.status || "pending"),
+      assignedRiderId: data.assignedRiderId || null,
+      createdAtMillis: data.createdAt?.toMillis ? data.createdAt.toMillis() : 0
+    };
   });
+  orders.sort((a, b) => b.createdAtMillis - a.createdAtMillis);
   return { success: true, orders };
 });
 
