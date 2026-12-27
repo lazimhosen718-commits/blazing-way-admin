@@ -1233,9 +1233,10 @@ exports.assignEmergencyDeliveryOrder = onCall(async (request) => {
   const foodRef = db.collection("foodRiderProfiles").doc(riderUid);
   const parcelRef = db.collection("parcelRiderProfiles").doc(riderUid);
   const adminRef = db.collection("adminAccounts").doc(actorUid);
+  const riderControlRef = db.collection("accountControlStates").doc(riderUid);
   await db.runTransaction(async (tx) => {
-    const [orderSnap, driverSnap, foodSnap, parcelSnap, adminSnap] = await Promise.all([
-      tx.get(orderRef), tx.get(driverRef), tx.get(foodRef), tx.get(parcelRef), tx.get(adminRef)
+    const [orderSnap, driverSnap, foodSnap, parcelSnap, adminSnap, riderControlSnap] = await Promise.all([
+      tx.get(orderRef), tx.get(driverRef), tx.get(foodRef), tx.get(parcelRef), tx.get(adminRef), tx.get(riderControlRef)
     ]);
     if (!orderSnap.exists) throw new HttpsError("not-found", "Emergency Order পাওয়া যায়নি।");
     const order = orderSnap.data();
@@ -1254,7 +1255,8 @@ exports.assignEmergencyDeliveryOrder = onCall(async (request) => {
     const riderKind = getEmergencyRiderKind({
       driverApplication: driverSnap.exists ? driverSnap.data() : null,
       foodRiderProfile: foodSnap.exists ? foodSnap.data() : null,
-      parcelRiderProfile: parcelSnap.exists ? parcelSnap.data() : null
+      parcelRiderProfile: parcelSnap.exists ? parcelSnap.data() : null,
+      accountControlState: riderControlSnap.exists ? riderControlSnap.data() : null
     });
     if (!riderKind) throw new HttpsError("failed-precondition", "শুধু Approved Bike/Car, Food বা Parcel Rider-কে বরাদ্দ করা যাবে।");
     tx.update(orderRef, {
