@@ -365,6 +365,8 @@ test("Parcel Admin can assign an Emergency order only to an approved Parcel Ride
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-to-assign"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "emergency_medicine", serviceAreaId: "dhaka-north",
       customerId: "emergency-customer", customerName: "Test Customer",
       customerPhone: "01712345678", serviceType: "Medicine",
       items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
@@ -412,6 +414,8 @@ test("Emergency assignment accepts an approved Bike/Car driver profile", async (
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-bike-assignment"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "emergency_medicine", serviceAreaId: "dhaka-north",
       customerId: "emergency-customer", customerName: "Test Customer",
       customerPhone: "01712345678", serviceType: "Medicine",
       items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
@@ -432,6 +436,8 @@ test("Emergency assignment accepts an approved Food Rider profile", async () => 
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, "emergencyDeliveryOrders", "emergency-food-assignment"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "emergency_grocery", serviceAreaId: "dhaka-north",
       customerId: "emergency-customer", customerName: "Test Customer",
       customerPhone: "01712345678", serviceType: "Grocery",
       items: "Rice", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
@@ -451,6 +457,8 @@ test("Emergency assignment accepts an approved Food Rider profile", async () => 
 test("Emergency assignment rejects an unapproved Parcel Rider", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "emergencyDeliveryOrders", "emergency-unapproved-target"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "emergency_medicine", serviceAreaId: "dhaka-north",
       customerId: "emergency-customer", customerName: "Test Customer",
       customerPhone: "01712345678", serviceType: "Medicine",
       items: "Medicine", deliveryAddress: "Dhaka", pickupLat: 23.8, pickupLng: 90.4,
@@ -472,6 +480,8 @@ test("Emergency assignment rejects an unapproved Parcel Rider", async () => {
 test("Emergency assignment cannot modify customer order details", async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "emergencyDeliveryOrders", "emergency-immutable-details"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry",
+      countryCode: "BD", serviceKey: "emergency_medicine", serviceAreaId: "dhaka-north",
       customerId: "emergency-customer", customerName: "Test Customer",
       customerPhone: "01712345678", serviceType: "Medicine",
       items: "Medicine", deliveryAddress: "Original address", pickupLat: 23.8, pickupLng: 90.4,
