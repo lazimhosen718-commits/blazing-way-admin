@@ -788,3 +788,32 @@ test("Only assigned approved driver can resolve an acknowledged SOS", async () =
     status: "resolved", resolvedAt: serverTimestamp(), updatedAt: serverTimestamp()
   }));
 });
+
+test("Customer cannot read a legacy passenger wallet or submit a deposit request", async () => {
+  const db = env.authenticatedContext("customer-1").firestore();
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "passengerWallets", "customer-1"), { balance: 100 });
+  });
+  await assertFails(getDoc(doc(db, "passengerWallets", "customer-1")));
+  await assertFails(setDoc(doc(db, "depositRequests", "new-deposit"), {
+    passengerId: "customer-1", amount: 100, method: "bKash",
+    transactionId: "TXN-12345", status: "pending", createdAt: serverTimestamp()
+  }));
+});
+
+test("Ride Admin cannot approve legacy deposit requests or create customer wallet ledger credits", async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "depositRequests", "legacy-deposit"), {
+      passengerId: "customer-1", amount: 100, method: "bKash",
+      transactionId: "TXN-12345", status: "pending", createdAt: new Date()
+    });
+  });
+  await assertFails(updateDoc(doc(dbByRole.ride, "depositRequests", "legacy-deposit"), {
+    status: "approved", reviewedBy: "ride-user", reviewedAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(dbByRole.ride, "walletTransactions", "admin-deposit-credit"), {
+    userId: "customer-1", passengerId: "customer-1", type: "deposit",
+    amount: 100, method: "bKash", transactionId: "TXN-12345",
+    depositRequestId: "legacy-deposit", createdAt: serverTimestamp()
+  }));
+});
