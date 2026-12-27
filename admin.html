@@ -826,7 +826,8 @@ onAuthStateChanged(auth,async user=>{
    }else if(currentAdminRoles.includes("support") && currentSupportSectorKeys.some(k=>["bike_ride","car_ride"].includes(k))){
     loadSupportSectorRecords("rideBookings",currentSupportSectorKeys.filter(k=>["bike_ride","car_ride"].includes(k)),"rideBookings","Ride");
    }
-   if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
+   if(currentIsSuperAdmin){
+    // Finance/legacy settlement listeners remain Super Admin-only while Payment is out of scope.
     loadPayments();loadDepositRequests();loadFinanceRideData();loadRideCommissionSettings();
    }
    if(currentIsSuperAdmin || currentAdminRoles.includes("parcel")){loadParcelRiderApplications();}
