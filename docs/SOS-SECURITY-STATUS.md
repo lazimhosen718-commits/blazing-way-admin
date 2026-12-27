@@ -113,3 +113,12 @@ No PR merge, Firebase Rules/index publication, billing-plan change or production
 - Existing wallet/ledger records and legacy server-side settlement/deposit/withdrawal code have not been deleted or migrated. They must not be represented as provider-backed funds; production access to those legacy financial paths still needs a separate security audit and disablement plan before any live launch.
 - No provider, merchant account, payment credentials, deposit destination or real-money flow is active. No production deployment, merge, Firebase Rules publication or billing change occurred.
 - Country/Service/Area activation remains fail-closed because payment-independent settlement policy, live OTP configuration, compliance approval, trusted area boundaries, support coverage and backend deployment are not yet verified. No cash/manual settlement mode or active Bangladesh market has been invented.
+
+
+## Legacy customer Wallet disablement — 27 Dec 2026
+
+- Disabled server callable `requestWalletWithdrawal` and `setDriverPayoutPreference` with a fail-closed precondition response; no new payout destination or withdrawal request can be submitted through these callables.
+- Firestore Rules now make legacy `passengerWallets` read-only for Ride Admin audit (customer reads and all client writes denied), keep `depositRequests` readable for audit but deny all new creates/updates/deletes, and deny client writes to `walletTransactions` (trusted Admin SDK server writes remain separate).
+- Hid the Super Admin passenger-deposit approval panel and stopped its live request listener. Historical deposit requests are not deleted.
+- Added emulator regression tests for denied customer wallet reads/deposit submissions and denied Admin deposit approvals/client ledger credits.
+- This does not remove legacy server-side ride/food settlement ledger logic or merchant/Food Rider fee accounting; those are separate operational accounting paths and require their own audit before any launch. No production Rules publication or backend deployment occurred.
