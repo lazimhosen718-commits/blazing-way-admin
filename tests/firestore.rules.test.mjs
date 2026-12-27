@@ -27,7 +27,7 @@ before(async () => {
     await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
     await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
     await setDoc(doc(db, "foodOrders", "food-order-1"), {
-      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(), currencyCode: "BDT", marketMetadataResolvedAt: new Date(),
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
       countryCode: "BD", serviceKey: "food", serviceAreaId: "dhaka", currencyCode: "BDT",
       customerId: "customer-1", merchantId: "merchant-1", status: "pending"
     });
@@ -44,7 +44,11 @@ before(async () => {
       countryCode: "BD", serviceKey: "parcel", serviceAreaId: "dhaka", currencyCode: "BDT",
       customerId: "customer-1", assignedRiderId: null, status: "pending"
     });
-    await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), { customerId: "customer-1", assignedRiderId: null, status: "pending" });
+    await setDoc(doc(db, "businessDeliveryOrders", "business-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", countryCode: "BD",
+      serviceKey: "business_delivery", serviceAreaId: "dhaka", customerId: "customer-1",
+      assignedRiderId: null, status: "pending"
+    });
     for (const serviceKey of ["emergency_medicine", "emergency_grocery", "emergency_products"]) {
       await setDoc(doc(db, "emergencyDeliveryOrders", serviceKey), {
         customerId: "customer-1", assignedRiderId: null, status: "pending",
