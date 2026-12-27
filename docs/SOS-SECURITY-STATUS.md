@@ -103,3 +103,13 @@ No PR merge, Firebase Rules/index publication, billing-plan change or production
 - Added the customer-facing `payment-sandbox.html` demo and dashboard link. The page generates a display-only reference; it does not call a payment provider, persist a transaction, collect funds, credit a wallet, or mark an order paid.
 - This does not implement or deploy a provider-backed checkout. No merchant account is available, no provider credentials are configured, and live payments, wallet top-ups, refunds and payouts remain disabled.
 - PR #12 remains Draft and unmerged. No Firebase/Cloudflare deployment, production Rules/index publication, billing change, or live transaction was performed.
+
+
+## Owner scope decision — Payment removed (27 Dec 2026)
+
+- Owner explicitly removed the BLAZING-WAY Pay / Payment feature from the remaining delivery scope.
+- Removed the customer dashboard Wallet and Sandbox links, removed the BLAZING-WAY Pay service tile and route, and replaced the direct customer Wallet URL with a disabled notice that warns users not to send money to any displayed number.
+- Removed the sandbox checkout page and its payment-policy module/tests from this branch, and removed the obsolete payment-policy syntax check from the Functions lint script.
+- Existing wallet/ledger records and legacy server-side settlement/deposit/withdrawal code have not been deleted or migrated. They must not be represented as provider-backed funds; production access to those legacy financial paths still needs a separate security audit and disablement plan before any live launch.
+- No provider, merchant account, payment credentials, deposit destination or real-money flow is active. No production deployment, merge, Firebase Rules publication or billing change occurred.
+- Country/Service/Area activation remains fail-closed because payment-independent settlement policy, live OTP configuration, compliance approval, trusted area boundaries, support coverage and backend deployment are not yet verified. No cash/manual settlement mode or active Bangladesh market has been invented.
