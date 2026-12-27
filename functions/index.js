@@ -10,7 +10,7 @@ const { isSuperAdminUid, SUPER_ADMIN_UID } = require("./admin-auth");
 const { getEmergencyRiderKind, getEmergencyAssignmentAdminDecision } = require("./emergency-admin-policy");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
-const { resolveOrderMarketForPoint, buildAdminOrderQueryScopes, buildSupportSectorQueryScopes } = require("./order-market-scope");
+const { resolveOrderMarketForPoint, getOrderAdminScopeDecision, buildAdminOrderQueryScopes, buildSupportSectorQueryScopes } = require("./order-market-scope");
 const { getVerifiedSosPhoneDecision, getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision } = require("./sos-policy");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
@@ -1235,8 +1235,10 @@ exports.assignEmergencyDeliveryOrder = onCall(async (request) => {
   const adminRef = db.collection("adminAccounts").doc(actorUid);
   const riderControlRef = db.collection("accountControlStates").doc(riderUid);
   await db.runTransaction(async (tx) => {
-    const [orderSnap, driverSnap, foodSnap, parcelSnap, adminSnap, riderControlSnap] = await Promise.all([
-      tx.get(orderRef), tx.get(driverRef), tx.get(foodRef), tx.get(parcelRef), tx.get(adminRef), tx.get(riderControlRef)
+    const registryRef = db.collection("platformConfig").doc("countryServiceRegistry");
+    const [orderSnap, driverSnap, foodSnap, parcelSnap, adminSnap, riderControlSnap, registrySnap] = await Promise.all([
+      tx.get(orderRef), tx.get(driverRef), tx.get(foodRef), tx.get(parcelRef), tx.get(adminRef),
+      tx.get(riderControlRef), tx.get(registryRef)
     ]);
     if (!orderSnap.exists) throw new HttpsError("not-found", "Emergency Order পাওয়া যায়নি।");
     const order = orderSnap.data();
@@ -1248,6 +1250,17 @@ exports.assignEmergencyDeliveryOrder = onCall(async (request) => {
     });
     if (!adminDecision.allowed) {
       throw new HttpsError("permission-denied", "শুধু Super Admin অথবা সক্রিয় Parcel Admin trusted Emergency market-এর Order বরাদ্দ করতে পারবেন।");
+    }
+    // Parcel Admin assignment must re-check the order against the current active
+    // Country/Service/Area Registry, not merely trust metadata stamped at order time.
+    if (actorUid !== SUPER_ADMIN_UID) {
+      if (!registrySnap.exists) {
+        throw new HttpsError("failed-precondition", "Country/Service Registry পাওয়া যায়নি; Emergency assignment বন্ধ।");
+      }
+      const marketDecision = getOrderAdminScopeDecision(order, adminSnap.data(), registrySnap.data());
+      if (!marketDecision.allowed) {
+        throw new HttpsError("permission-denied", "এই Emergency Order-এর Country/Service/Area এখন সক্রিয় নয় বা Parcel Admin scope-এর বাইরে।");
+      }
     }
     if (order.status !== "pending" || order.assignedRiderId) {
       throw new HttpsError("failed-precondition", "এই Emergency Order আর Pending নেই।");
