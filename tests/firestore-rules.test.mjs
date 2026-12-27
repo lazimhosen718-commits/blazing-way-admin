@@ -33,7 +33,16 @@ before(async () => {
     await setDoc(doc(db, "foodCustomerProfiles", "food-customer-1"), { role: "food_customer" });
     await setDoc(doc(db, "merchantProfiles", "merchant-1"), { role: "merchant", status: "approved" });
     await setDoc(doc(db, "foodRiderProfiles", "food-rider-1"), { role: "food_rider", status: "approved" });
-    await setDoc(doc(db, "foodOrders", "food-order-1"), { customerId: "customer-1", merchantId: "merchant-1", status: "pending" });
+    await setDoc(doc(db, "foodOrders", "food-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
+      countryCode: "BD", serviceKey: "food", serviceAreaId: "dhaka-north", currencyCode: "BDT",
+      customerId: "customer-1", merchantId: "merchant-1", status: "pending"
+    });
+    await setDoc(doc(db, "foodOrders", "food-delivery-order-1"), {
+      marketMetadataVersion: 1, marketMetadataSource: "server_registry", marketMetadataResolvedAt: new Date(),
+      countryCode: "BD", serviceKey: "food_delivery", serviceAreaId: "dhaka-north", currencyCode: "BDT",
+      customerId: "customer-1", merchantId: "merchant-1", status: "pending"
+    });
     await setDoc(doc(db, "merchantWallets", "merchant-1"), { balance: 100 });
     await setDoc(doc(db, "foodWalletTransactions", "fee-1"), { ownerId: "merchant-1", amount: 1 });
     await setDoc(doc(db, "parcelRiderProfiles", "parcel-rider-1"), { role: "parcel_rider", status: "approved" });
@@ -67,7 +76,9 @@ const checks = [
   ["Food Admin reads Food customer", "food", "foodCustomerProfiles", "food-customer-1", true],
   ["Food Admin cannot read Ride application", "food", "driverApplications", "driver-1", false],
   ["Food Rider Admin reads Food Rider profile", "food_rider", "foodRiderProfiles", "food-rider-1", true],
-  ["Food Rider Admin reads Food order", "food_rider", "foodOrders", "food-order-1", true],
+  ["Food Rider Admin reads only Food Delivery order", "food_rider", "foodOrders", "food-delivery-order-1", true],
+  ["Food Rider Admin cannot read Food service order", "food_rider", "foodOrders", "food-order-1", false],
+  ["Food Admin cannot read Food Delivery service order", "food", "foodOrders", "food-delivery-order-1", false],
   ["Food Rider Admin cannot read Food wallet", "food_rider", "merchantWallets", "merchant-1", false],
   ["Food Admin reads Food wallet ledger", "food", "foodWalletTransactions", "fee-1", true],
   ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
@@ -88,6 +99,31 @@ for (const [name, role, collectionName, id, allowed] of checks) {
     else await assertFails(getDoc(ref));
   });
 }
+
+test("Service Admin order list queries require exact trusted market tuple filters", async () => {
+  const foodQuery = query(collection(dbByRole.food, "foodOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "food"));
+  await assertSucceeds(getDocs(foodQuery));
+  await assertFails(getDocs(collection(dbByRole.food, "foodOrders")));
+  const wrongCountry = query(collection(dbByRole.food, "foodOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "US"),
+    where("serviceAreaId", "==", "new-york"),
+    where("serviceKey", "==", "food"));
+  await assertFails(getDocs(wrongCountry));
+  const wrongService = query(collection(dbByRole.food, "foodOrders"),
+    where("marketMetadataVersion", "==", 1),
+    where("marketMetadataSource", "==", "server_registry"),
+    where("countryCode", "==", "BD"),
+    where("serviceAreaId", "==", "dhaka-north"),
+    where("serviceKey", "==", "food_delivery"));
+  await assertFails(getDocs(wrongService));
+});
 
 test("Service Admin cannot create or change another Admin account", async () => {
   await assertFails(setDoc(doc(dbByRole.ride, "adminAccounts", "new-admin"), { role: "food", status: "active" }));
