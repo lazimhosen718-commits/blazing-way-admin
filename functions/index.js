@@ -9,7 +9,7 @@ const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
-const { resolveOrderMarketForPoint, buildSupportSectorQueryScopes } = require("./order-market-scope");
+const { resolveOrderMarketForPoint, buildAdminOrderQueryScopes, buildSupportSectorQueryScopes } = require("./order-market-scope");
 const { getVerifiedSosPhoneDecision, getSosAccuracyDecision, getRideSosEligibilityDecision, getSosRateLimitDecision } = require("./sos-policy");
 const {
   MAX_RIDE_DISPATCH_DISTANCE_KM,
@@ -1514,6 +1514,20 @@ exports.saveCountryServiceRegistry = onCall(async (request) => {
   };
 });
 
+
+/** Return trusted active Country/Service/Area partitions for the caller's canonical Service Admin role. */
+exports.getAdminOrderQueryScopes = onCall(async (request) => {
+  const uid = requireUser(request);
+  if (isSuperAdminUid(uid)) throw new HttpsError("failed-precondition", "Super Admin-এর জন্য global order query আলাদাভাবে অনুমোদিত।");
+  const adminSnap = await db.collection("adminAccounts").doc(uid).get();
+  if (!adminSnap.exists) throw new HttpsError("permission-denied", "Service Admin অনুমতি পাওয়া যায়নি।");
+  const admin = adminSnap.data();
+  if (admin.status !== "active") throw new HttpsError("permission-denied", "সক্রিয় Service Admin অনুমতি প্রয়োজন।");
+  const registrySnap = await db.collection("platformConfig").doc("countryServiceRegistry").get();
+  const plan = buildAdminOrderQueryScopes(admin, registrySnap.exists ? registrySnap.data() : null);
+  if (!plan.allowed) throw new HttpsError("failed-precondition", "Admin Order Query Scope তৈরি করা যায়নি: " + plan.reason);
+  return { success: true, serviceKeys: plan.serviceKeys, partitions: plan.partitions };
+});
 
 /** Return trusted active Country/Service/Area partitions for Support Admin reads. */
 exports.getSupportSectorQueryScopes = onCall(async (request) => {
