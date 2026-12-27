@@ -6,8 +6,8 @@ const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const crypto = require("node:crypto");
 const { calculateRideCommissionSplit } = require("./ride-settlement");
-const { isSuperAdminUid } = require("./admin-auth");
-const { getEmergencyRiderKind } = require("./emergency-admin-policy");
+const { isSuperAdminUid, SUPER_ADMIN_UID } = require("./admin-auth");
+const { getEmergencyRiderKind, getEmergencyAssignmentAdminDecision } = require("./emergency-admin-policy");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { resolveOrderMarketForPoint, buildAdminOrderQueryScopes, buildSupportSectorQueryScopes } = require("./order-market-scope");
@@ -1222,7 +1222,7 @@ exports.listEmergencyDeliveryOrders = onCall(async (request) => {
 
 /** Assign an Emergency order transactionally to an approved, service-eligible rider. */
 exports.assignEmergencyDeliveryOrder = onCall(async (request) => {
-  const actorUid = requireSuperAdmin(request);
+  const actorUid = requireUser(request);
   const orderId = String(request.data?.orderId || "").trim();
   const riderUid = String(request.data?.riderUid || "").trim();
   if (!orderId || orderId.includes("/") || !riderUid || riderUid.includes("/")) {
@@ -1232,12 +1232,22 @@ exports.assignEmergencyDeliveryOrder = onCall(async (request) => {
   const driverRef = db.collection("driverApplications").doc(riderUid);
   const foodRef = db.collection("foodRiderProfiles").doc(riderUid);
   const parcelRef = db.collection("parcelRiderProfiles").doc(riderUid);
+  const adminRef = db.collection("adminAccounts").doc(actorUid);
   await db.runTransaction(async (tx) => {
-    const [orderSnap, driverSnap, foodSnap, parcelSnap] = await Promise.all([
-      tx.get(orderRef), tx.get(driverRef), tx.get(foodRef), tx.get(parcelRef)
+    const [orderSnap, driverSnap, foodSnap, parcelSnap, adminSnap] = await Promise.all([
+      tx.get(orderRef), tx.get(driverRef), tx.get(foodRef), tx.get(parcelRef), tx.get(adminRef)
     ]);
     if (!orderSnap.exists) throw new HttpsError("not-found", "Emergency Order পাওয়া যায়নি।");
     const order = orderSnap.data();
+    const adminDecision = getEmergencyAssignmentAdminDecision({
+      uid: actorUid,
+      superAdminUid: SUPER_ADMIN_UID,
+      adminAccount: adminSnap.exists ? adminSnap.data() : null,
+      order
+    });
+    if (!adminDecision.allowed) {
+      throw new HttpsError("permission-denied", "শুধু Super Admin অথবা সক্রিয় Parcel Admin trusted Emergency market-এর Order বরাদ্দ করতে পারবেন।");
+    }
     if (order.status !== "pending" || order.assignedRiderId) {
       throw new HttpsError("failed-precondition", "এই Emergency Order আর Pending নেই।");
     }
