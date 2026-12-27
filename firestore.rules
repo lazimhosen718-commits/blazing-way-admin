@@ -65,11 +65,20 @@ service cloud.firestore {
     }
 
     function hasParcelAdminOrderScope(record) {
-      return hasAdminOrderMarketScope(record, 'parcel')
-        || hasAdminOrderMarketScope(record, 'business_delivery')
-        || hasAdminOrderMarketScope(record, 'emergency_medicine')
-        || hasAdminOrderMarketScope(record, 'emergency_grocery')
-        || hasAdminOrderMarketScope(record, 'emergency_products');
+      let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
+      return signedIn()
+        && exists(adminPath)
+        && get(adminPath).data.status == 'active'
+        && get(adminPath).data.role == 'parcel'
+        && record.keys().hasAll([
+          'marketMetadataVersion', 'marketMetadataSource',
+          'countryCode', 'serviceKey', 'serviceAreaId'
+        ])
+        && record.marketMetadataVersion == 1
+        && record.marketMetadataSource == 'server_registry'
+        && record.countryCode is string
+        && record.serviceKey in ['parcel', 'business_delivery', 'emergency_medicine', 'emergency_grocery', 'emergency_products']
+        && record.serviceAreaId is string;
     }
     // Support access is limited to trusted, server-stamped Country/Service/Area scope.
     // Legacy or client-supplied market metadata is not sufficient.
