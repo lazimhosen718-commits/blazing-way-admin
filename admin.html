@@ -713,7 +713,7 @@ function applyAdminRoleVisibility(){
  setCardVisible("rideBookingsCard",ride||supportRide);
  ["commissionSettings","rideOperationsSettings","adminAccountManagement","riderServiceSettings"].forEach(id=>setCardVisible(id,currentIsSuperAdmin));
  setCardVisible("driverPaymentManagement",rideFinance);
- setCardVisible("passengerDepositApproval",rideFinance);
+ setCardVisible("passengerDepositApproval",false);
  setCardVisible("foodDeliverySummary",currentIsSuperAdmin||food||foodRider);
  setCardVisible("foodCustomerSummary",food);
  setCardVisible("merchantSummary",food);
@@ -806,7 +806,7 @@ onAuthStateChanged(auth,async user=>{
     loadSupportSectorRecords("rideBookings",currentSupportSectorKeys.filter(k=>["bike_ride","car_ride"].includes(k)),"rideBookings","Ride");
    }
    if(currentIsSuperAdmin || currentAdminRoles.includes("ride")){
-    loadPayments();loadDepositRequests();loadFinanceRideData();loadRideCommissionSettings();
+    loadPayments();loadFinanceRideData();loadRideCommissionSettings();
    }
    if(currentIsSuperAdmin || currentAdminRoles.includes("parcel")){loadParcelRiderApplications();}
    if(currentIsSuperAdmin || currentAdminRoles.includes("food") || currentAdminRoles.includes("food_rider")){
