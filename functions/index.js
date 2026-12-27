@@ -7,6 +7,7 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const crypto = require("node:crypto");
 const { calculateRideCommissionSplit } = require("./ride-settlement");
 const { isSuperAdminUid } = require("./admin-auth");
+const { getEmergencyRiderKind } = require("./emergency-admin-policy");
 const { normalizeAdminAccessScope } = require("./admin-scope");
 const { normalizeCountryServiceRegistry } = require("./country-registry");
 const { resolveOrderMarketForPoint, buildAdminOrderQueryScopes, buildSupportSectorQueryScopes } = require("./order-market-scope");
@@ -1196,6 +1197,65 @@ exports.placeEmergencyDeliveryOrder = onCall(async (request) => {
   });
   return { success: true, orderId: orderRef.id, status: "pending",
     message: "জরুরি অর্ডার জমা হয়েছে। Rider Dispatch সংযোগ এখনো সক্রিয় না থাকলে Admin-এর মাধ্যমে বরাদ্দ করতে হবে।" };
+});
+
+/** Super Admin emergency queue access uses trusted Admin SDK reads to avoid stale client Rules deployments. */
+exports.listEmergencyDeliveryOrders = onCall(async (request) => {
+  requireSuperAdmin(request);
+  const snapshot = await db.collection("emergencyDeliveryOrders").limit(250).get();
+  const orders = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+  orders.sort((a, b) => {
+    const aTime = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+    const bTime = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+    return bTime - aTime;
+  });
+  return { success: true, orders };
+});
+
+/** Assign an Emergency order transactionally to an approved, service-eligible rider. */
+exports.assignEmergencyDeliveryOrder = onCall(async (request) => {
+  const actorUid = requireSuperAdmin(request);
+  const orderId = String(request.data?.orderId || "").trim();
+  const riderUid = String(request.data?.riderUid || "").trim();
+  if (!orderId || orderId.includes("/") || !riderUid || riderUid.includes("/")) {
+    throw new HttpsError("invalid-argument", "Emergency Order ও Rider নির্বাচন সঠিক নয়।");
+  }
+  const orderRef = db.collection("emergencyDeliveryOrders").doc(orderId);
+  const driverRef = db.collection("driverApplications").doc(riderUid);
+  const foodRef = db.collection("foodRiderProfiles").doc(riderUid);
+  const parcelRef = db.collection("parcelRiderProfiles").doc(riderUid);
+  await db.runTransaction(async (tx) => {
+    const [orderSnap, driverSnap, foodSnap, parcelSnap] = await Promise.all([
+      tx.get(orderRef), tx.get(driverRef), tx.get(foodRef), tx.get(parcelRef)
+    ]);
+    if (!orderSnap.exists) throw new HttpsError("not-found", "Emergency Order পাওয়া যায়নি।");
+    const order = orderSnap.data();
+    if (order.status !== "pending" || order.assignedRiderId) {
+      throw new HttpsError("failed-precondition", "এই Emergency Order আর Pending নেই।");
+    }
+    const riderKind = getEmergencyRiderKind({
+      driverApplication: driverSnap.exists ? driverSnap.data() : null,
+      foodRiderProfile: foodSnap.exists ? foodSnap.data() : null,
+      parcelRiderProfile: parcelSnap.exists ? parcelSnap.data() : null
+    });
+    if (!riderKind) throw new HttpsError("failed-precondition", "শুধু Approved Bike/Car, Food বা Parcel Rider-কে বরাদ্দ করা যাবে।");
+    tx.update(orderRef, {
+      assignedRiderId: riderUid,
+      assignedRiderType: riderKind,
+      status: "assigned",
+      assignedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    tx.create(db.collection("adminAuditLogs").doc(), {
+      actorUid,
+      action: "emergency_delivery_assigned",
+      orderId,
+      riderUid,
+      riderKind,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  });
+  return { success: true, orderId, riderUid, status: "assigned" };
 });
 
 /** Customer submits a GPS-verified Parcel Delivery request. */
