@@ -84,7 +84,7 @@ const checks = [
   ["Food Admin reads Food wallet ledger", "food", "foodWalletTransactions", "fee-1", true],
   ["Parcel Admin reads Parcel order", "parcel", "parcelOrders", "parcel-order-1", true],
   ["Parcel Admin can read approved driver profile for Emergency assignment", "parcel", "driverApplications", "driver-1", true],
-  ["Support Admin reads customer Inbox message", "support", "customerInbox/customer-1/messages", "customer-message", true],
+  ["Support Admin cannot read Customer Inbox message", "support", "customerInbox/customer-1/messages", "customer-message", false],
   ["Support Admin cannot read Ride application", "support", "driverApplications", "driver-1", false],
   ["System Admin has no operational customer data access", "system", "foodCustomerProfiles", "food-customer-1", false],
   ["System Admin has no Ride data access", "system", "driverApplications", "driver-1", false]
@@ -154,6 +154,12 @@ test("Customer can read own Inbox message", async () => {
 test("Customer cannot read another customer's Inbox message", async () => {
   const db = env.authenticatedContext("other-customer").firestore();
   await assertFails(getDoc(doc(db, "customerInbox", "customer-1", "messages", "customer-message")));
+});
+
+test("Support Admin cannot send a Customer Inbox reply", async () => {
+  await assertFails(setDoc(doc(dbByRole.support, "customerInbox", "customer-1", "messages", "support-reply"), {
+    senderUid: "support-user", senderRole: "admin", body: "Support reply", read: false, createdAt: serverTimestamp()
+  }));
 });
 
 test("Unassigned Parcel Rider cannot read a pending Parcel order", async () => {
