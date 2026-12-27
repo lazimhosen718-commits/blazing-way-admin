@@ -1323,37 +1323,34 @@ bookingBtn.addEventListener("click",async()=>{
   await buildRideRoute();
   result=calculateFare();
 
-  const bookingData={
-   passengerId:auth.currentUser.uid,
-   pickup:pickup,
-   destination:destination,
+  const bookingPayload={
+   pickup,
+   destination,
    vehicleType:result.vehicle,
    distanceKm:result.distance,
    estimatedFare:result.total,
-   pickupLat:pickupGps.lat,pickupLng:pickupGps.lng,
+   pickupLat:pickupGps.lat,
+   pickupLng:pickupGps.lng,
    ...(currentRoute?.destination ? {destinationLat:currentRoute.destination.lat,destinationLng:currentRoute.destination.lng} : {}),
-   routeDistanceKm:result.distance,
-   status:"pending",
-   createdAt:serverTimestamp()
+   routeDistanceKm:result.distance
   };
 
-  const bookingRef=await addDoc(
-   collection(db,"rideBookings"),
-   bookingData
-  );
+  const created=await httpsCallable(functions,"createRideBooking")(bookingPayload);
+  const bookingId=created.data.rideId;
+  if(!bookingId)throw new Error("Server থেকে Booking ID পাওয়া যায়নি।");
 
   bookingMessage.style.color="#8a5a00";
   bookingMessage.textContent="Ride Request কাছাকাছি Online Driver-দের কাছে পাঠানো হচ্ছে...";
   try{
-   const dispatch=await httpsCallable(functions,"dispatchRideRequest")({rideId:bookingRef.id});
+   const dispatch=await httpsCallable(functions,"dispatchRideRequest")({rideId:bookingId});
    bookingMessage.style.color="green";
    bookingMessage.textContent=dispatch.data.offersSent>0
     ? (dispatch.data.dispatchMode==="nearest_gps" ? "নিকটতম "+dispatch.data.offersSent+" জন উপযুক্ত Driver-এর কাছে Request পাঠানো হয়েছে। প্রথম Accept করা Driver Ride পাবেন। Booking: " : "Pickup GPS না থাকায় উপযুক্ত Online Driver-দের কাছে Request পাঠানো হয়েছে। Booking: ")+bookingRef.id
-    : "Booking হয়েছে, কিন্তু এখন কোনো উপযুক্ত Online Driver পাওয়া যায়নি। পরে আবার চেষ্টা করুন। Booking: "+bookingRef.id;
+    : "Booking হয়েছে, কিন্তু এখন কোনো উপযুক্ত Online Driver পাওয়া যায়নি। পরে আবার চেষ্টা করুন। Booking: "+bookingId;
   }catch(dispatchError){
    console.error("Ride dispatch failed:",dispatchError);
    bookingMessage.style.color="#b42318";
-   bookingMessage.textContent="Booking হয়েছে, কিন্তু Driver Request পাঠানো যায়নি। Support-এ Booking ID দিন: "+bookingRef.id;
+   bookingMessage.textContent="Booking হয়েছে, কিন্তু Driver Request পাঠানো যায়নি। Support-এ Booking ID দিন: "+bookingId;
   }
 
   document.getElementById("pickup").value="";
