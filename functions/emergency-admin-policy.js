@@ -5,7 +5,8 @@ const EMERGENCY_PARCEL_SERVICE_KEYS = new Set([
   "emergency_grocery", "emergency_products"
 ]);
 
-function getEmergencyRiderKind({ driverApplication, foodRiderProfile, parcelRiderProfile }) {
+function getEmergencyRiderKind({ driverApplication, foodRiderProfile, parcelRiderProfile, accountControlState }) {
+  if (accountControlState && accountControlState.status !== "active") return null;
   if (driverApplication?.status === "approved"
       && ["bike", "car"].includes(driverApplication.vehicleType)) return "ride";
   if (foodRiderProfile?.role === "food_rider" && foodRiderProfile.status === "approved") return "food";
