@@ -925,10 +925,10 @@ service cloud.firestore {
     // CUSTOMER INBOX: each customer can read only their own conversation.
     // Customers can send messages; Super Admin can send replies/announcements.
     match /customerInbox/{customerId}/messages/{messageId} {
-      allow read: if isSuperAdmin() || isSupportAdmin() || (signedIn() && request.auth.uid == customerId);
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == customerId);
 
       allow create: if (
-          (isSuperAdmin() || isSupportAdmin())
+          isSuperAdmin()
           && request.resource.data.senderUid == request.auth.uid
           && request.resource.data.senderRole == 'admin'
           && request.resource.data.keys().hasOnly(['senderUid', 'senderRole', 'body', 'read', 'createdAt'])
