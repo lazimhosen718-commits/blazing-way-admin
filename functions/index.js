@@ -537,30 +537,9 @@ exports.completeRideWithOtp = onCall(async (request) => {
  * Drivers choose either a 24-hour payout cycle or instant-withdrawal preference.
  * This stores the preference only; actual transfers require a configured provider API.
  */
-exports.setDriverPayoutPreference = onCall(async (request) => {
-  const uid = requireUser(request);
-  const preference = String(request.data?.preference || "").trim();
-  const method = String(request.data?.method || "").trim().toLowerCase();
-  const accountNumber = String(request.data?.accountNumber || "").trim();
-  if (!["daily_24h", "instant"].includes(preference)) {
-    throw new HttpsError("invalid-argument", "২৪ ঘণ্টা অথবা Instant Withdrawal নির্বাচন করুন।");
-  }
-  if (!["bkash", "nagad", "rocket", "bank"].includes(method)
-      || accountNumber.length < 5 || accountNumber.length > 80) {
-    throw new HttpsError("invalid-argument", "সঠিক পেমেন্ট মাধ্যম ও অ্যাকাউন্ট নম্বর দিন।");
-  }
-  const profile = await db.collection("driverApplications").doc(uid).get();
-  if (!profile.exists || profile.data().status !== "approved") {
-    throw new HttpsError("permission-denied", "অনুমোদিত Driver অ্যাকাউন্ট প্রয়োজন।");
-  }
-  await db.collection("driverPayoutPreferences").doc(uid).set({
-    driverId: uid,
-    preference,
-    method,
-    accountNumber,
-    updatedAt: FieldValue.serverTimestamp(),
-    status: "saved"
-  }, { merge: true });
+exports.setDriverPayoutPreference = onCall(async () => {
+  throw new HttpsError("failed-precondition", "BLAZING-WAY Pay ও Wallet payout সুবিধা বন্ধ আছে।");
+});
   return { success: true, preference, method };
 });
 
@@ -570,38 +549,9 @@ exports.setDriverPayoutPreference = onCall(async (request) => {
  * Driver withdrawals have no mandatory flat fee; passenger withdrawals
  * retain the existing BDT 5 fee until a separate passenger policy is approved.
  */
-exports.requestWalletWithdrawal = onCall(async (request) => {
-  const uid = requireUser(request);
-  const amount = money(request.data?.amount);
-  const method = String(request.data?.method || "").trim().toLowerCase();
-  const accountNumber = String(request.data?.accountNumber || "").trim();
-  const walletType = String(request.data?.walletType || "passenger").trim();
-
-  const methods = ["bkash", "nagad", "rocket", "bank"];
-  if (amount <= 0 || !methods.includes(method) || accountNumber.length < 5 || accountNumber.length > 80) {
-    throw new HttpsError("invalid-argument", "টাকার পরিমাণ, পেমেন্ট মাধ্যম ও অ্যাকাউন্ট নম্বর সঠিকভাবে দিন।");
-  }
-  if (!["passenger", "driver"].includes(walletType)) throw new HttpsError("invalid-argument", "অবৈধ walletType।");
-
-  const walletRef = db.collection(walletType === "driver" ? "driverWallets" : "passengerWallets").doc(uid);
-  const requestRef = db.collection("withdrawalRequests").doc();
-  const fee = walletType === "driver" ? 0 : 5;
-  const totalDebit = money(amount + fee);
-
-  await db.runTransaction(async (tx) => {
-    const walletSnap = await tx.get(walletRef);
-    if (!walletSnap.exists) throw new HttpsError("failed-precondition", "Wallet পাওয়া যায়নি।");
-    const balance = money(walletSnap.data().balance || 0);
-    if (balance < totalDebit) {
-      throw new HttpsError("failed-precondition", fee > 0
-        ? "উত্তোলনের টাকা ও ৫ টাকা চার্জ দেওয়ার মতো পর্যাপ্ত ব্যালেন্স নেই।"
-        : "উত্তোলনের জন্য পর্যাপ্ত ব্যালেন্স নেই।");
-    }
-
-    tx.update(walletRef, {
-      balance: money(balance - totalDebit),
-      updatedAt: FieldValue.serverTimestamp()
-    });
+exports.requestWalletWithdrawal = onCall(async () => {
+  throw new HttpsError("failed-precondition", "BLAZING-WAY Pay ও Wallet withdrawal সুবিধা বন্ধ আছে।");
+});
     tx.set(requestRef, {
       userId: uid,
       walletType,
