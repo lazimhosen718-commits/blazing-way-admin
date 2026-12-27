@@ -534,49 +534,16 @@ exports.completeRideWithOtp = onCall(async (request) => {
 });
 
 /**
- * Drivers choose either a 24-hour payout cycle or instant-withdrawal preference.
- * This stores the preference only; actual transfers require a configured provider API.
+ * Customer Wallet payout features are out of scope and fail closed.
+ * Legacy balances/ledger remain historical records only.
  */
 exports.setDriverPayoutPreference = onCall(async () => {
   throw new HttpsError("failed-precondition", "BLAZING-WAY Pay ও Wallet payout সুবিধা বন্ধ আছে।");
 });
-  return { success: true, preference, method };
-});
 
-/**
- * Creates a withdrawal request. It does not send money automatically:
- * an administrator must review and pay it through the selected provider.
- * Driver withdrawals have no mandatory flat fee; passenger withdrawals
- * retain the existing BDT 5 fee until a separate passenger policy is approved.
- */
 exports.requestWalletWithdrawal = onCall(async () => {
   throw new HttpsError("failed-precondition", "BLAZING-WAY Pay ও Wallet withdrawal সুবিধা বন্ধ আছে।");
 });
-    tx.set(requestRef, {
-      userId: uid,
-      walletType,
-      amount,
-      fee,
-      totalDebited: totalDebit,
-      method,
-      accountNumber,
-      status: "pending",
-      createdAt: FieldValue.serverTimestamp()
-    });
-    tx.set(db.collection("walletTransactions").doc(), {
-      userId: uid,
-      type: "withdrawal_requested",
-      amount,
-      fee,
-      totalDebited: totalDebit,
-      withdrawalRequestId: requestRef.id,
-      createdAt: FieldValue.serverTimestamp()
-    });
-  });
-
-  return { success: true, withdrawalRequestId: requestRef.id, amount, fee, totalDebited: totalDebit, status: "pending" };
-});
-
 
 /**
  * FOOD DELIVERY: Merchant accepts a pending order.
