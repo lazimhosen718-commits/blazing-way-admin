@@ -38,6 +38,41 @@ service cloud.firestore {
     function isFoodRiderAdmin() { return hasAdminRole('food_rider'); }
     function isParcelAdmin() { return hasAdminRole('parcel'); }
     function isSupportAdmin() { return hasAdminRole('support'); }
+
+    // Service Admin order access requires server-stamped market metadata and an
+    // exact service key. Clients must query one trusted Country/Service/Area tuple.
+    function hasAdminOrderMarketScope(record, requiredServiceKey) {
+      let adminPath = /databases/$(database)/documents/adminAccounts/$(request.auth.uid);
+      return signedIn()
+        && exists(adminPath)
+        && get(adminPath).data.status == 'active'
+        && record.keys().hasAll([
+          'marketMetadataVersion', 'marketMetadataSource', 'marketMetadataResolvedAt',
+          'countryCode', 'serviceKey', 'serviceAreaId', 'currencyCode'
+        ])
+        && record.marketMetadataVersion == 1
+        && record.marketMetadataSource == 'server_registry'
+        && record.marketMetadataResolvedAt != null
+        && record.countryCode is string
+        && record.serviceKey == requiredServiceKey
+        && record.serviceAreaId is string
+        && record.currencyCode is string
+        && (
+          (requiredServiceKey in ['bike_ride', 'car_ride'] && get(adminPath).data.role == 'ride')
+          || (requiredServiceKey == 'food' && get(adminPath).data.role == 'food')
+          || (requiredServiceKey == 'food_delivery' && get(adminPath).data.role == 'food_rider')
+          || (requiredServiceKey in ['parcel', 'business_delivery', 'emergency_medicine', 'emergency_grocery', 'emergency_products']
+              && get(adminPath).data.role == 'parcel')
+        );
+    }
+
+    function hasParcelAdminOrderScope(record) {
+      return hasAdminOrderMarketScope(record, 'parcel')
+        || hasAdminOrderMarketScope(record, 'business_delivery')
+        || hasAdminOrderMarketScope(record, 'emergency_medicine')
+        || hasAdminOrderMarketScope(record, 'emergency_grocery')
+        || hasAdminOrderMarketScope(record, 'emergency_products');
+    }
     // Support access is limited to trusted, server-stamped Country/Service/Area scope.
     // Legacy or client-supplied market metadata is not sufficient.
     function hasSupportMarketScope(record) {
@@ -251,7 +286,7 @@ service cloud.firestore {
     }
 
     match /rideBookings/{bookingId} {
-      allow read: if isRideAdmin()
+      allow read: if isSuperAdmin() || hasAdminOrderMarketScope(resource.data, 'bike_ride') || hasAdminOrderMarketScope(resource.data, 'car_ride')
         || (isSupportAdmin() && hasSupportMarketScope(resource.data))
         || (signedIn() && 'passengerId' in resource.data && resource.data.passengerId == request.auth.uid)
         || (signedIn() && 'driverId' in resource.data && resource.data.driverId == request.auth.uid && isApprovedDriver(request.auth.uid));
@@ -259,7 +294,7 @@ service cloud.firestore {
       // Ride creation is server-authoritative; the callable stamps trusted market metadata.
       allow create: if false;
 
-      allow update: if isRideAdmin()
+      allow update: if (isSuperAdmin() || hasAdminOrderMarketScope(resource.data, 'bike_ride') || hasAdminOrderMarketScope(resource.data, 'car_ride'))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'driverId', 'assignedAt', 'driverName', 'driverPhone'
         ])
@@ -695,7 +730,7 @@ service cloud.firestore {
     // assigned approved rider, and Admin. Writes are intentionally closed
     // until the production order schema and server-side fee transaction exist.
     match /foodOrders/{orderId} {
-      allow read: if (isFoodAdmin() || isFoodRiderAdmin())
+      allow read: if (hasAdminOrderMarketScope(resource.data, 'food') || hasAdminOrderMarketScope(resource.data, 'food_delivery'))
         || (isSupportAdmin() && hasSupportMarketScope(resource.data))
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.merchantId == request.auth.uid && isApprovedMerchant(request.auth.uid))
@@ -745,14 +780,14 @@ service cloud.firestore {
 
     match /parcelOrders/{orderId} {
       allow create: if false; // Creation is server-authoritative via callable.
-      allow read: if isSuperAdmin() || isParcelAdmin()
+      allow read: if isSuperAdmin() || hasParcelAdminOrderScope(resource.data)
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid))
         || hasSupportMarketScope(resource.data);
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
       allow update: if resource != null && (
-          (isSuperAdmin() || isParcelAdmin())
+          (isSuperAdmin() || hasParcelAdminOrderScope(resource.data))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
           && request.resource.data.assignedRiderId is string
@@ -776,14 +811,14 @@ service cloud.firestore {
 
     match /businessDeliveryOrders/{orderId} {
       allow create: if false; // Creation is server-authoritative via callable.
-      allow read: if isSuperAdmin() || isParcelAdmin()
+      allow read: if isSuperAdmin() || hasParcelAdminOrderScope(resource.data)
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid && isApprovedParcelRider(request.auth.uid))
         || hasSupportMarketScope(resource.data);
       // Admins may only assign/reassign an order to an approved Parcel Rider.
       // Customer/order details cannot be rewritten through the Admin dashboard.
       allow update: if resource != null && (
-          (isSuperAdmin() || isParcelAdmin())
+          (isSuperAdmin() || hasParcelAdminOrderScope(resource.data))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId','status','assignedAt'])
           && request.resource.data.status == 'assigned'
           && request.resource.data.assignedRiderId is string
@@ -824,14 +859,14 @@ service cloud.firestore {
 
     match /emergencyDeliveryOrders/{orderId} {
       allow create: if false; // Server-authoritative Callable Function only.
-      allow read: if isSuperAdmin() || isParcelAdmin()
+      allow read: if isSuperAdmin() || hasParcelAdminOrderScope(resource.data)
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (signedIn() && resource.data.assignedRiderId == request.auth.uid
             && isApprovedEmergencyRider(request.auth.uid))
         || hasSupportMarketScope(resource.data);
       // Admin-only assignment for Spark-compatible Emergency Delivery.
       allow update: if (
-          (isSuperAdmin() || isParcelAdmin())
+          (isSuperAdmin() || hasParcelAdminOrderScope(resource.data))
           && resource.data.status == 'pending'
           && resource.data.assignedRiderId == null
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRiderId', 'status', 'assignedAt', 'updatedAt'])
