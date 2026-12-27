@@ -47,16 +47,14 @@ service cloud.firestore {
         && exists(adminPath)
         && get(adminPath).data.status == 'active'
         && record.keys().hasAll([
-          'marketMetadataVersion', 'marketMetadataSource', 'marketMetadataResolvedAt',
-          'countryCode', 'serviceKey', 'serviceAreaId', 'currencyCode'
+          'marketMetadataVersion', 'marketMetadataSource',
+          'countryCode', 'serviceKey', 'serviceAreaId'
         ])
         && record.marketMetadataVersion == 1
         && record.marketMetadataSource == 'server_registry'
-        && record.marketMetadataResolvedAt != null
         && record.countryCode is string
         && record.serviceKey == requiredServiceKey
         && record.serviceAreaId is string
-        && record.currencyCode is string
         && (
           (requiredServiceKey in ['bike_ride', 'car_ride'] && get(adminPath).data.role == 'ride')
           || (requiredServiceKey == 'food' && get(adminPath).data.role == 'food')
