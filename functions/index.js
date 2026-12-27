@@ -142,6 +142,76 @@ exports.updateRideOperationsSettings = onCall(async (request) => {
 
 
 
+/** Create a Ride booking only after trusted server-side market validation. */
+exports.createRideBooking = onCall(async (request) => {
+  const passengerId = requireUser(request);
+  const input = request.data || {};
+  const pickup = String(input.pickup || "").trim();
+  const destination = String(input.destination || "").trim();
+  const vehicleType = String(input.vehicleType || "").trim();
+  const distanceKm = Number(input.distanceKm);
+  const estimatedFare = Number(input.estimatedFare);
+  const pickupLat = Number(input.pickupLat);
+  const pickupLng = Number(input.pickupLng);
+  const destinationLat = input.destinationLat == null ? null : Number(input.destinationLat);
+  const destinationLng = input.destinationLng == null ? null : Number(input.destinationLng);
+  const routeDistanceKm = input.routeDistanceKm == null ? distanceKm : Number(input.routeDistanceKm);
+
+  if (pickup.length < 2 || pickup.length > 300 ||
+      destination.length < 2 || destination.length > 300 ||
+      !["bike", "car"].includes(vehicleType) ||
+      !Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > MAX_RIDE_DISPATCH_DISTANCE_KM ||
+      !Number.isFinite(routeDistanceKm) || routeDistanceKm <= 0 || routeDistanceKm > MAX_RIDE_DISPATCH_DISTANCE_KM ||
+      !Number.isFinite(estimatedFare) || estimatedFare <= 0 || estimatedFare > 50000 ||
+      !hasValidGpsCoordinates(pickupLat, pickupLng) ||
+      ((destinationLat === null) !== (destinationLng === null)) ||
+      (destinationLat !== null && !hasValidGpsCoordinates(destinationLat, destinationLng))) {
+    throw new HttpsError("invalid-argument", "Pickup/Destination, Vehicle, Fare, Distance ও GPS তথ্য সঠিকভাবে দিন।");
+  }
+
+  const [profileSnap, registrySnap] = await Promise.all([
+    db.collection("passengerProfiles").doc(passengerId).get(),
+    db.collection("platformConfig").doc("countryServiceRegistry").get()
+  ]);
+  if (!profileSnap.exists || profileSnap.data().role !== "passenger") {
+    throw new HttpsError("permission-denied", "Customer Passenger অ্যাকাউন্ট প্রয়োজন।");
+  }
+  if (!registrySnap.exists) {
+    throw new HttpsError("failed-precondition", "Country/Service Registry প্রস্তুত নয়; এই এলাকায় Ride চালু করা যায়নি।");
+  }
+
+  const serviceKey = vehicleType === "bike" ? "bike_ride" : "car_ride";
+  const market = resolveOrderMarketForPoint(registrySnap.data(), [serviceKey], pickupLat, pickupLng);
+  if (!market.allowed) {
+    throw new HttpsError("failed-precondition", "Pickup GPS-এ Ride-এর সক্রিয় Country/Area পাওয়া যায়নি (" + market.reason + ")।");
+  }
+
+  const rideRef = db.collection("rideBookings").doc();
+  await rideRef.create({
+    passengerId,
+    pickup,
+    destination,
+    vehicleType,
+    distanceKm,
+    estimatedFare: money(estimatedFare),
+    pickupLat,
+    pickupLng,
+    ...(destinationLat !== null ? { destinationLat, destinationLng } : {}),
+    routeDistanceKm,
+    countryCode: market.countryCode,
+    serviceKey: market.serviceKey,
+    serviceAreaId: market.serviceAreaId,
+    currencyCode: market.currencyCode,
+    marketMetadataVersion: 1,
+    marketMetadataSource: "server_registry",
+    marketMetadataResolvedAt: FieldValue.serverTimestamp(),
+    status: "pending",
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  return { success: true, rideId: rideRef.id, status: "pending" };
+});
+
 exports.dispatchRideRequest = onCall(async (request) => {
   const passengerId = requireUser(request);
   const rideId = String(request.data?.rideId || "").trim();
